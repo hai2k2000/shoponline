@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, Eye, Minus, PackagePlus, RotateCcw } from "lucide-react";
-import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type InventoryRow = {
   productId: string;
@@ -64,18 +64,6 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
   const selectedRows = filtered.filter((row) => selectedIds.has(row.productId));
   const selectedVisibleCount = visibleRows.filter((row) => selectedIds.has(row.productId)).length;
   const allVisibleSelected = Boolean(visibleRows.length) && selectedVisibleCount === visibleRows.length;
-  const totalProducts = rows.length;
-  const totalQuantity = rows.reduce((sum, row) => sum + row.quantity, 0);
-  const totalReserved = rows.reduce((sum, row) => sum + row.reservedQuantity, 0);
-  const totalValue = rows.reduce((sum, row) => sum + row.quantity * row.costPrice, 0);
-  const lowStockRows = useMemo(() => rows.filter((row) => availableOf(row) <= row.minStock).sort((left, right) => availableOf(left) - availableOf(right)), [rows]);
-  const lowStock = lowStockRows.length;
-  const outAvailable = rows.filter((row) => availableOf(row) <= 0).length;
-  const negativeAvailableRows = useMemo(() => rows.filter((row) => availableOf(row) < 0).sort((left, right) => availableOf(left) - availableOf(right)), [rows]);
-  const noTransactionRows = useMemo(() => rows.filter((row) => !row.lastTransactionAt), [rows]);
-  const staleRows = useMemo(() => rows.filter((row) => isStaleInventory(row)), [rows]);
-  const blockedValue = rows.reduce((sum, row) => sum + row.reservedQuantity * row.costPrice, 0);
-
   function resetPage() {
     setPage(1);
   }
@@ -121,70 +109,6 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
           Đang mở tồn kho theo từ khóa <span className="font-mono">{initialQuery}</span>.
         </div>
-      ) : null}
-
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Sản phẩm trong kho" value={totalProducts} hint={`${totalQuantity} tổng tồn`} />
-        <StatCard label="Đang giữ hàng" value={totalReserved} tone={totalReserved ? "blue" : "slate"} hint="Reserved cho đơn chưa hoàn tất" />
-        <StatCard label="Tồn thấp" value={lowStock} tone={lowStock ? "amber" : "emerald"} hint={`${outAvailable} mã hết khả dụng`} />
-        <StatCard label="Giá trị kho" value={money(totalValue)} tone="emerald" hint="Tính theo giá vốn" />
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Cảnh báo âm khả dụng" value={negativeAvailableRows.length} tone={negativeAvailableRows.length ? "red" : "emerald"} hint="Reserved vượt tồn thực tế" />
-        <StatCard label="Giá trị đang giữ" value={money(blockedValue)} tone={blockedValue ? "blue" : "slate"} hint="Giá vốn của hàng đang giữ" />
-        <StatCard label="Hàng chậm luân chuyển" value={staleRows.length} tone={staleRows.length ? "amber" : "emerald"} hint="Không có giao dịch kho trong 30 ngày" />
-        <StatCard label="Chưa có lịch sử kho" value={noTransactionRows.length} tone={noTransactionRows.length ? "amber" : "emerald"} hint="SKU chưa có giao dịch kho" />
-      </section>
-
-      <section className="overflow-hidden rounded-lg border border-red-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-red-100 bg-red-50 px-4 py-3">
-            <div>
-              <h2 className="font-semibold text-red-900">Bảng rủi ro tồn kho</h2>
-              <p className="mt-1 text-sm text-red-800">Tập trung xử lý âm khả dụng, hàng chậm luân chuyển và SKU chưa có lịch sử kho.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => { setStockFilter("NEGATIVE"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Lọc âm khả dụng</Button>
-              <Button variant="outline" onClick={() => { setStockFilter("STALE"); setSortKey("updatedAt"); setSortDirection("asc"); resetPage(); }}>Lọc chậm luân chuyển</Button>
-              <Button variant="outline" onClick={() => { setStockFilter("NO_TRANSACTION"); resetPage(); }}>Lọc chưa có lịch sử</Button>
-            </div>
-          </div>
-          <div className="grid gap-0 md:grid-cols-3">
-            <RiskList title="Âm khả dụng" rows={negativeAvailableRows.slice(0, 6)} emptyText="Không có SKU âm khả dụng." />
-            <RiskList title="Chậm luân chuyển" rows={staleRows.slice(0, 6)} emptyText="Không có SKU chậm luân chuyển." />
-            <RiskList title="Chưa có lịch sử" rows={noTransactionRows.slice(0, 6)} emptyText="Tất cả SKU đã có lịch sử kho." />
-          </div>
-      </section>
-
-      {lowStockRows.length ? (
-        <section className="overflow-hidden rounded-lg border border-amber-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 bg-amber-50 px-4 py-3">
-            <div>
-              <h2 className="font-semibold text-amber-900">Cần xử lý tồn thấp</h2>
-              <p className="mt-1 text-sm text-amber-800">Ưu tiên các SKU hết khả dụng hoặc thấp hơn ngưỡng tồn tối thiểu.</p>
-            </div>
-            <Button variant="outline" onClick={() => { setStockFilter("LOW"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Lọc tồn thấp</Button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[920px] text-left text-sm">
-              <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Khả dụng</th><th className="px-4 py-3">Min</th><th className="px-4 py-3">Đề xuất nhập</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
-              <tbody>{lowStockRows.slice(0, 8).map((row) => {
-                const available = availableOf(row);
-                const suggestedQuantity = suggestedImportQuantity(row);
-                return (
-                  <tr key={row.productId} className="border-t border-slate-100">
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{row.sku}</td>
-                    <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 text-xs text-slate-500">{row.categoryName || "Chưa phân loại"}</p></td>
-                    <td className="px-4 py-3"><StatusBadge tone={available <= 0 ? "red" : "amber"}>{available}</StatusBadge></td>
-                    <td className="px-4 py-3">{row.minStock}</td>
-                    <td className="px-4 py-3 font-semibold">{suggestedQuantity}</td>
-                    <td className="px-4 py-3"><div className="flex justify-end gap-2"><a className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700 hover:bg-emerald-50" href={purchaseHref(row, suggestedQuantity)}><PackagePlus className="size-4" />Tạo đơn nhập</a><RowButton label="Nhập đề xuất" icon={<PackagePlus className="size-4" />} onClick={() => setModal({ mode: "import", row, suggestedQuantity, suggestedNote: "Nhập bổ sung tồn thấp" })} /><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /></div></td>
-                  </tr>
-                );
-              })}</tbody>
-            </table>
-          </div>
-        </section>
       ) : null}
 
       <FilterBar resultText={`${filtered.length} / ${rows.length} mã hàng`}>
@@ -318,28 +242,6 @@ function InventoryBulkBar({ filteredRows, query, selectedRows, stockFilter, onCl
         {selectedRows.length ? <button className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" onClick={onClear} type="button">Bỏ chọn</button> : null}
       </div>
     </section>
-  );
-}
-
-function RiskList({ title, rows, emptyText }: { title: string; rows: InventoryRow[]; emptyText: string }) {
-  return (
-    <article className="border-t border-red-100 p-4 md:border-r">
-      <h3 className="font-semibold">{title}</h3>
-      {rows.length ? (
-        <div className="mt-3 grid gap-2">
-          {rows.map((row) => {
-            const available = availableOf(row);
-            return (
-              <a key={row.productId} className="rounded-lg border border-slate-200 bg-white p-3 text-sm hover:bg-slate-50" href={`/admin/inventory?search=${encodeURIComponent(row.sku)}`}>
-                <strong className="block">{row.name}</strong>
-                <span className="mt-1 block font-mono text-xs text-slate-500">{row.sku}</span>
-                <span className="mt-2 block text-xs font-semibold text-slate-600">Tồn {row.quantity} · Giữ {row.reservedQuantity} · Khả dụng {available} · GD cuối {row.lastTransactionAt ? dateText(row.lastTransactionAt) : "chưa có"}</span>
-              </a>
-            );
-          })}
-        </div>
-      ) : <p className="mt-3 text-sm text-slate-500">{emptyText}</p>}
-    </article>
   );
 }
 

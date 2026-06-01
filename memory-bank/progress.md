@@ -1207,3 +1207,10 @@
 - Normalized inventory risk dashboard labels from unaccented Vietnamese to proper accented Vietnamese.
 - Source scan confirmed no remaining mojibake markers in `apps/web/src`.
 - Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, and authenticated `/admin/inventory` HTML contained the expected Vietnamese labels with no mojibake markers.
+
+## 2026-06-01 Inventory List-First Cleanup
+
+- Removed large KPI, inventory risk dashboard, and low-stock recommendation card sections from `/admin/inventory`.
+- Kept the main inventory table as the primary workspace with search, stock status filters, sorting, bulk summary/actions, import/export/adjust row actions, CSV export, and detail modals.
+- Kept risk workflows available through the `Tình trạng tồn` filter options: âm khả dụng, hàng chậm luân chuyển, and chưa có lịch sử kho.
+- Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, and authenticated `/admin/inventory` HTML confirmed the main table labels render while the removed card sections are absent.
