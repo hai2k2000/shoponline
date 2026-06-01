@@ -1,10 +1,12 @@
 import { EmptyPanel, Field, inputClass, money, PageIntro, StatusPill, StoreButton, StoreShell } from "@/components/public/ui";
+import { requireActivePageSession } from "@/lib/page-session";
 import { prisma } from "@/lib/prisma";
 import { findTrackingOrder } from "@/server/services/tracking-service";
 
 export const dynamic = "force-dynamic";
 
 export default async function TrackingPage({ searchParams }: { searchParams: Promise<{ code?: string }> }) {
+  await requireActivePageSession("/tracking");
   const { code = "" } = await searchParams;
   const [setting, order] = await Promise.all([
     prisma.storeSetting.findUnique({ where: { id: "default" } }),

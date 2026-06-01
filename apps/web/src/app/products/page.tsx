@@ -1,10 +1,12 @@
 import { PageIntro, StoreShell } from "@/components/public/ui";
+import { requireActivePageSession } from "@/lib/page-session";
 import { prisma } from "@/lib/prisma";
 import { PublicProductsClient } from "./PublicProductsClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function ProductsPage() {
+  await requireActivePageSession("/products");
   const [setting, products, categories] = await Promise.all([
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
     prisma.product.findMany({

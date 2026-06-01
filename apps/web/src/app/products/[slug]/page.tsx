@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageIntro, StatTile, StoreButton, StoreShell, money } from "@/components/public/ui";
+import { requireActivePageSession } from "@/lib/page-session";
 import { prisma } from "@/lib/prisma";
 import { ProductDetailActions } from "./ProductDetailActions";
 import { ProductGallery } from "./ProductGallery";
@@ -28,6 +29,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  await requireActivePageSession(`/products/${slug}`);
   const [setting, product] = await Promise.all([
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
     prisma.product.findFirst({

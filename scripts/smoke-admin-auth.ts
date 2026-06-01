@@ -74,11 +74,19 @@ async function main() {
   if (authedDashboard.status !== 200) {
     throw new Error(`Authenticated admin dashboard: expected HTTP 200, got ${authedDashboard.status}.`);
   }
+  assertOk(await get("/products", adminToken), "Authenticated locked public products page");
+  assertOk(await get("/cart", adminToken), "Authenticated locked public cart page");
+  assertOk(await get("/checkout", adminToken), "Authenticated locked public checkout page");
+  assertOk(await get("/tracking", adminToken), "Authenticated locked public tracking page");
 
   const tamperedDashboard = await get("/admin/dashboard", `${adminToken.slice(0, -4)}fake`);
   assertRedirect(tamperedDashboard, "/admin/login", "Tampered admin cookie");
   const tamperedProducts = await get("/admin/products", `${adminToken.slice(0, -4)}fake`);
   assertRedirect(tamperedProducts, "/admin/login", "Tampered admin product page cookie");
+  const tamperedPublicProducts = await get("/products", `${adminToken.slice(0, -4)}fake`);
+  assertRedirect(tamperedPublicProducts, "/admin/login", "Tampered locked public products cookie");
+  const tamperedPublicCart = await get("/cart", `${adminToken.slice(0, -4)}fake`);
+  assertRedirect(tamperedPublicCart, "/admin/login", "Tampered locked public cart cookie");
 
   const unauthSettings = await post("/api/admin/settings", { storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(unauthSettings, "/admin/login", "Unauthenticated settings POST");
@@ -92,6 +100,10 @@ async function main() {
   assertRedirect(inactiveDashboard, "/admin/login", "Inactive user cookie");
   const inactiveProducts = await get("/admin/products", tokenFor(inactive));
   assertRedirect(inactiveProducts, "/admin/login", "Inactive user product page cookie");
+  const inactivePublicProducts = await get("/products", tokenFor(inactive));
+  assertRedirect(inactivePublicProducts, "/admin/login", "Inactive user locked public products cookie");
+  const inactivePublicCheckout = await get("/checkout", tokenFor(inactive));
+  assertRedirect(inactivePublicCheckout, "/admin/login", "Inactive user locked public checkout cookie");
   const inactiveSettings = await post("/api/admin/settings", { sessionToken: tokenFor(inactive), storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(inactiveSettings, "/admin/login", "Inactive user session token");
 

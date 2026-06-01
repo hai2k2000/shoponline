@@ -1,9 +1,11 @@
 import { ArrowLink, money, ProductImage, StatTile, StoreButton, StoreShell } from "@/components/public/ui";
+import { requireActivePageSession } from "@/lib/page-session";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
+  await requireActivePageSession("/admin/dashboard");
   const [setting, products, completedOrders, activeProducts] = await Promise.all([
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
     prisma.product.findMany({
