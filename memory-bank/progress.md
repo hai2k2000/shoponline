@@ -1200,3 +1200,10 @@
 - Updated product list add-to-cart, product detail add-to-cart, cart quantity/remove/clear, and checkout success clear flows to use the shared helper.
 - Fixed the public product category filter `useMemo` dependency warning.
 - Verification: `npm run lint` passed with existing warnings only, stale Prisma SEO types were refreshed with `npm run prisma:generate`, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, locked public routes redirected to login as expected, `npm run smoke:prod` passed, and `npm run smoke:public-ui` passed.
+
+## 2026-06-01 Inventory Vietnamese Encoding Fix
+
+- Fixed mojibake Vietnamese strings on `/admin/inventory`, including filters, table headers, action buttons, modals, transaction details, and empty states.
+- Normalized inventory risk dashboard labels from unaccented Vietnamese to proper accented Vietnamese.
+- Source scan confirmed no remaining mojibake markers in `apps/web/src`.
+- Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, and authenticated `/admin/inventory` HTML contained the expected Vietnamese labels with no mojibake markers.

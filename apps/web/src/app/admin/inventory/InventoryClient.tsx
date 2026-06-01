@@ -105,54 +105,54 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
   return (
     <AdminPage>
       <PageHeader
-        eyebrow="Admin / Kho vÃ  hÃ ng hÃ³a / Kho hÃ ng"
-        title="Quáº£n lÃ½ kho"
-        description="Theo dÃµi tá»“n kho kháº£ dá»¥ng, hÃ ng Ä‘ang giá»¯ cho Ä‘Æ¡n, cáº£nh bÃ¡o tá»“n tháº¥p vÃ  lá»‹ch sá»­ nháº­p xuáº¥t Ä‘iá»u chá»‰nh."
+        eyebrow="Admin / Kho và hàng hóa / Kho hàng"
+        title="Quản lý kho"
+        description="Theo dõi tồn kho khả dụng, hàng đang giữ cho đơn, cảnh báo tồn thấp và lịch sử nhập xuất điều chỉnh."
         action={
           <>
-            <Button onClick={() => setModal({ mode: "import" })}><PackagePlus className="mr-2 size-4" />Nháº­p kho</Button>
-            <Button variant="outline" onClick={() => setModal({ mode: "export" })}><Minus className="mr-2 size-4" />Xuáº¥t kho</Button>
-            <Button variant="outline" onClick={() => setModal({ mode: "adjust" })}><RotateCcw className="mr-2 size-4" />Äiá»u chá»‰nh</Button>
+            <Button onClick={() => setModal({ mode: "import" })}><PackagePlus className="mr-2 size-4" />Nhập kho</Button>
+            <Button variant="outline" onClick={() => setModal({ mode: "export" })}><Minus className="mr-2 size-4" />Xuất kho</Button>
+            <Button variant="outline" onClick={() => setModal({ mode: "adjust" })}><RotateCcw className="mr-2 size-4" />Điều chỉnh</Button>
           </>
         }
       />
 
       {initialQuery ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
-          Äang má»Ÿ tá»“n kho theo tá»« khÃ³a <span className="font-mono">{initialQuery}</span>.
+          Đang mở tồn kho theo từ khóa <span className="font-mono">{initialQuery}</span>.
         </div>
       ) : null}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Sáº£n pháº©m trong kho" value={totalProducts} hint={`${totalQuantity} tá»•ng tá»“n`} />
-        <StatCard label="Äang giá»¯ hÃ ng" value={totalReserved} tone={totalReserved ? "blue" : "slate"} hint="Reserved cho Ä‘Æ¡n chÆ°a hoÃ n táº¥t" />
-        <StatCard label="Tá»“n tháº¥p" value={lowStock} tone={lowStock ? "amber" : "emerald"} hint={`${outAvailable} mÃ£ háº¿t kháº£ dá»¥ng`} />
-        <StatCard label="GiÃ¡ trá»‹ kho" value={money(totalValue)} tone="emerald" hint="TÃ­nh theo giÃ¡ vá»‘n" />
+        <StatCard label="Sản phẩm trong kho" value={totalProducts} hint={`${totalQuantity} tổng tồn`} />
+        <StatCard label="Đang giữ hàng" value={totalReserved} tone={totalReserved ? "blue" : "slate"} hint="Reserved cho đơn chưa hoàn tất" />
+        <StatCard label="Tồn thấp" value={lowStock} tone={lowStock ? "amber" : "emerald"} hint={`${outAvailable} mã hết khả dụng`} />
+        <StatCard label="Giá trị kho" value={money(totalValue)} tone="emerald" hint="Tính theo giá vốn" />
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Canh bao am kha dung" value={negativeAvailableRows.length} tone={negativeAvailableRows.length ? "red" : "emerald"} hint="Reserved vuot ton thuc te" />
-        <StatCard label="Gia tri dang giu" value={money(blockedValue)} tone={blockedValue ? "blue" : "slate"} hint="Gia von cua hang dang reserved" />
-        <StatCard label="Hang cham luan chuyen" value={staleRows.length} tone={staleRows.length ? "amber" : "emerald"} hint="Khong co giao dich kho trong 30 ngay" />
-        <StatCard label="Chua co lich su kho" value={noTransactionRows.length} tone={noTransactionRows.length ? "amber" : "emerald"} hint="SKU chua co inventory transaction" />
+        <StatCard label="Cảnh báo âm khả dụng" value={negativeAvailableRows.length} tone={negativeAvailableRows.length ? "red" : "emerald"} hint="Reserved vượt tồn thực tế" />
+        <StatCard label="Giá trị đang giữ" value={money(blockedValue)} tone={blockedValue ? "blue" : "slate"} hint="Giá vốn của hàng đang giữ" />
+        <StatCard label="Hàng chậm luân chuyển" value={staleRows.length} tone={staleRows.length ? "amber" : "emerald"} hint="Không có giao dịch kho trong 30 ngày" />
+        <StatCard label="Chưa có lịch sử kho" value={noTransactionRows.length} tone={noTransactionRows.length ? "amber" : "emerald"} hint="SKU chưa có giao dịch kho" />
       </section>
 
       <section className="overflow-hidden rounded-lg border border-red-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-red-100 bg-red-50 px-4 py-3">
             <div>
-              <h2 className="font-semibold text-red-900">Inventory risk dashboard</h2>
-              <p className="mt-1 text-sm text-red-800">Tap trung xu ly am kha dung, hang cham luan chuyen va SKU chua co lich su kho.</p>
+              <h2 className="font-semibold text-red-900">Bảng rủi ro tồn kho</h2>
+              <p className="mt-1 text-sm text-red-800">Tập trung xử lý âm khả dụng, hàng chậm luân chuyển và SKU chưa có lịch sử kho.</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => { setStockFilter("NEGATIVE"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Loc am kha dung</Button>
-              <Button variant="outline" onClick={() => { setStockFilter("STALE"); setSortKey("updatedAt"); setSortDirection("asc"); resetPage(); }}>Loc cham luan chuyen</Button>
-              <Button variant="outline" onClick={() => { setStockFilter("NO_TRANSACTION"); resetPage(); }}>Loc chua co lich su</Button>
+              <Button variant="outline" onClick={() => { setStockFilter("NEGATIVE"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Lọc âm khả dụng</Button>
+              <Button variant="outline" onClick={() => { setStockFilter("STALE"); setSortKey("updatedAt"); setSortDirection("asc"); resetPage(); }}>Lọc chậm luân chuyển</Button>
+              <Button variant="outline" onClick={() => { setStockFilter("NO_TRANSACTION"); resetPage(); }}>Lọc chưa có lịch sử</Button>
             </div>
           </div>
           <div className="grid gap-0 md:grid-cols-3">
-            <RiskList title="Am kha dung" rows={negativeAvailableRows.slice(0, 6)} emptyText="Khong co SKU am kha dung." />
-            <RiskList title="Cham luan chuyen" rows={staleRows.slice(0, 6)} emptyText="Khong co SKU cham luan chuyen." />
-            <RiskList title="Chua co lich su" rows={noTransactionRows.slice(0, 6)} emptyText="Tat ca SKU da co lich su kho." />
+            <RiskList title="Âm khả dụng" rows={negativeAvailableRows.slice(0, 6)} emptyText="Không có SKU âm khả dụng." />
+            <RiskList title="Chậm luân chuyển" rows={staleRows.slice(0, 6)} emptyText="Không có SKU chậm luân chuyển." />
+            <RiskList title="Chưa có lịch sử" rows={noTransactionRows.slice(0, 6)} emptyText="Tất cả SKU đã có lịch sử kho." />
           </div>
       </section>
 
@@ -160,25 +160,25 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
         <section className="overflow-hidden rounded-lg border border-amber-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 bg-amber-50 px-4 py-3">
             <div>
-              <h2 className="font-semibold text-amber-900">Cáº§n xá»­ lÃ½ tá»“n tháº¥p</h2>
-              <p className="mt-1 text-sm text-amber-800">Æ¯u tiÃªn cÃ¡c SKU háº¿t kháº£ dá»¥ng hoáº·c tháº¥p hÆ¡n ngÆ°á»¡ng tá»“n tá»‘i thiá»ƒu.</p>
+              <h2 className="font-semibold text-amber-900">Cần xử lý tồn thấp</h2>
+              <p className="mt-1 text-sm text-amber-800">Ưu tiên các SKU hết khả dụng hoặc thấp hơn ngưỡng tồn tối thiểu.</p>
             </div>
-            <Button variant="outline" onClick={() => { setStockFilter("LOW"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Lá»c tá»“n tháº¥p</Button>
+            <Button variant="outline" onClick={() => { setStockFilter("LOW"); setSortKey("available"); setSortDirection("asc"); resetPage(); }}>Lọc tồn thấp</Button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-left text-sm">
-              <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Sáº£n pháº©m</th><th className="px-4 py-3">Kháº£ dá»¥ng</th><th className="px-4 py-3">Min</th><th className="px-4 py-3">Äá» xuáº¥t nháº­p</th><th className="px-4 py-3 text-right">Thao tÃ¡c</th></tr></thead>
+              <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Khả dụng</th><th className="px-4 py-3">Min</th><th className="px-4 py-3">Đề xuất nhập</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
               <tbody>{lowStockRows.slice(0, 8).map((row) => {
                 const available = availableOf(row);
                 const suggestedQuantity = suggestedImportQuantity(row);
                 return (
                   <tr key={row.productId} className="border-t border-slate-100">
                     <td className="px-4 py-3 font-mono text-xs text-slate-600">{row.sku}</td>
-                    <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 text-xs text-slate-500">{row.categoryName || "ChÆ°a phÃ¢n loáº¡i"}</p></td>
+                    <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 text-xs text-slate-500">{row.categoryName || "Chưa phân loại"}</p></td>
                     <td className="px-4 py-3"><StatusBadge tone={available <= 0 ? "red" : "amber"}>{available}</StatusBadge></td>
                     <td className="px-4 py-3">{row.minStock}</td>
                     <td className="px-4 py-3 font-semibold">{suggestedQuantity}</td>
-                    <td className="px-4 py-3"><div className="flex justify-end gap-2"><a className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700 hover:bg-emerald-50" href={purchaseHref(row, suggestedQuantity)}><PackagePlus className="size-4" />Táº¡o Ä‘Æ¡n nháº­p</a><RowButton label="Nháº­p Ä‘á» xuáº¥t" icon={<PackagePlus className="size-4" />} onClick={() => setModal({ mode: "import", row, suggestedQuantity, suggestedNote: "Nháº­p bá»• sung tá»“n tháº¥p" })} /><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /></div></td>
+                    <td className="px-4 py-3"><div className="flex justify-end gap-2"><a className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-700 hover:bg-emerald-50" href={purchaseHref(row, suggestedQuantity)}><PackagePlus className="size-4" />Tạo đơn nhập</a><RowButton label="Nhập đề xuất" icon={<PackagePlus className="size-4" />} onClick={() => setModal({ mode: "import", row, suggestedQuantity, suggestedNote: "Nhập bổ sung tồn thấp" })} /><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /></div></td>
                   </tr>
                 );
               })}</tbody>
@@ -187,25 +187,25 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
         </section>
       ) : null}
 
-      <FilterBar resultText={`${filtered.length} / ${rows.length} mÃ£ hÃ ng`}>
-        <SearchField value={query} onChange={(value) => { setQuery(value); resetPage(); }} placeholder="TÃªn, SKU, danh má»¥c" />
-        <SelectField label="TÃ¬nh tráº¡ng tá»“n" value={stockFilter} onChange={(value) => { setStockFilter(value); resetPage(); }}>
-          <option value="">Táº¥t cáº£</option>
-          <option value="AVAILABLE">CÃ²n kháº£ dá»¥ng</option>
-          <option value="LOW">Tá»“n tháº¥p</option>
-          <option value="OUT">Háº¿t kháº£ dá»¥ng</option>
-          <option value="RESERVED">CÃ³ hÃ ng Ä‘ang giá»¯</option>
-          <option value="NEGATIVE">Am kha dung</option>
-          <option value="STALE">Hang cham luan chuyen</option>
-          <option value="NO_TRANSACTION">Chua co lich su kho</option>
+      <FilterBar resultText={`${filtered.length} / ${rows.length} mã hàng`}>
+        <SearchField value={query} onChange={(value) => { setQuery(value); resetPage(); }} placeholder="Tên, SKU, danh mục" />
+        <SelectField label="Tình trạng tồn" value={stockFilter} onChange={(value) => { setStockFilter(value); resetPage(); }}>
+          <option value="">Tất cả</option>
+          <option value="AVAILABLE">Còn khả dụng</option>
+          <option value="LOW">Tồn thấp</option>
+          <option value="OUT">Hết khả dụng</option>
+          <option value="RESERVED">Có hàng đang giữ</option>
+          <option value="NEGATIVE">Âm khả dụng</option>
+          <option value="STALE">Hàng chậm luân chuyển</option>
+          <option value="NO_TRANSACTION">Chưa có lịch sử kho</option>
         </SelectField>
-        <SelectField label="Sáº¯p xáº¿p" value={`${sortKey}:${sortDirection}`} onChange={(value) => { const [key, direction] = value.split(":") as [SortKey, "asc" | "desc"]; setSortKey(key); setSortDirection(direction); resetPage(); }}>
-          <option value="updatedAt:desc">Má»›i cáº­p nháº­t</option>
-          <option value="quantity:asc">Tá»“n tháº¥p trÆ°á»›c</option>
-          <option value="quantity:desc">Tá»“n cao trÆ°á»›c</option>
-          <option value="available:asc">Kháº£ dá»¥ng tháº¥p trÆ°á»›c</option>
-          <option value="value:desc">GiÃ¡ trá»‹ cao trÆ°á»›c</option>
-          <option value="name:asc">TÃªn A-Z</option>
+        <SelectField label="Sắp xếp" value={`${sortKey}:${sortDirection}`} onChange={(value) => { const [key, direction] = value.split(":") as [SortKey, "asc" | "desc"]; setSortKey(key); setSortDirection(direction); resetPage(); }}>
+          <option value="updatedAt:desc">Mới cập nhật</option>
+          <option value="quantity:asc">Tồn thấp trước</option>
+          <option value="quantity:desc">Tồn cao trước</option>
+          <option value="available:asc">Khả dụng thấp trước</option>
+          <option value="value:desc">Giá trị cao trước</option>
+          <option value="name:asc">Tên A-Z</option>
         </SelectField>
       </FilterBar>
 
@@ -215,7 +215,7 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
         selectedRows={selectedRows}
         stockFilter={stockFilter}
         onClear={clearSelection}
-        onImportFirst={(row) => setModal({ mode: "import", row, suggestedQuantity: suggestedImportQuantity(row), suggestedNote: "Nháº­p nhanh tá»« báº£ng tá»“n kho" })}
+        onImportFirst={(row) => setModal({ mode: "import", row, suggestedQuantity: suggestedImportQuantity(row), suggestedNote: "Nhập nhanh từ bảng tồn kho" })}
       />
 
       <DataPanel>
@@ -231,14 +231,14 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
                   type="checkbox"
                 />
               </th>
-              <SortableTh label="Sáº£n pháº©m" active={sortKey === "name"} direction={sortDirection} onClick={() => toggleSort("name", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <th className="px-4 py-3 font-semibold">Danh má»¥c</th>
-              <SortableTh label="Tá»“n" active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <SortableTh label="Äang giá»¯" active={sortKey === "reservedQuantity"} direction={sortDirection} onClick={() => toggleSort("reservedQuantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <SortableTh label="Kháº£ dá»¥ng" active={sortKey === "available"} direction={sortDirection} onClick={() => toggleSort("available", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
+              <SortableTh label="Sản phẩm" active={sortKey === "name"} direction={sortDirection} onClick={() => toggleSort("name", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
+              <th className="px-4 py-3 font-semibold">Danh mục</th>
+              <SortableTh label="Tồn" active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
+              <SortableTh label="Đang giữ" active={sortKey === "reservedQuantity"} direction={sortDirection} onClick={() => toggleSort("reservedQuantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
+              <SortableTh label="Khả dụng" active={sortKey === "available"} direction={sortDirection} onClick={() => toggleSort("available", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
               <th className="px-4 py-3 font-semibold">Min</th>
-              <SortableTh label="GiÃ¡ trá»‹" active={sortKey === "value"} direction={sortDirection} onClick={() => toggleSort("value", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <th className="px-4 py-3 text-right font-semibold">Thao tÃ¡c</th>
+              <SortableTh label="Giá trị" active={sortKey === "value"} direction={sortDirection} onClick={() => toggleSort("value", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
+              <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -262,19 +262,19 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
                   <td className="px-4 py-3"><StatusBadge tone={stockTone(row)}>{available}</StatusBadge></td>
                   <td className="px-4 py-3">{row.minStock}</td>
                   <td className="px-4 py-3">{money(row.quantity * row.costPrice)}</td>
-                  <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-2"><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /><RowButton label="Nháº­p" onClick={() => setModal({ mode: "import", row })} /><RowButton label="Xuáº¥t" onClick={() => setModal({ mode: "export", row })} /><RowButton label="Äiá»u chá»‰nh" onClick={() => setModal({ mode: "adjust", row })} /></div></td>
+                  <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-2"><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /><RowButton label="Nhập" onClick={() => setModal({ mode: "import", row })} /><RowButton label="Xuất" onClick={() => setModal({ mode: "export", row })} /><RowButton label="Điều chỉnh" onClick={() => setModal({ mode: "adjust", row })} /></div></td>
                 </tr>
               );
             })}
           </tbody>
         </table>
-        {!visibleRows.length ? <EmptyState title="KhÃ´ng cÃ³ dá»¯ liá»‡u tá»“n kho phÃ¹ há»£p" description="Thá»­ Ä‘á»•i bá»™ lá»c, tá»« khÃ³a tÃ¬m kiáº¿m hoáº·c kiá»ƒm tra láº¡i danh sÃ¡ch sáº£n pháº©m Ä‘ang hoáº¡t Ä‘á»™ng." /> : null}
+        {!visibleRows.length ? <EmptyState title="Không có dữ liệu tồn kho phù hợp" description="Thử đổi bộ lọc, từ khóa tìm kiếm hoặc kiểm tra lại danh sách sản phẩm đang hoạt động." /> : null}
         <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
       </DataPanel>
 
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h2 className="font-semibold">Giao dá»‹ch gáº§n Ä‘Ã¢y</h2><span className="text-sm font-semibold text-slate-500">{transactions.length} dÃ²ng má»›i nháº¥t</span></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[1020px] text-left text-sm"><thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thá»i gian</th><th className="px-4 py-3">Sáº£n pháº©m</th><th className="px-4 py-3">Loáº¡i</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">TrÆ°á»›c</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chÃº</th><th className="px-4 py-3 text-right">Thao tÃ¡c</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h2 className="font-semibold">Giao dịch gần đây</h2><span className="text-sm font-semibold text-slate-500">{transactions.length} dòng mới nhất</span></div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[1020px] text-left text-sm"><thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
       </section>
 
       {modal?.mode === "detail" ? <InventoryDetail row={modal.row} transactions={transactions} onClose={() => setModal(null)} /> : null}
@@ -333,7 +333,7 @@ function RiskList({ title, rows, emptyText }: { title: string; rows: InventoryRo
               <a key={row.productId} className="rounded-lg border border-slate-200 bg-white p-3 text-sm hover:bg-slate-50" href={`/admin/inventory?search=${encodeURIComponent(row.sku)}`}>
                 <strong className="block">{row.name}</strong>
                 <span className="mt-1 block font-mono text-xs text-slate-500">{row.sku}</span>
-                <span className="mt-2 block text-xs font-semibold text-slate-600">Ton {row.quantity} · Giu {row.reservedQuantity} · Kha dung {available} · GD cuoi {row.lastTransactionAt ? dateText(row.lastTransactionAt) : "chua co"}</span>
+                <span className="mt-2 block text-xs font-semibold text-slate-600">Tồn {row.quantity} · Giữ {row.reservedQuantity} · Khả dụng {available} · GD cuối {row.lastTransactionAt ? dateText(row.lastTransactionAt) : "chưa có"}</span>
               </a>
             );
           })}
@@ -357,40 +357,40 @@ function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; tr
             <h2 className="text-lg font-semibold">{row.name}</h2>
             <p className="mt-1 font-mono text-xs text-slate-500">{row.sku}</p>
           </div>
-          <Button variant="outline" onClick={onClose}>ÄÃ³ng</Button>
+          <Button variant="outline" onClick={onClose}>Đóng</Button>
         </div>
         <div className="grid gap-4 overflow-y-auto p-5">
           <div className="flex flex-wrap gap-2">
-            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Má»Ÿ sáº£n pháº©m</a>
+            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Mở sản phẩm</a>
           </div>
           <section className="grid gap-3 md:grid-cols-4">
-            <Info label="Danh má»¥c" value={row.categoryName || "-"} />
-            <Info label="Tráº¡ng thÃ¡i" value={viStatus(row.status)} />
-            <Info label="Cáº­p nháº­t" value={dateText(row.updatedAt)} />
-            <Info label="Tá»“n tá»‘i thiá»ƒu" value={row.minStock} />
-            <Info label="Tá»“n tá»•ng" value={row.quantity} />
-            <Info label="Äang giá»¯" value={row.reservedQuantity} />
-            <Info label="Kháº£ dá»¥ng" value={available} tone={stockTone(row)} />
-            <Info label="GiÃ¡ trá»‹ tá»“n" value={money(row.quantity * row.costPrice)} />
-            <Info label="GiÃ¡ vá»‘n" value={money(row.costPrice)} />
-            <Info label="GiÃ¡ bÃ¡n" value={money(row.salePrice)} />
-            <Info label="Lá»£i nhuáº­n gá»™p/sp" value={money(row.salePrice - row.costPrice)} />
-            <Info label="BiÃªn gá»™p" value={row.salePrice ? `${Math.round(((row.salePrice - row.costPrice) / row.salePrice) * 100)}%` : "0%"} />
+            <Info label="Danh mục" value={row.categoryName || "-"} />
+            <Info label="Trạng thái" value={viStatus(row.status)} />
+            <Info label="Cập nhật" value={dateText(row.updatedAt)} />
+            <Info label="Tồn tối thiểu" value={row.minStock} />
+            <Info label="Tồn tổng" value={row.quantity} />
+            <Info label="Đang giữ" value={row.reservedQuantity} />
+            <Info label="Khả dụng" value={available} tone={stockTone(row)} />
+            <Info label="Giá trị tồn" value={money(row.quantity * row.costPrice)} />
+            <Info label="Giá vốn" value={money(row.costPrice)} />
+            <Info label="Giá bán" value={money(row.salePrice)} />
+            <Info label="Lợi nhuận gộp/sp" value={money(row.salePrice - row.costPrice)} />
+            <Info label="Biên gộp" value={row.salePrice ? `${Math.round(((row.salePrice - row.costPrice) / row.salePrice) * 100)}%` : "0%"} />
           </section>
 
           <section className="overflow-hidden rounded-lg border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h3 className="font-semibold">Giao dá»‹ch cá»§a mÃ£ hÃ ng</h3>
-              <span className="text-sm font-semibold text-slate-500">{relatedTransactions.length} dÃ²ng gáº§n nháº¥t</span>
+              <h3 className="font-semibold">Giao dịch của mã hàng</h3>
+              <span className="text-sm font-semibold text-slate-500">{relatedTransactions.length} dòng gần nhất</span>
             </div>
             {relatedTransactions.length ? (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thá»i gian</th><th className="px-4 py-3">Loáº¡i</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">TrÆ°á»›c</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chÃº</th></tr></thead>
+                  <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th></tr></thead>
                   <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
                 </table>
               </div>
-            ) : <EmptyState title="ChÆ°a cÃ³ giao dá»‹ch gáº§n Ä‘Ã¢y" description="CÃ¡c láº§n nháº­p, xuáº¥t, Ä‘iá»u chá»‰nh cá»§a mÃ£ hÃ ng nÃ y sáº½ xuáº¥t hiá»‡n táº¡i Ä‘Ã¢y." />}
+            ) : <EmptyState title="Chưa có giao dịch gần đây" description="Các lần nhập, xuất, điều chỉnh của mã hàng này sẽ xuất hiện tại đây." />}
           </section>
         </div>
       </section>
@@ -442,20 +442,20 @@ function Info({ label, value, tone }: { label: string; value: string | number; t
 }
 
 function InventoryModal({ modal, products, sessionToken, onClose }: { modal: Exclude<ModalState, { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | null>; products: InventoryRow[]; sessionToken: string; onClose: () => void }) {
-  const title = modal.mode === "import" ? "Nháº­p kho" : modal.mode === "export" ? "Xuáº¥t kho" : "Äiá»u chá»‰nh tá»“n";
+  const title = modal.mode === "import" ? "Nhập kho" : modal.mode === "export" ? "Xuất kho" : "Điều chỉnh tồn";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
       <form action="/api/admin/inventory" method="post" className="grid w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
         <input type="hidden" name="sessionToken" value={sessionToken} />
         <input type="hidden" name="mode" value={modal.mode} />
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{title}</h2><Button variant="outline" onClick={onClose}>ÄÃ³ng</Button></div>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{title}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
         <div className="grid gap-4 p-5">
-          {modal.row ? <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">MÃ£ hÃ ng Ä‘ang chá»n</span><strong className="mt-1 block">{modal.row.sku} - {modal.row.name}</strong><p className="mt-1 text-xs text-slate-500">Tá»“n {modal.row.quantity} Â· Giá»¯ {modal.row.reservedQuantity} Â· Kháº£ dá»¥ng {availableOf(modal.row)}</p></div> : null}
-          <Field label="Sáº£n pháº©m"><select className={inputClass} name="productId" defaultValue={modal.row?.productId || ""} required><option value="">Chá»n sáº£n pháº©m</option>{products.map((item) => <option key={item.productId} value={item.productId}>{item.sku} - {item.name}</option>)}</select></Field>
-          {modal.mode === "adjust" ? <Field label="Tá»“n thá»±c táº¿"><input className={inputClass} name="actualQuantity" type="number" min="0" defaultValue={modal.row?.quantity || 0} required /></Field> : <Field label="Sá»‘ lÆ°á»£ng"><input className={inputClass} name="quantity" type="number" min="1" defaultValue={modal.suggestedQuantity || (modal.mode === "import" && modal.row ? suggestedImportQuantity(modal.row) : 1)} required /></Field>}
-          <Field label="Ghi chÃº"><textarea className={textareaClass} name="note" rows={3} defaultValue={modal.suggestedNote || ""} placeholder={modal.mode === "export" ? "LÃ½ do xuáº¥t kho" : "Ghi chÃº"} /></Field>
+          {modal.row ? <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Mã hàng đang chọn</span><strong className="mt-1 block">{modal.row.sku} - {modal.row.name}</strong><p className="mt-1 text-xs text-slate-500">Tồn {modal.row.quantity} · Giữ {modal.row.reservedQuantity} · Khả dụng {availableOf(modal.row)}</p></div> : null}
+          <Field label="Sản phẩm"><select className={inputClass} name="productId" defaultValue={modal.row?.productId || ""} required><option value="">Chọn sản phẩm</option>{products.map((item) => <option key={item.productId} value={item.productId}>{item.sku} - {item.name}</option>)}</select></Field>
+          {modal.mode === "adjust" ? <Field label="Tồn thực tế"><input className={inputClass} name="actualQuantity" type="number" min="0" defaultValue={modal.row?.quantity || 0} required /></Field> : <Field label="Số lượng"><input className={inputClass} name="quantity" type="number" min="1" defaultValue={modal.suggestedQuantity || (modal.mode === "import" && modal.row ? suggestedImportQuantity(modal.row) : 1)} required /></Field>}
+          <Field label="Ghi chú"><textarea className={textareaClass} name="note" rows={3} defaultValue={modal.suggestedNote || ""} placeholder={modal.mode === "export" ? "Lý do xuất kho" : "Ghi chú"} /></Field>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huá»·</Button><Button type="submit">LÆ°u</Button></div>
+        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></div>
       </form>
     </div>
   );
@@ -515,7 +515,7 @@ function suggestedImportQuantity(row: InventoryRow) {
 }
 
 function purchaseHref(row: InventoryRow, quantity: number) {
-  const params = new URLSearchParams({ productId: row.productId, quantity: String(quantity), note: "Táº¡o tá»« cáº£nh bÃ¡o tá»“n tháº¥p" });
+  const params = new URLSearchParams({ productId: row.productId, quantity: String(quantity), note: "Tạo từ cảnh báo tồn thấp" });
   return `/admin/purchases?${params.toString()}`;
 }
 
@@ -574,6 +574,5 @@ function transactionTone(type: string): Tone {
 
 function money(value: number) { return new Intl.NumberFormat("vi-VN").format(value || 0); }
 function dateText(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
-function viType(type: string) { return ({ IMPORT: "Nháº­p", EXPORT: "Xuáº¥t", ADJUST: "Äiá»u chá»‰nh", RETURN: "HoÃ n" } as Record<string, string>)[type] || type; }
-function viStatus(status: string) { return ({ ACTIVE: "Äang bÃ¡n", DRAFT: "NhÃ¡p", HIDDEN: "áº¨n", ARCHIVED: "LÆ°u trá»¯" } as Record<string, string>)[status] || status; }
-
+function viType(type: string) { return ({ IMPORT: "Nhập", EXPORT: "Xuất", ADJUST: "Điều chỉnh", RETURN: "Hoàn" } as Record<string, string>)[type] || type; }
+function viStatus(status: string) { return ({ ACTIVE: "Đang bán", DRAFT: "Nháp", HIDDEN: "Ẩn", ARCHIVED: "Lưu trữ" } as Record<string, string>)[status] || status; }
