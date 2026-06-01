@@ -42,7 +42,7 @@ export function NotificationsClient({ rows, sessionToken }: { rows: Notification
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Hệ thống / Thông báo" title="Thông báo" description="Theo dõi cảnh báo và sự kiện nghiệp vụ cần xử lý, ưu tiên các mục chưa đọc hoặc mức cảnh báo cao." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/notifications/export?${exportParams(query, mode, level)}`}>Tai CSV</a><form action="/api/admin/notifications/read-all" method="post"><input type="hidden" name="sessionToken" value={sessionToken} /><Button type="submit">Đánh dấu đã đọc</Button></form></>} />
+      <PageHeader eyebrow="Admin / Hệ thống / Thông báo" title="Thông báo" description="Theo dõi cảnh báo và sự kiện nghiệp vụ cần xử lý, ưu tiên các mục chưa đọc hoặc mức cảnh báo cao." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/notifications/export?${exportParams(query, mode, level)}`}>Tải CSV</a><form action="/api/admin/notifications/read-all" method="post"><input type="hidden" name="sessionToken" value={sessionToken} /><Button type="submit">Đánh dấu đã đọc</Button></form></>} />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Tổng thông báo" value={rows.length} hint={`${filtered.length} đang hiển thị`} />

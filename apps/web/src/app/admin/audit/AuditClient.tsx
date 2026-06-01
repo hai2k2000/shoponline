@@ -40,7 +40,7 @@ export function AuditClient({ rows }: { rows: AuditRow[] }) {
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Hệ thống / Nhật ký" title="Nhật ký hệ thống" description="Theo dõi thao tác quan trọng: đăng nhập, tạo đơn, nhập kho, thanh toán, hoàn tiền và thay đổi trạng thái." action={<a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/audit/export?${exportParams(query, entityType)}`}>Tai CSV</a>} />
+      <PageHeader eyebrow="Admin / Hệ thống / Nhật ký" title="Nhật ký hệ thống" description="Theo dõi thao tác quan trọng: đăng nhập, tạo đơn, nhập kho, thanh toán, hoàn tiền và thay đổi trạng thái." action={<a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/audit/export?${exportParams(query, entityType)}`}>Tải CSV</a>} />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Tổng log" value={rows.length} hint={`${filtered.length} đang hiển thị`} />

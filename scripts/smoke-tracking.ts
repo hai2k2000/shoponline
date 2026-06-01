@@ -94,12 +94,12 @@ async function main() {
   if (!foundHtml.includes(order.orderCode) || !foundHtml.includes(product.name) || !foundHtml.includes("100.000")) {
     throw new Error("Tracking page did not render the smoke order.");
   }
-  if (!foundHtml.includes("Da thanh toan") || !foundHtml.includes("Con phai thu") || !foundHtml.includes(`TRKSHIP${stamp}`)) {
+  if (!foundHtml.includes("Đã thanh toán") || !foundHtml.includes("Còn phải thu") || !foundHtml.includes(`TRKSHIP${stamp}`)) {
     throw new Error("Tracking page did not render payment/shipment reconciliation.");
   }
 
   const missingHtml = await fetchText(`/tracking?code=MISSING${stamp}`);
-  if (!missingHtml.includes("Khong tim thay don hang")) throw new Error("Tracking page did not render missing-order state.");
+  if (!missingHtml.includes("Không tìm thấy đơn hàng")) throw new Error("Tracking page did not render missing-order state.");
 
   console.log("ShopOnline tracking smoke passed");
 }

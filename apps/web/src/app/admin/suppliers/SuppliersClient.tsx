@@ -81,7 +81,7 @@ export function SuppliersClient({ rows, sessionToken, initialQuery = "" }: { row
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <strong className="text-sm">{filtered.length} nha cung cap dang loc</strong>
-        <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={supplierExportHref(query, status)}>Tai CSV</a>
+        <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={supplierExportHref(query, status)}>Tải CSV</a>
       </div>
 
       <DataPanel>

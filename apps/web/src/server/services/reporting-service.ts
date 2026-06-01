@@ -159,7 +159,7 @@ export async function getDashboardData(db: PrismaClient, now = new Date()) {
 
   const [
     productCount, categoryCount, customerCount, supplierCount, orderCount,
-    todayOrders, monthOrders, completedRevenue, monthExpenses, monthCogs,
+    todayOrders, monthOrders, completedRevenue, monthExpenses, monthOrderItems,
     debts, lowStock, recentOrders,
   ] = await Promise.all([
     db.product.count({ where: { status: { not: "ARCHIVED" } } }),
@@ -171,10 +171,10 @@ export async function getDashboardData(db: PrismaClient, now = new Date()) {
     db.order.count({ where: { createdAt: { gte: startOfMonth } } }),
     db.order.aggregate({ where: { orderStatus: "COMPLETED", updatedAt: { gte: startOfMonth } }, _sum: { total: true } }),
     db.expense.aggregate({ where: { status: "ACTIVE", createdAt: { gte: startOfMonth } }, _sum: { amount: true } }),
-    // COGS tháng này từ completed order items
-    db.orderItem.aggregate({
+    // COGS tháng này từ completed order items.
+    db.orderItem.findMany({
       where: { order: { orderStatus: "COMPLETED", updatedAt: { gte: startOfMonth } } },
-      _sum: { quantity: true },
+      select: { quantity: true, costPrice: true },
     }),
     db.debt.findMany({ where: { status: { in: ["OPEN", "PARTIAL", "OVERDUE"] } }, select: { type: true, amount: true, paidAmount: true } }),
     db.inventory.findMany({ where: { product: { status: { not: "ARCHIVED" } } }, select: { quantity: true, reservedQuantity: true, product: { select: { name: true, sku: true, minStock: true } } } }),
@@ -186,12 +186,13 @@ export async function getDashboardData(db: PrismaClient, now = new Date()) {
   const lowStockRows = lowStock.filter((row) => row.quantity - row.reservedQuantity <= row.product.minStock);
   const revenue = Number(completedRevenue._sum.total || 0);
   const expenses = Number(monthExpenses._sum.amount || 0);
+  const cogs = monthOrderItems.reduce((sum, item) => sum + Number(item.costPrice) * item.quantity, 0);
 
   return {
     metrics: {
       productCount, categoryCount, customerCount, supplierCount, orderCount,
-      todayOrders, monthOrders, revenue, expenses,
-      estimatedProfit: revenue - expenses,
+      todayOrders, monthOrders, revenue, expenses, cogs,
+      estimatedProfit: revenue - cogs - expenses,
       receivable, payable,
       lowStockCount: lowStockRows.length,
     },

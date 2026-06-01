@@ -52,8 +52,12 @@ async function main() {
   const inventoryBody = await fetchAdmin(`/admin/inventory?search=${encodeURIComponent(product.sku)}`, cookie);
   assertIncludes(inventoryBody, product.sku, "/admin/inventory");
   assertIncludes(inventoryBody, "CSV", "/admin/inventory");
-  assertIncludes(inventoryBody, "Inventory risk dashboard", "/admin/inventory");
-  assertIncludes(inventoryBody, "Hang cham luan chuyen", "/admin/inventory");
+  assertIncludes(inventoryBody, "Tình trạng tồn", "/admin/inventory");
+  assertIncludes(inventoryBody, "Âm khả dụng", "/admin/inventory");
+  assertIncludes(inventoryBody, "Hàng chậm luân chuyển", "/admin/inventory");
+  assertIncludes(inventoryBody, "Chưa có lịch sử kho", "/admin/inventory");
+  assertIncludes(inventoryBody, "max-h-[620px]", "/admin/inventory");
+  assertIncludes(inventoryBody, "sticky top-0", "/admin/inventory");
   assertIncludes(inventoryBody, "/admin/products?search=", "/admin/inventory");
   assertIncludes(inventoryBody, "/admin/purchases?", "/admin/inventory");
   await fetchCsv(`/api/admin/inventory/export?search=${encodeURIComponent(product.sku)}`, cookie, product.sku);

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
@@ -26,9 +27,12 @@ export function ProductGallery({ urls, name }: { urls: string[]; name: string })
     <div className="grid gap-3">
       {/* Main image */}
       <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
-        <img
+        <Image
           src={urls[active]}
           alt={`${name} - ảnh ${active + 1}`}
+          width={900}
+          height={900}
+          unoptimized
           className="aspect-square w-full object-cover"
           onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.png"; }}
         />
@@ -66,9 +70,12 @@ export function ProductGallery({ urls, name }: { urls: string[]; name: string })
                 index === active ? "border-slate-800" : "border-slate-200 hover:border-slate-400"
               }`}
             >
-              <img
+              <Image
                 src={url}
                 alt={`${name} thumbnail ${index + 1}`}
+                width={64}
+                height={64}
+                unoptimized
                 className="size-16 object-cover"
                 onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.png"; }}
               />

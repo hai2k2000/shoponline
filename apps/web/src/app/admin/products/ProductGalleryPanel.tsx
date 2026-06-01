@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { ImagePlus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { Button, Field, inputClass } from "@/components/admin/ui";
@@ -95,9 +96,12 @@ export function ProductGalleryPanel({
               key={img.id}
               className="flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2"
             >
-              <img
+              <Image
                 src={img.imageUrl}
                 alt={`Ảnh ${index + 1}`}
+                width={64}
+                height={64}
+                unoptimized
                 className="size-16 rounded object-cover border border-slate-100 bg-slate-50"
                 onError={(e) => { (e.target as HTMLImageElement).src = "/placeholder.png"; }}
               />

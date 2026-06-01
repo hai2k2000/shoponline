@@ -40,7 +40,7 @@ export function ReturnsClient({ rows, orders, sessionToken }: { rows: ReturnRow[
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Đơn hàng / Trả hàng" title="Trả hàng và hoàn tiền" description="Quản lý yêu cầu trả hàng, duyệt yêu cầu, nhận hàng hoàn kho và ghi nhận hoàn tiền." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/returns/export?${exportParams(query, status)}`}>Tai CSV</a><Button onClick={() => setModal({ mode: "create" })}><Plus className="mr-2 size-4" />Tạo yêu cầu</Button></>} />
+      <PageHeader eyebrow="Admin / Đơn hàng / Trả hàng" title="Trả hàng và hoàn tiền" description="Quản lý yêu cầu trả hàng, duyệt yêu cầu, nhận hàng hoàn kho và ghi nhận hoàn tiền." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/returns/export?${exportParams(query, status)}`}>Tải CSV</a><Button onClick={() => setModal({ mode: "create" })}><Plus className="mr-2 size-4" />Tạo yêu cầu</Button></>} />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Tổng yêu cầu" value={rows.length} hint={`${filtered.length} đang hiển thị`} />

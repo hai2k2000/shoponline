@@ -24,7 +24,7 @@ export default async function AutomationPage() {
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Automation" title="Tự động hóa vận hành" description="Theo dõi kết quả các job tự động: tồn thấp, gợi ý nhập hàng, nhắc công nợ, theo dõi đơn hàng và báo cáo ngày." action={<a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href="/api/admin/automation/export">Tai CSV</a>} />
+      <PageHeader eyebrow="Admin / Automation" title="Tự động hóa vận hành" description="Theo dõi kết quả các job tự động: tồn thấp, gợi ý nhập hàng, nhắc công nợ, theo dõi đơn hàng và báo cáo ngày." action={<a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href="/api/admin/automation/export">Tải CSV</a>} />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
         <StatCard label="Tổng lần chạy" value={runs.length} hint="80 lần gần nhất" />

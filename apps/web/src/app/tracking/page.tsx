@@ -14,25 +14,25 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
   return (
     <StoreShell storeName={setting?.storeName || "ShopOnline"} compact>
       <PageIntro
-        eyebrow="Cua hang"
-        title="Tra cuu don hang"
-        description="Nhap ma don de xem trang thai xu ly, thanh toan, van don va danh sach san pham da dat."
+        eyebrow="Cửa hàng"
+        title="Tra cứu đơn hàng"
+        description="Nhập mã đơn để xem trạng thái xử lý, thanh toán, vận đơn và danh sách sản phẩm đã đặt."
       />
 
       <form className="grid gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[1fr_auto]">
-        <Field label="Ma don">
-          <input className={inputClass} name="code" defaultValue={code} placeholder="Nhap ma don" />
+        <Field label="Mã đơn">
+          <input className={inputClass} name="code" defaultValue={code} placeholder="Nhập mã đơn" />
         </Field>
         <div className="flex items-end">
-          <StoreButton type="submit">Tra cuu</StoreButton>
+          <StoreButton type="submit">Tra cứu</StoreButton>
         </div>
       </form>
 
       {code && !order ? (
         <EmptyPanel
-          title="Khong tim thay don hang"
-          description="Kiem tra lai ma don hoac lien he cua hang neu ban can ho tro."
-          action={<StoreButton href="/products" variant="outline">Tiep tuc mua hang</StoreButton>}
+          title="Không tìm thấy đơn hàng"
+          description="Kiểm tra lại mã đơn hoặc liên hệ cửa hàng nếu bạn cần hỗ trợ."
+          action={<StoreButton href="/products" variant="outline">Tiếp tục mua hàng</StoreButton>}
         />
       ) : null}
 
@@ -50,20 +50,20 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <SummaryBox label="Da thanh toan" value={money(order.paid)} tone="emerald" />
-            <SummaryBox label="Con phai thu" value={money(order.remaining)} tone="amber" />
-            <SummaryBox label="Van don" value={order.latestShipment ? viShipmentStatus(order.latestShipment.status) : "Chua co"} tone="slate" />
+            <SummaryBox label="Đã thanh toán" value={money(order.paid)} tone="emerald" />
+            <SummaryBox label="Còn phải thu" value={money(order.remaining)} tone="amber" />
+            <SummaryBox label="Vận đơn" value={order.latestShipment ? viShipmentStatus(order.latestShipment.status) : "Chưa có"} tone="slate" />
           </div>
 
           {order.latestShipment ? (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-              <div className="font-semibold">Thong tin giao hang</div>
+              <div className="font-semibold">Thông tin giao hàng</div>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                <Info label="Don vi giao" value={order.latestShipment.carrier} />
-                <Info label="Dich vu" value={order.latestShipment.service || "-"} />
-                <Info label="Ma van don" value={order.latestShipment.trackingCode || "-"} />
-                <Info label="Ngay gui" value={order.latestShipment.shippedAt ? dateText(order.latestShipment.shippedAt) : "-"} />
-                <Info label="Ngay giao" value={order.latestShipment.deliveredAt ? dateText(order.latestShipment.deliveredAt) : "-"} />
+                <Info label="Đơn vị giao" value={order.latestShipment.carrier} />
+                <Info label="Dịch vụ" value={order.latestShipment.service || "-"} />
+                <Info label="Mã vận đơn" value={order.latestShipment.trackingCode || "-"} />
+                <Info label="Ngày gửi" value={order.latestShipment.shippedAt ? dateText(order.latestShipment.shippedAt) : "-"} />
+                <Info label="Ngày giao" value={order.latestShipment.deliveredAt ? dateText(order.latestShipment.deliveredAt) : "-"} />
               </div>
             </div>
           ) : null}
@@ -78,17 +78,17 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
           </div>
 
           <div className="grid gap-2 border-t border-slate-100 pt-4 text-sm">
-            <Line label="Tam tinh" value={money(order.subtotal)} />
-            <Line label="Phi giao hang" value={money(order.shippingFee)} />
-            {order.discount > 0 ? <Line label="Giam gia" value={`-${money(order.discount)}`} className="text-emerald-700" /> : null}
-            <Line label="Da thanh toan" value={money(order.paid)} />
-            <Line label="Con phai thu" value={money(order.remaining)} />
-            <Line label="Tong tien" value={money(order.total)} className="text-base" />
+            <Line label="Tạm tính" value={money(order.subtotal)} />
+            <Line label="Phí giao hàng" value={money(order.shippingFee)} />
+            {order.discount > 0 ? <Line label="Giảm giá" value={`-${money(order.discount)}`} className="text-emerald-700" /> : null}
+            <Line label="Đã thanh toán" value={money(order.paid)} />
+            <Line label="Còn phải thu" value={money(order.remaining)} />
+            <Line label="Tổng tiền" value={money(order.total)} className="text-base" />
           </div>
         </section>
       ) : null}
 
-      <StoreButton href="/products" variant="outline">Tiep tuc mua hang</StoreButton>
+      <StoreButton href="/products" variant="outline">Tiếp tục mua hàng</StoreButton>
     </StoreShell>
   );
 }
@@ -122,15 +122,15 @@ function Line({ label, value, className = "" }: { label: string; value: string; 
 }
 
 function viOrderStatus(status: string) {
-  return ({ NEW: "Moi", CONFIRMED: "Da xac nhan", PACKING: "Dang dong goi", SHIPPING: "Dang giao", COMPLETED: "Hoan tat", CANCELLED: "Da huy", RETURNED: "Da tra hang" } as Record<string, string>)[status] || status;
+  return ({ NEW: "Mới", CONFIRMED: "Đã xác nhận", PACKING: "Đang đóng gói", SHIPPING: "Đang giao", COMPLETED: "Hoàn tất", CANCELLED: "Đã hủy", RETURNED: "Đã trả hàng" } as Record<string, string>)[status] || status;
 }
 
 function viPaymentStatus(status: string) {
-  return ({ UNPAID: "Chua thanh toan", PARTIAL: "Thanh toan mot phan", PAID: "Da thanh toan", REFUNDED: "Da hoan tien" } as Record<string, string>)[status] || status;
+  return ({ UNPAID: "Chưa thanh toán", PARTIAL: "Thanh toán một phần", PAID: "Đã thanh toán", REFUNDED: "Đã hoàn tiền" } as Record<string, string>)[status] || status;
 }
 
 function viShipmentStatus(status: string) {
-  return ({ PENDING: "Cho xu ly", PACKED: "Da dong goi", SHIPPED: "Dang giao", DELIVERED: "Da giao", FAILED: "Giao loi", RETURNED: "Hoan ve" } as Record<string, string>)[status] || status;
+  return ({ PENDING: "Chờ xử lý", PACKED: "Đã đóng gói", SHIPPED: "Đang giao", DELIVERED: "Đã giao", FAILED: "Giao lỗi", RETURNED: "Hoàn về" } as Record<string, string>)[status] || status;
 }
 
 function dateText(value: string) {

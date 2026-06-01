@@ -29,7 +29,6 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
   `;
   if (reserved === 0) throw new AdminFormError("BUSINESS_RULE_ERROR", "Không đủ tồn khả dụng để tạo đơn.");
 
-  const inventory = product.inventory || { quantity: 0, reservedQuantity: 0 };
   const salePrice = Number(product.salePrice);
   const costPrice = Number(product.costPrice);
   const subtotal = salePrice * input.quantity;

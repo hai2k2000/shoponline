@@ -1227,3 +1227,26 @@
 - Reduced the main `/admin/inventory` product table viewport height so roughly 6 product rows are visible before the user scrolls within the table.
 - Kept all filtered products rendered in the same table, preserving search, filters, sorting, bulk selection, and row actions.
 - Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, authenticated `/admin/inventory` six-row viewport smoke passed, and `npm run smoke:prod` passed.
+
+## 2026-06-01 Whole-Project Readiness Audit
+
+- Ran `npm run release:readiness` as the first whole-project audit pass.
+- The audit surfaced a regression in the verification layer: `smoke:catalog-workflows` still expected the removed `Inventory risk dashboard` text after `/admin/inventory` was changed to list-first.
+- Updated `scripts/smoke-catalog-workflows.ts` to verify the current inventory table workflow instead: risk filters, six-row scroll viewport, sticky headers, product/purchase cross-links, and CSV export.
+- Created a fresh PostgreSQL backup before destructive cleanup: `/opt/shoponline/backups/postgres/shoponline-20260601-100723.sql.gz`.
+- Ran confirmed smoke/UAT cleanup, deleting or archiving 975 matched smoke rows/actions.
+- Re-ran full `npm run release:readiness`; it passed, then produced 24 new smoke rows/actions from UAT/tracking.
+- Ran confirmed cleanup again for those 24 rows/actions, and a final dry-run matched 0 rows/actions.
+
+## 2026-06-01 Lint, Dashboard Profit, and Vietnamese UI Cleanup
+
+- Removed all recurring `npm run lint` warnings:
+  - Converted admin/public product gallery images from raw `<img>` to `next/image` with `unoptimized` for arbitrary configured URLs.
+  - Removed an unused order-service variable.
+  - Reworked dashboard monthly COGS from completed order items so `estimatedProfit` is now `revenue - cogs - expenses`.
+- Added `Giá vốn tháng` to the admin dashboard so the estimated profit formula is visible to operators.
+- Corrected visible unaccented Vietnamese UI strings across admin CSV buttons, deep-link banners, and the public tracking page.
+- Verified grep no longer finds `Tai CSV`, `Nhap ma`, `Dang mo`, or `Khong tim` in the app UI source.
+- Updated `scripts/smoke-tracking.ts` to assert the accented tracking page labels after the UI text cleanup.
+- Verification: `npm run lint` passed with no warnings, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, `npm run smoke:admin-ui` passed, `npm run smoke:public-ui` passed, authenticated dashboard COGS smoke passed, authenticated Vietnamese UI text smoke passed, `npm run smoke:tracking` passed, and final full `npm run release:readiness` passed.
+- Final confirmed smoke cleanup removed 54 rows/actions created by readiness reruns; a final dry-run matched 0 rows/actions.

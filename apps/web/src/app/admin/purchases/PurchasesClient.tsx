@@ -84,7 +84,7 @@ export function PurchasesClient({
 
       {initialQuery ? (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
-          Dang mo don nhap theo tu khoa <span className="font-mono">{initialQuery}</span>.
+          Đang mở đơn nhập theo từ khóa <span className="font-mono">{initialQuery}</span>.
         </div>
       ) : null}
 
@@ -112,7 +112,7 @@ export function PurchasesClient({
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
         <strong className="text-sm">{filtered.length} don nhap dang loc</strong>
-        <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={purchaseExportHref(query, status)}>Tai CSV</a>
+        <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={purchaseExportHref(query, status)}>Tải CSV</a>
       </div>
 
       <DataPanel>

@@ -44,6 +44,7 @@ export default async function AdminDashboardPage() {
         <section className="grid gap-4 md:grid-cols-4">
           <Metric label="Doanh thu hoàn tất" value={money(metrics.revenue)} tone="emerald" />
           <Metric label="Lợi nhuận ước tính" value={money(metrics.estimatedProfit)} tone={metrics.estimatedProfit >= 0 ? "emerald" : "red"} />
+          <Metric label="Giá vốn tháng" value={money(metrics.cogs)} />
           <Metric label="Đơn hôm nay" value={metrics.todayOrders} />
           <Metric label="Đơn trong tháng" value={metrics.monthOrders} />
           <Metric label="Phải thu" value={money(metrics.receivable)} />

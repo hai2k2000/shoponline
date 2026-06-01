@@ -84,13 +84,13 @@ export function CustomersClient({ rows, sessionToken, initialQuery = "" }: { row
 
       {initialQuery ? (
         <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Dang mo khach hang theo tu khoa <span className="font-mono">{initialQuery}</span>.
+          Đang mở khách hàng theo từ khóa <span className="font-mono">{initialQuery}</span>.
         </div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
         <span>{filtered.length} khach hang dang loc</span>
-        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={customerExportHref(query, source, group, status)}>Tai CSV</a>
+        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={customerExportHref(query, source, group, status)}>Tải CSV</a>
       </div>
 
       <DataPanel>

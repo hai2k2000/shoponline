@@ -56,13 +56,13 @@ export function DebtsClient({ rows, customers, suppliers, sessionToken, initialQ
 
       {initialQuery ? (
         <div className="rounded-lg border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Dang mo cong no theo tu khoa <span className="font-mono">{initialQuery}</span>.
+          Đang mở công nợ theo từ khóa <span className="font-mono">{initialQuery}</span>.
         </div>
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
         <span>{filtered.length} khoan cong no dang loc</span>
-        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={debtExportHref(query, type, status)}>Tai CSV</a>
+        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={debtExportHref(query, type, status)}>Tải CSV</a>
       </div>
 
       <DataPanel>

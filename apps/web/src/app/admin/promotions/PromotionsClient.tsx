@@ -39,7 +39,7 @@ export function PromotionsClient({ rows, sessionToken }: { rows: PromotionRow[];
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Bán hàng / Khuyến mãi" title="Khuyến mãi" description="Tạo và quản lý mã giảm giá áp dụng ở checkout, theo dõi lượt dùng, giới hạn và thời hạn hiệu lực." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/promotions/export?${exportParams(query, status)}`}>Tai CSV</a><Button onClick={() => setModal({ mode: "create" })}><Plus className="mr-2 size-4" />Tạo mã</Button></>} />
+      <PageHeader eyebrow="Admin / Bán hàng / Khuyến mãi" title="Khuyến mãi" description="Tạo và quản lý mã giảm giá áp dụng ở checkout, theo dõi lượt dùng, giới hạn và thời hạn hiệu lực." action={<><a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/promotions/export?${exportParams(query, status)}`}>Tải CSV</a><Button onClick={() => setModal({ mode: "create" })}><Plus className="mr-2 size-4" />Tạo mã</Button></>} />
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Tổng mã" value={rows.length} hint={`${filtered.length} đang hiển thị`} />

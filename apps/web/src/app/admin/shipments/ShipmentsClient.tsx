@@ -65,7 +65,7 @@ export function ShipmentsClient({ rows, orders, sessionToken, initialQuery = "" 
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
         <span>{filtered.length} van don dang loc</span>
-        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={shipmentExportHref(query, status)}>Tai CSV</a>
+        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={shipmentExportHref(query, status)}>Tải CSV</a>
       </div>
 
       <DataPanel>
