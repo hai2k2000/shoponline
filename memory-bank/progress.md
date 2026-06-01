@@ -1221,3 +1221,9 @@
 - Added sticky table headers for the main inventory table, recent transactions table, and inventory detail transaction table.
 - Added vertical viewport limits for table areas so the first screen shows roughly 10 rows and additional rows are reached by scrolling inside the table.
 - Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, authenticated `/admin/inventory` scroll viewport smoke passed, `npm run smoke:prod` passed, and `npm run smoke:admin-ui` passed for 22 routes.
+
+## 2026-06-01 Inventory Six-Row Product Viewport
+
+- Reduced the main `/admin/inventory` product table viewport height so roughly 6 product rows are visible before the user scrolls within the table.
+- Kept all filtered products rendered in the same table, preserving search, filters, sorting, bulk selection, and row actions.
+- Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, authenticated `/admin/inventory` six-row viewport smoke passed, and `npm run smoke:prod` passed.

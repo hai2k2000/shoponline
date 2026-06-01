@@ -36,7 +36,7 @@ type TransactionRow = {
 type ModalState = { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | { mode: "import" | "export" | "adjust"; row?: InventoryRow; suggestedQuantity?: number; suggestedNote?: string } | null;
 type SortKey = "updatedAt" | "name" | "sku" | "quantity" | "reservedQuantity" | "available" | "value";
 
-const inventoryTableViewportClass = "max-h-[720px] overflow-auto";
+const inventoryTableViewportClass = "max-h-[620px] overflow-auto";
 const transactionTableViewportClass = "max-h-[560px] overflow-auto";
 
 export function InventoryClient({ rows, transactions, sessionToken, initialQuery = "" }: { rows: InventoryRow[]; transactions: TransactionRow[]; sessionToken: string; initialQuery?: string }) {
