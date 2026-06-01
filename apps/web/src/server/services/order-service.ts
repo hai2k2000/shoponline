@@ -1,5 +1,6 @@
 import type { OrderStatus, Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { exportReservedStock, importStock, releaseReservedStock, reserveStock } from "@/server/services/inventory-service";
 
 export type CreateOrderInput = {
   productId: string;
@@ -21,14 +22,10 @@ async function lockOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
   if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
 }
 
-async function releaseReservedStock(tx: Prisma.TransactionClient, order: { items: Array<{ productId: string | null; quantity: number }> }) {
+async function releaseOrderReservedStock(tx: Prisma.TransactionClient, order: { items: Array<{ productId: string | null; quantity: number }> }) {
   for (const item of order.items) {
     if (!item.productId) continue;
-    await tx.$executeRaw`
-      UPDATE "Inventory"
-      SET "reservedQuantity" = GREATEST(0, "reservedQuantity" - ${item.quantity})
-      WHERE "productId" = ${item.productId}
-    `;
+    await releaseReservedStock(tx, item.productId, item.quantity);
   }
 }
 
@@ -36,14 +33,7 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
   const product = await tx.product.findUnique({ where: { id: input.productId }, include: { inventory: true } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
 
-  // Atomic reserve: chỉ tăng reservedQuantity nếu available >= quantity
-  const reserved = await tx.$executeRaw`
-    UPDATE "Inventory"
-    SET "reservedQuantity" = "reservedQuantity" + ${input.quantity}
-    WHERE "productId" = ${input.productId}
-      AND (quantity - "reservedQuantity") >= ${input.quantity}
-  `;
-  if (reserved === 0) throw new AdminFormError("BUSINESS_RULE_ERROR", "Không đủ tồn khả dụng để tạo đơn.");
+  await reserveStock(tx, input.productId, input.quantity);
 
   const salePrice = Number(product.salePrice);
   const costPrice = Number(product.costPrice);
@@ -84,56 +74,34 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
   }
 
   if (nextStatus === "CANCELLED") {
-    await releaseReservedStock(tx, order);
+    await releaseOrderReservedStock(tx, order);
   }
 
   if (nextStatus === "COMPLETED") {
     for (const item of order.items) {
       if (!item.productId) continue;
-      // Atomic export: giảm quantity và reservedQuantity cùng lúc, chỉ khi đủ tồn
-      const result = await tx.$executeRaw`
-        UPDATE "Inventory"
-        SET quantity = quantity - ${item.quantity},
-            "reservedQuantity" = GREATEST(0, "reservedQuantity" - ${item.quantity})
-        WHERE "productId" = ${item.productId}
-          AND quantity >= ${item.quantity}
-      `;
-      if (result === 0) throw new AdminFormError("BUSINESS_RULE_ERROR", "Không đủ tồn để hoàn tất đơn.");
-      const inventory = await tx.inventory.findUnique({ where: { productId: item.productId } });
-      await tx.inventoryTransaction.create({
-        data: {
-          productId: item.productId,
-          type: "EXPORT",
-          quantity: item.quantity,
-          beforeQuantity: (inventory?.quantity ?? 0) + item.quantity,
-          afterQuantity: inventory?.quantity ?? 0,
-          note: `Xuất kho đơn ${order.orderCode}`,
-        },
-      });
+      await exportReservedStock(tx, { productId: item.productId, quantity: item.quantity, type: "EXPORT", note: `Xuất kho đơn ${order.orderCode}` });
     }
     if (order.customerId) {
       await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: order.total } } });
     }
   }
 
-  // RETURNED path chỉ dùng khi không có return request — stock restore do return-service xử lý
+  // RETURNED path chỉ dùng khi không có return request, stock restore do return-service xử lý.
   if (nextStatus === "RETURNED") {
     if (order.orderStatus === "COMPLETED") {
       const hasReturnRequest = await tx.returnRequest.findFirst({ where: { orderId: id, status: { in: ["APPROVED", "RECEIVED", "REFUNDED"] } } });
       if (!hasReturnRequest) {
         for (const item of order.items) {
           if (!item.productId) continue;
-          const inventory = await tx.inventory.upsert({ where: { productId: item.productId }, update: {}, create: { productId: item.productId, quantity: 0, reservedQuantity: 0 } });
-          const afterQuantity = inventory.quantity + item.quantity;
-          await tx.inventory.update({ where: { productId: item.productId }, data: { quantity: afterQuantity } });
-          await tx.inventoryTransaction.create({ data: { productId: item.productId, type: "RETURN", quantity: item.quantity, beforeQuantity: inventory.quantity, afterQuantity, note: `Hoàn kho đơn ${order.orderCode}` } });
+          await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho đơn ${order.orderCode}` });
         }
       }
       if (order.customerId) {
         await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { decrement: 1 }, totalSpent: { decrement: order.total } } });
       }
     } else {
-      await releaseReservedStock(tx, order);
+      await releaseOrderReservedStock(tx, order);
     }
   }
 

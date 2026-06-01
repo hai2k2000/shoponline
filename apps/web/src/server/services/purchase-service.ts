@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { importStock } from "@/server/services/inventory-service";
 
 export type CreatePurchaseInput = {
   productId: string;
@@ -13,7 +14,8 @@ export type CreatePurchaseInput = {
 
 export function purchaseCode() {
   const now = new Date();
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase(); return `PO${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `PO${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
 }
 
 async function lockPurchaseOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
@@ -52,15 +54,7 @@ export async function updatePurchaseOrderStatus(tx: Prisma.TransactionClient, id
 
   if (status === "RECEIVED") {
     for (const item of purchase.items) {
-      const inventory = await tx.inventory.upsert({
-        where: { productId: item.productId },
-        update: {},
-        create: { productId: item.productId, quantity: 0, reservedQuantity: 0 },
-      });
-      const beforeQuantity = inventory.quantity;
-      const afterQuantity = beforeQuantity + item.quantity;
-      await tx.inventory.update({ where: { productId: item.productId }, data: { quantity: afterQuantity } });
-      await tx.inventoryTransaction.create({ data: { productId: item.productId, type: "IMPORT", quantity: item.quantity, beforeQuantity, afterQuantity, note: `Nhập kho ${purchase.code}` } });
+      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}` });
     }
     await tx.purchaseOrder.update({ where: { id }, data: { status: "RECEIVED", receivedAt: new Date() } });
     await tx.notification.create({

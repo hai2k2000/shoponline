@@ -1,5 +1,6 @@
 import type { Prisma, ReturnStatus } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { importStock, releaseReservedStock } from "@/server/services/inventory-service";
 
 export type CreateReturnInput = {
   orderId: string;
@@ -10,7 +11,8 @@ export type CreateReturnInput = {
 
 export function returnCode() {
   const now = new Date();
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase(); return `RT${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `RT${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
 }
 
 async function lockOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
@@ -23,14 +25,10 @@ async function lockReturnForUpdate(tx: Prisma.TransactionClient, id: string) {
   if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy yêu cầu trả hàng.");
 }
 
-async function releaseReservedStock(tx: Prisma.TransactionClient, items: Array<{ productId: string | null; quantity: number }>) {
+async function releaseOrderReservedStock(tx: Prisma.TransactionClient, items: Array<{ productId: string | null; quantity: number }>) {
   for (const item of items) {
     if (!item.productId) continue;
-    await tx.$executeRaw`
-      UPDATE "Inventory"
-      SET "reservedQuantity" = GREATEST(0, "reservedQuantity" - ${item.quantity})
-      WHERE "productId" = ${item.productId}
-    `;
+    await releaseReservedStock(tx, item.productId, item.quantity);
   }
 }
 
@@ -70,13 +68,10 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
   if (status === "RECEIVED" && row.order.orderStatus === "COMPLETED") {
     for (const item of row.order.items) {
       if (!item.productId) continue;
-      const inventory = await tx.inventory.upsert({ where: { productId: item.productId }, update: {}, create: { productId: item.productId, quantity: 0, reservedQuantity: 0 } });
-      const afterQuantity = inventory.quantity + item.quantity;
-      await tx.inventory.update({ where: { productId: item.productId }, data: { quantity: afterQuantity } });
-      await tx.inventoryTransaction.create({ data: { productId: item.productId, type: "RETURN", quantity: item.quantity, beforeQuantity: inventory.quantity, afterQuantity, note: `Hoàn kho ${row.code}` } });
+      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho ${row.code}` });
     }
   } else if (status === "RECEIVED") {
-    await releaseReservedStock(tx, row.order.items);
+    await releaseOrderReservedStock(tx, row.order.items);
   }
 
   if (status === "REFUNDED") {

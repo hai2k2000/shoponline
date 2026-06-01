@@ -93,9 +93,9 @@ async function main() {
   const trackingHtml = await fetchText(`/tracking?code=${orderResult.orderCode.toLowerCase()}`);
   assertIncludes(trackingHtml, orderResult.orderCode, "Tracking page");
   assertIncludes(trackingHtml, product.name, "Tracking page");
-  assertIncludes(trackingHtml, "Chua thanh toan", "Tracking page");
-  assertIncludes(trackingHtml, "Phi giao hang", "Tracking page");
-  assertIncludes(trackingHtml, "Con phai thu", "Tracking page");
+  assertIncludes(trackingHtml, "Chưa thanh toán", "Tracking page");
+  assertIncludes(trackingHtml, "Phí giao hàng", "Tracking page");
+  assertIncludes(trackingHtml, "Còn phải thu", "Tracking page");
   assertIncludes(trackingHtml, "143.000", "Tracking page");
 
   const checkoutHtml = await fetchText("/checkout");
