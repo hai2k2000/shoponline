@@ -1270,3 +1270,29 @@
 - Verified `npm run prisma:seed` followed by `npm run smoke:vietnamese-data` passes, confirming the seed no longer reintroduces mojibake.
 - Verification: `npm run lint` passed, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, `smoke:prod` passed, `smoke:admin-ui` passed, authenticated `/admin/inventory` contained `Sản phẩm demo` and `Sản phẩm mới` with no mojibake markers, and full `npm run release:readiness` passed including the new DB smoke.
 - Final confirmed cleanup removed 24 smoke/UAT rows/actions created by readiness; final cleanup dry-run matched 0 and `smoke:vietnamese-data` still passed.
+
+## 2026-06-01 Backend Product Flow Hardening
+
+- Reviewed the backend path from purchase receiving to inventory, admin/public order creation, payment recording, shipment transitions, and return transitions.
+- Added row-level `FOR UPDATE` locks to critical mutation paths:
+  - Purchase receiving/cancellation locks `PurchaseOrder` to prevent double receive/import.
+  - Order status transitions lock `Order` to prevent double export or racing status changes.
+  - Payment recording locks `Order` so concurrent payments cannot overpay against the same remaining balance.
+  - Shipment create/status updates lock `Order` and re-read current order status before moving an order to `SHIPPING`, preventing stale shipment updates from downgrading a completed order.
+  - Return status updates lock both `ReturnRequest` and `Order`.
+- Tightened order status business rules:
+  - `COMPLETED` orders can no longer be cancelled or moved backward; they can only enter return handling.
+  - `RETURNED` before completion now releases reserved stock instead of leaving stuck reservations.
+- Tightened return handling:
+  - Receiving a return for a non-completed shipped order releases reserved stock.
+  - Refunding a completed order decrements customer aggregate `totalOrders` and `totalSpent`.
+- Tightened public checkout backend validation:
+  - Cart payload must be an array.
+  - Product IDs are trimmed.
+  - Quantities must be positive integers within a bounded range.
+  - Duplicate product lines are merged before reservation.
+- Added `scripts/smoke-product-flow.ts` and `npm run smoke:product-flow`.
+- Added `smoke:product-flow` to `smoke:regression` and `release:readiness`.
+- Product flow smoke verifies purchase receive idempotency, inventory reservation on order create, full payment status, completion export, completed-order cancellation guard, overpayment guard, pre-completion return reserve release, and invalid fractional checkout quantity rejection.
+- Verification: `npm run lint` passed, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, `smoke:prod`, `smoke:product-flow`, `smoke:admin-core`, `smoke:checkout`, `smoke:business-uat`, `smoke:tracking`, and full `npm run release:readiness` passed.
+- Final confirmed cleanup removed 143 smoke/UAT rows/actions created during the backend flow audit; final cleanup dry-run matched 0 and `smoke:vietnamese-data` still passed.

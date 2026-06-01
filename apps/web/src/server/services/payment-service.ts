@@ -9,7 +9,13 @@ export type RecordPaymentInput = {
   note: string | null;
 };
 
+async function lockOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
+}
+
 export async function recordPayment(tx: Prisma.TransactionClient, input: RecordPaymentInput, userId: string) {
+  await lockOrderForUpdate(tx, input.orderId);
   const order = await tx.order.findUnique({ where: { id: input.orderId }, include: { payments: true } });
   if (!order) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
   if (["CANCELLED", "RETURNED"].includes(order.orderStatus)) {

@@ -16,7 +16,7 @@
     "prisma:seed": "npm run prisma:seed --workspace apps/web",
     "deploy:preview": "docker compose up -d --build",
     "deploy:prod": "./scripts/deploy-production.sh",
-    "release:readiness": "npm run audit:security && npm run backup:verify && npm run smoke:readiness && npm run smoke:prod && npm run smoke:admin-exports && npm run smoke:catalog-workflows && npm run smoke:business-uat && npm run smoke:tracking && npm run smoke:vietnamese-data && npm run smoke:cleanup",
+    "release:readiness": "npm run audit:security && npm run backup:verify && npm run smoke:readiness && npm run smoke:prod && npm run smoke:admin-exports && npm run smoke:catalog-workflows && npm run smoke:business-uat && npm run smoke:product-flow && npm run smoke:tracking && npm run smoke:vietnamese-data && npm run smoke:cleanup",
     "check": "npm run lint && npm run build && npm run backup:verify && npm run smoke:regression",
     "check:ci": "npm run prisma:generate && npm run lint && npm run build && npm run audit:security",
     "audit:high": "npm audit --audit-level=high",
@@ -38,7 +38,7 @@
     "smoke:tracking": "tsx scripts/smoke-tracking.ts",
     "smoke:uat-pages": "tsx scripts/smoke-uat-pages.ts",
     "smoke:cleanup": "tsx scripts/cleanup-smoke-data.ts",
-    "smoke:regression": "npm run smoke:prod && npm run smoke:admin && npm run smoke:checkout && npm run smoke:reporting && npm run smoke:tracking && npm run smoke:uat-pages && npm run smoke:admin-ui && npm run smoke:admin-exports && npm run smoke:catalog-workflows && npm run smoke:business-uat && npm run smoke:public-ui && npm run smoke:public-flow && npm run smoke:readiness && npm run smoke:vietnamese-data",
+    "smoke:regression": "npm run smoke:prod && npm run smoke:admin && npm run smoke:checkout && npm run smoke:reporting && npm run smoke:tracking && npm run smoke:uat-pages && npm run smoke:admin-ui && npm run smoke:admin-exports && npm run smoke:catalog-workflows && npm run smoke:business-uat && npm run smoke:product-flow && npm run smoke:public-ui && npm run smoke:public-flow && npm run smoke:readiness && npm run smoke:vietnamese-data",
     "smoke:admin-ui": "tsx scripts/smoke-admin-ui.ts",
     "smoke:public-ui": "tsx scripts/smoke-public-ui.ts",
     "smoke:public-flow": "tsx scripts/smoke-public-flow.ts",
@@ -46,6 +46,7 @@
     "smoke:catalog-workflows": "tsx scripts/smoke-catalog-workflows.ts",
     "smoke:admin-exports": "tsx scripts/smoke-admin-exports.ts",
     "smoke:business-uat": "tsx scripts/smoke-business-uat.ts",
-    "smoke:vietnamese-data": "tsx scripts/smoke-vietnamese-data.ts"
+    "smoke:vietnamese-data": "tsx scripts/smoke-vietnamese-data.ts",
+    "smoke:product-flow": "tsx scripts/smoke-product-flow.ts"
   }
 }

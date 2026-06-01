@@ -13,7 +13,29 @@ export function returnCode() {
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase(); return `RT${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
 }
 
+async function lockOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Order" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
+}
+
+async function lockReturnForUpdate(tx: Prisma.TransactionClient, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ReturnRequest" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy yêu cầu trả hàng.");
+}
+
+async function releaseReservedStock(tx: Prisma.TransactionClient, items: Array<{ productId: string | null; quantity: number }>) {
+  for (const item of items) {
+    if (!item.productId) continue;
+    await tx.$executeRaw`
+      UPDATE "Inventory"
+      SET "reservedQuantity" = GREATEST(0, "reservedQuantity" - ${item.quantity})
+      WHERE "productId" = ${item.productId}
+    `;
+  }
+}
+
 export async function createReturnRequest(tx: Prisma.TransactionClient, input: CreateReturnInput, userId: string) {
+  await lockOrderForUpdate(tx, input.orderId);
   const order = await tx.order.findUnique({ where: { id: input.orderId }, include: { payments: true } });
   if (!order) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
   if (!["COMPLETED", "SHIPPING"].includes(order.orderStatus)) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chỉ tạo trả hàng cho đơn đã giao hoặc đang giao.");
@@ -36,8 +58,10 @@ export async function createReturnRequest(tx: Prisma.TransactionClient, input: C
 }
 
 export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: string, status: ReturnStatus, userId: string) {
+  await lockReturnForUpdate(tx, id);
   const row = await tx.returnRequest.findUnique({ where: { id }, include: { order: { include: { items: true } }, refunds: true } });
   if (!row) throw new AdminFormError("NOT_FOUND", "Không tìm thấy yêu cầu trả hàng.");
+  await lockOrderForUpdate(tx, row.orderId);
   if (["REFUNDED", "REJECTED"].includes(row.status)) return row;
   if (status === "APPROVED" && row.status !== "REQUESTED") return row;
   if (status === "RECEIVED" && row.status !== "APPROVED") return row;
@@ -51,6 +75,8 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
       await tx.inventory.update({ where: { productId: item.productId }, data: { quantity: afterQuantity } });
       await tx.inventoryTransaction.create({ data: { productId: item.productId, type: "RETURN", quantity: item.quantity, beforeQuantity: inventory.quantity, afterQuantity, note: `Hoàn kho ${row.code}` } });
     }
+  } else if (status === "RECEIVED") {
+    await releaseReservedStock(tx, row.order.items);
   }
 
   if (status === "REFUNDED") {
@@ -58,6 +84,9 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
     const amount = Math.max(0, Number(row.refundAmount) - alreadyRefunded);
     if (amount > 0) await tx.refundTransaction.create({ data: { returnRequestId: row.id, orderId: row.orderId, amount, method: "BANK_TRANSFER", note: `Hoàn tiền ${row.code}`, refundedById: userId } });
     await tx.order.update({ where: { id: row.orderId }, data: { orderStatus: "RETURNED", paymentStatus: "REFUNDED" } });
+    if (row.order.orderStatus === "COMPLETED" && row.order.customerId) {
+      await tx.customer.update({ where: { id: row.order.customerId }, data: { totalOrders: { decrement: 1 }, totalSpent: { decrement: row.order.total } } });
+    }
     if (row.order.customerId) {
       await tx.customerTimeline.create({ data: { customerId: row.order.customerId, type: "SUPPORT", title: `Hoàn tiền ${row.code}`, note: `Đã hoàn ${amount}`, createdById: userId } });
     }

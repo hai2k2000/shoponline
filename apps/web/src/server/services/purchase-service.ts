@@ -16,6 +16,11 @@ export function purchaseCode() {
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase(); return `PO${now.toISOString().slice(0, 10).replaceAll("-", "")}${rand}`;
 }
 
+async function lockPurchaseOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "PurchaseOrder" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn nhập.");
+}
+
 export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: CreatePurchaseInput, userId: string) {
   const product = await tx.product.findUnique({ where: { id: input.productId } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
@@ -40,6 +45,7 @@ export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: C
 }
 
 export async function updatePurchaseOrderStatus(tx: Prisma.TransactionClient, id: string, status: "RECEIVED" | "CANCELLED", userId: string) {
+  await lockPurchaseOrderForUpdate(tx, id);
   const purchase = await tx.purchaseOrder.findUnique({ where: { id }, include: { items: true } });
   if (!purchase) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn nhập.");
   if (["RECEIVED", "CANCELLED"].includes(purchase.status)) return purchase;

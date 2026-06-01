@@ -35,8 +35,22 @@ function calcDiscount(promotion: { discountType: string; discountValue: unknown;
   return Math.max(0, Math.min(subtotal, Math.floor(maxDiscount)));
 }
 
+function normalizeCartItems(items: CheckoutCartItem[]) {
+  if (!Array.isArray(items)) throw new CheckoutError("Giỏ hàng không hợp lệ.");
+  const byProduct = new Map<string, number>();
+  for (const item of items) {
+    const id = String(item.id || "").trim();
+    const quantity = Number(item.quantity);
+    if (!id || !Number.isInteger(quantity) || quantity <= 0 || quantity > 999) {
+      throw new CheckoutError("Giỏ hàng không hợp lệ.");
+    }
+    byProduct.set(id, (byProduct.get(id) || 0) + quantity);
+  }
+  return Array.from(byProduct, ([id, quantity]) => ({ id, quantity }));
+}
+
 export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, input: PublicCheckoutInput) {
-  const validItems = input.items.filter((item) => item.id && item.quantity > 0);
+  const validItems = normalizeCartItems(input.items);
   if (!validItems.length) throw new CheckoutError("Giỏ hàng trống.");
   if (!input.customerName || !input.phone) throw new CheckoutError("Thiếu tên hoặc số điện thoại.");
 
