@@ -27,10 +27,20 @@ function resolveStatus(amount: number, paidAmount: number, requested?: DebtStatu
   return "PARTIAL";
 }
 
+async function lockDebtForUpdate(tx: Prisma.TransactionClient, id: string) {
+  const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Debt" WHERE id = ${id} FOR UPDATE`;
+  if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
+}
+
+function validatePaidAmount(amount: number, paidAmount: number) {
+  if (paidAmount > amount) throw new AdminFormError("BUSINESS_RULE_ERROR", "Số tiền đã thanh toán không được vượt quá tổng công nợ.");
+}
+
 export async function createDebt(tx: Prisma.TransactionClient, input: DebtCreateInput, userId: string) {
   if (input.type === "CUSTOMER" && !input.customerId) throw new AdminFormError("VALIDATION_ERROR", "Cần chọn khách hàng.");
   if (input.type === "SUPPLIER" && !input.supplierId) throw new AdminFormError("VALIDATION_ERROR", "Cần chọn nhà cung cấp.");
-  const paidAmount = Math.min(input.amount, input.paidAmount);
+  validatePaidAmount(input.amount, input.paidAmount);
+  const paidAmount = input.paidAmount;
   const debt = await tx.debt.create({
     data: {
       type: input.type,
@@ -48,7 +58,9 @@ export async function createDebt(tx: Prisma.TransactionClient, input: DebtCreate
 }
 
 export async function updateDebt(tx: Prisma.TransactionClient, input: DebtUpdateInput, userId: string) {
-  const paidAmount = Math.min(input.amount, input.paidAmount);
+  await lockDebtForUpdate(tx, input.id);
+  validatePaidAmount(input.amount, input.paidAmount);
+  const paidAmount = input.paidAmount;
   const debt = await tx.debt.update({
     where: { id: input.id },
     data: { amount: input.amount, paidAmount, status: resolveStatus(input.amount, paidAmount, input.status), dueDate: input.dueDate, note: input.note },
@@ -58,16 +70,21 @@ export async function updateDebt(tx: Prisma.TransactionClient, input: DebtUpdate
 }
 
 export async function recordDebtPayment(tx: Prisma.TransactionClient, id: string, payment: number, userId: string) {
+  await lockDebtForUpdate(tx, id);
   const current = await tx.debt.findUnique({ where: { id } });
   if (!current) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
+  if (["PAID", "CLOSED"].includes(current.status)) throw new AdminFormError("BUSINESS_RULE_ERROR", "Công nợ đã tất toán hoặc đã đóng.");
   const amount = Number(current.amount);
-  const paidAmount = Math.min(amount, Number(current.paidAmount) + payment);
+  const remaining = amount - Number(current.paidAmount);
+  if (payment > remaining) throw new AdminFormError("BUSINESS_RULE_ERROR", "Số tiền thanh toán vượt quá số còn lại.");
+  const paidAmount = Number(current.paidAmount) + payment;
   const debt = await tx.debt.update({ where: { id }, data: { paidAmount, status: resolveStatus(amount, paidAmount) } });
   await tx.activityLog.create({ data: { userId, action: "PAY_DEBT", entityType: "Debt", entityId: id, description: `Ghi nhận thanh toán công nợ ${payment}` } });
   return debt;
 }
 
 export async function closeDebt(tx: Prisma.TransactionClient, id: string, userId: string) {
+  await lockDebtForUpdate(tx, id);
   const current = await tx.debt.findUnique({ where: { id } });
   if (!current) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
   const debt = await tx.debt.update({ where: { id }, data: { status: "CLOSED" } });

@@ -12,7 +12,7 @@ function tokenFor(user: { id: string; email: string; role: string }) {
   return `${body}.${signature}`;
 }
 
-async function post(path: string, values: Record<string, string | number | null>) {
+async function post(path: string, values: Record<string, string | number | null>, errorIncludes?: string) {
   const body = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) {
     if (value !== null) body.set(key, String(value));
@@ -27,6 +27,14 @@ async function post(path: string, values: Record<string, string | number | null>
     const text = await response.text();
     throw new Error(`${path} failed HTTP ${response.status}: ${text.slice(0, 500)}`);
   }
+  const location = decodeURIComponent((response.headers.get("location") || "").replace(/\+/g, " "));
+  if (errorIncludes) {
+    if (!location.includes("error=") || !location.includes(errorIncludes)) {
+      throw new Error(`${path}: expected redirect error including "${errorIncludes}", got "${location}".`);
+    }
+    return;
+  }
+  if (location.includes("error=")) throw new Error(`${path}: unexpected redirect error "${location}".`);
 }
 
 async function main() {
@@ -52,12 +60,15 @@ async function main() {
 
   await post("/api/admin/debts", { sessionToken, mode: "create", type: "CUSTOMER", customerId: customer.id, supplierId: null, amount: 50000, paidAmount: 10000, dueDate: null, note: `Smoke Debt ${stamp}` });
   const debt = await prisma.debt.findFirstOrThrow({ where: { customerId: customer.id, note: `Smoke Debt ${stamp}` }, orderBy: { createdAt: "desc" } });
+  await post("/api/admin/debts/payment", { sessionToken, id: debt.id, payment: 40001 }, "vượt quá");
   await post("/api/admin/debts/payment", { sessionToken, id: debt.id, payment: 40000 });
   const paidDebt = await prisma.debt.findUniqueOrThrow({ where: { id: debt.id } });
   if (paidDebt.status !== "PAID") throw new Error(`Expected PAID debt, got ${paidDebt.status}.`);
+  await post("/api/admin/debts/payment", { sessionToken, id: debt.id, payment: 1 }, "đã tất toán");
   await post("/api/admin/debts/close", { sessionToken, id: debt.id });
   const closedDebt = await prisma.debt.findUniqueOrThrow({ where: { id: debt.id } });
   if (closedDebt.status !== "CLOSED") throw new Error(`Expected CLOSED debt, got ${closedDebt.status}.`);
+  await post("/api/admin/debts/payment", { sessionToken, id: debt.id, payment: 1 }, "đã tất toán");
 
   await post("/api/admin/expenses/archive", { sessionToken, id: expense.id });
   await post("/api/admin/suppliers/archive", { sessionToken, id: supplier.id });
