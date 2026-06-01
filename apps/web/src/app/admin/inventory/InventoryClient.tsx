@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, Eye, Minus, PackagePlus, RotateCcw } from "lucide-react";
-import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, SearchField, SelectField, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type InventoryRow = {
   productId: string;
@@ -36,14 +36,14 @@ type TransactionRow = {
 type ModalState = { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | { mode: "import" | "export" | "adjust"; row?: InventoryRow; suggestedQuantity?: number; suggestedNote?: string } | null;
 type SortKey = "updatedAt" | "name" | "sku" | "quantity" | "reservedQuantity" | "available" | "value";
 
-const pageSize = 12;
+const inventoryTableViewportClass = "max-h-[720px] overflow-auto";
+const transactionTableViewportClass = "max-h-[560px] overflow-auto";
 
 export function InventoryClient({ rows, transactions, sessionToken, initialQuery = "" }: { rows: InventoryRow[]; transactions: TransactionRow[]; sessionToken: string; initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
   const [stockFilter, setStockFilter] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("updatedAt");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
   const [modal, setModal] = useState<ModalState>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
@@ -58,15 +58,10 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
       .sort((left, right) => compareInventory(left, right, sortKey, sortDirection));
   }, [query, rows, sortDirection, sortKey, stockFilter]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visibleRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const visibleRows = filtered;
   const selectedRows = filtered.filter((row) => selectedIds.has(row.productId));
   const selectedVisibleCount = visibleRows.filter((row) => selectedIds.has(row.productId)).length;
   const allVisibleSelected = Boolean(visibleRows.length) && selectedVisibleCount === visibleRows.length;
-  function resetPage() {
-    setPage(1);
-  }
 
   function toggleRow(id: string) {
     setSelectedIds((current) => {
@@ -112,8 +107,8 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
       ) : null}
 
       <FilterBar resultText={`${filtered.length} / ${rows.length} mã hàng`}>
-        <SearchField value={query} onChange={(value) => { setQuery(value); resetPage(); }} placeholder="Tên, SKU, danh mục" />
-        <SelectField label="Tình trạng tồn" value={stockFilter} onChange={(value) => { setStockFilter(value); resetPage(); }}>
+        <SearchField value={query} onChange={setQuery} placeholder="Tên, SKU, danh mục" />
+        <SelectField label="Tình trạng tồn" value={stockFilter} onChange={setStockFilter}>
           <option value="">Tất cả</option>
           <option value="AVAILABLE">Còn khả dụng</option>
           <option value="LOW">Tồn thấp</option>
@@ -123,7 +118,7 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
           <option value="STALE">Hàng chậm luân chuyển</option>
           <option value="NO_TRANSACTION">Chưa có lịch sử kho</option>
         </SelectField>
-        <SelectField label="Sắp xếp" value={`${sortKey}:${sortDirection}`} onChange={(value) => { const [key, direction] = value.split(":") as [SortKey, "asc" | "desc"]; setSortKey(key); setSortDirection(direction); resetPage(); }}>
+        <SelectField label="Sắp xếp" value={`${sortKey}:${sortDirection}`} onChange={(value) => { const [key, direction] = value.split(":") as [SortKey, "asc" | "desc"]; setSortKey(key); setSortDirection(direction); }}>
           <option value="updatedAt:desc">Mới cập nhật</option>
           <option value="quantity:asc">Tồn thấp trước</option>
           <option value="quantity:desc">Tồn cao trước</option>
@@ -143,62 +138,63 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
       />
 
       <DataPanel>
-        <table className="w-full min-w-[1140px] border-collapse text-left text-sm">
-          <thead className="bg-slate-100 text-slate-600">
-            <tr>
-              <th className="w-12 px-4 py-3">
-                <input
-                  aria-label="Chọn tất cả mã hàng trên trang"
-                  checked={allVisibleSelected}
-                  className="size-4 rounded border-slate-300"
-                  onChange={toggleVisibleRows}
-                  type="checkbox"
-                />
-              </th>
-              <SortableTh label="Sản phẩm" active={sortKey === "name"} direction={sortDirection} onClick={() => toggleSort("name", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <th className="px-4 py-3 font-semibold">Danh mục</th>
-              <SortableTh label="Tồn" active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <SortableTh label="Đang giữ" active={sortKey === "reservedQuantity"} direction={sortDirection} onClick={() => toggleSort("reservedQuantity", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <SortableTh label="Khả dụng" active={sortKey === "available"} direction={sortDirection} onClick={() => toggleSort("available", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <th className="px-4 py-3 font-semibold">Min</th>
-              <SortableTh label="Giá trị" active={sortKey === "value"} direction={sortDirection} onClick={() => toggleSort("value", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} />
-              <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {visibleRows.map((row) => {
-              const available = availableOf(row);
-              return (
-                <tr key={row.productId} className="border-t border-slate-100 align-top hover:bg-slate-50/70">
-                  <td className="px-4 py-3">
-                    <input
-                      aria-label={`Chọn mã hàng ${row.sku}`}
-                      checked={selectedIds.has(row.productId)}
-                      className="size-4 rounded border-slate-300"
-                      onChange={() => toggleRow(row.productId)}
-                      type="checkbox"
-                    />
-                  </td>
-                  <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 font-mono text-xs text-slate-500">{row.sku}</p></td>
-                  <td className="px-4 py-3">{row.categoryName || "-"}</td>
-                  <td className="px-4 py-3 font-semibold">{row.quantity}</td>
-                  <td className="px-4 py-3">{row.reservedQuantity}</td>
-                  <td className="px-4 py-3"><StatusBadge tone={stockTone(row)}>{available}</StatusBadge></td>
-                  <td className="px-4 py-3">{row.minStock}</td>
-                  <td className="px-4 py-3">{money(row.quantity * row.costPrice)}</td>
-                  <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-2"><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /><RowButton label="Nhập" onClick={() => setModal({ mode: "import", row })} /><RowButton label="Xuất" onClick={() => setModal({ mode: "export", row })} /><RowButton label="Điều chỉnh" onClick={() => setModal({ mode: "adjust", row })} /></div></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className={inventoryTableViewportClass}>
+          <table className="w-full min-w-[1140px] border-collapse text-left text-sm">
+            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600">
+              <tr>
+                <th className="w-12 px-4 py-3">
+                  <input
+                    aria-label="Chọn tất cả mã hàng đang lọc"
+                    checked={allVisibleSelected}
+                    className="size-4 rounded border-slate-300"
+                    onChange={toggleVisibleRows}
+                    type="checkbox"
+                  />
+                </th>
+                <SortableTh label="Sản phẩm" active={sortKey === "name"} direction={sortDirection} onClick={() => toggleSort("name", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <th className="px-4 py-3 font-semibold">Danh mục</th>
+                <SortableTh label="Tồn" active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <SortableTh label="Đang giữ" active={sortKey === "reservedQuantity"} direction={sortDirection} onClick={() => toggleSort("reservedQuantity", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <SortableTh label="Khả dụng" active={sortKey === "available"} direction={sortDirection} onClick={() => toggleSort("available", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <th className="px-4 py-3 font-semibold">Min</th>
+                <SortableTh label="Giá trị" active={sortKey === "value"} direction={sortDirection} onClick={() => toggleSort("value", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleRows.map((row) => {
+                const available = availableOf(row);
+                return (
+                  <tr key={row.productId} className="border-t border-slate-100 align-top hover:bg-slate-50/70">
+                    <td className="px-4 py-3">
+                      <input
+                        aria-label={`Chọn mã hàng ${row.sku}`}
+                        checked={selectedIds.has(row.productId)}
+                        className="size-4 rounded border-slate-300"
+                        onChange={() => toggleRow(row.productId)}
+                        type="checkbox"
+                      />
+                    </td>
+                    <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 font-mono text-xs text-slate-500">{row.sku}</p></td>
+                    <td className="px-4 py-3">{row.categoryName || "-"}</td>
+                    <td className="px-4 py-3 font-semibold">{row.quantity}</td>
+                    <td className="px-4 py-3">{row.reservedQuantity}</td>
+                    <td className="px-4 py-3"><StatusBadge tone={stockTone(row)}>{available}</StatusBadge></td>
+                    <td className="px-4 py-3">{row.minStock}</td>
+                    <td className="px-4 py-3">{money(row.quantity * row.costPrice)}</td>
+                    <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-2"><RowButton label="Xem" icon={<Eye className="size-4" />} onClick={() => setModal({ mode: "detail", row })} /><RowButton label="Nhập" onClick={() => setModal({ mode: "import", row })} /><RowButton label="Xuất" onClick={() => setModal({ mode: "export", row })} /><RowButton label="Điều chỉnh" onClick={() => setModal({ mode: "adjust", row })} /></div></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
         {!visibleRows.length ? <EmptyState title="Không có dữ liệu tồn kho phù hợp" description="Thử đổi bộ lọc, từ khóa tìm kiếm hoặc kiểm tra lại danh sách sản phẩm đang hoạt động." /> : null}
-        <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
       </DataPanel>
 
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h2 className="font-semibold">Giao dịch gần đây</h2><span className="text-sm font-semibold text-slate-500">{transactions.length} dòng mới nhất</span></div>
-        <div className="overflow-x-auto"><table className="w-full min-w-[1020px] text-left text-sm"><thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
+        <div className={transactionTableViewportClass}><table className="w-full min-w-[1020px] text-left text-sm"><thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
       </section>
 
       {modal?.mode === "detail" ? <InventoryDetail row={modal.row} transactions={transactions} onClose={() => setModal(null)} /> : null}
@@ -248,7 +244,7 @@ function InventoryBulkBar({ filteredRows, query, selectedRows, stockFilter, onCl
 function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; transactions: TransactionRow[]; onClose: () => void }) {
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionRow | null>(null);
   const available = availableOf(row);
-  const relatedTransactions = transactions.filter((item) => item.sku === row.sku).slice(0, 8);
+  const relatedTransactions = transactions.filter((item) => item.sku === row.sku);
   const productHref = `/admin/products?search=${encodeURIComponent(row.sku)}`;
 
   return (
@@ -286,9 +282,9 @@ function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; tr
               <span className="text-sm font-semibold text-slate-500">{relatedTransactions.length} dòng gần nhất</span>
             </div>
             {relatedTransactions.length ? (
-              <div className="overflow-x-auto">
+              <div className={transactionTableViewportClass}>
                 <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th></tr></thead>
+                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
                   <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
                 </table>
               </div>
@@ -371,8 +367,7 @@ function SortableTh({ label, active, direction, onClick }: { label: string; acti
   return <th className="px-4 py-3"><button className="inline-flex items-center gap-1 font-semibold" onClick={onClick}>{label}{active ? direction === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : null}</button></th>;
 }
 
-function toggleSort(nextKey: SortKey, sortKey: SortKey, sortDirection: "asc" | "desc", setSortKey: (key: SortKey) => void, setSortDirection: (direction: "asc" | "desc") => void, resetPage: () => void) {
-  resetPage();
+function toggleSort(nextKey: SortKey, sortKey: SortKey, sortDirection: "asc" | "desc", setSortKey: (key: SortKey) => void, setSortDirection: (direction: "asc" | "desc") => void) {
   if (nextKey === sortKey) setSortDirection(sortDirection === "asc" ? "desc" : "asc");
   else {
     setSortKey(nextKey);

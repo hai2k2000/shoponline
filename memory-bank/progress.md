@@ -1214,3 +1214,10 @@
 - Kept the main inventory table as the primary workspace with search, stock status filters, sorting, bulk summary/actions, import/export/adjust row actions, CSV export, and detail modals.
 - Kept risk workflows available through the `Tình trạng tồn` filter options: âm khả dụng, hàng chậm luân chuyển, and chưa có lịch sử kho.
 - Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, and authenticated `/admin/inventory` HTML confirmed the main table labels render while the removed card sections are absent.
+
+## 2026-06-01 Inventory Table Scroll Viewport
+
+- Updated `/admin/inventory` table behavior so filtered inventory rows render in one scrollable table viewport instead of extending the full page.
+- Added sticky table headers for the main inventory table, recent transactions table, and inventory detail transaction table.
+- Added vertical viewport limits for table areas so the first screen shows roughly 10 rows and additional rows are reached by scrolling inside the table.
+- Verification: `npm run lint` passed with existing warnings only, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, authenticated `/admin/inventory` scroll viewport smoke passed, `npm run smoke:prod` passed, and `npm run smoke:admin-ui` passed for 22 routes.
