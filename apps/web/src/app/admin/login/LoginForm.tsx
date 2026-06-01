@@ -22,7 +22,6 @@
           name="password"
           type="password"
           autoComplete="current-password"
-          defaultValue="123456"
           required
         />
       </label>

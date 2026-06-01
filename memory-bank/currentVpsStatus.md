@@ -17,7 +17,7 @@ Updated: 2026-05-27
 - Initial migration applied to VPS Postgres.
 - Seed data inserted:
   - Admin user: `admin@shoponline.local`
-  - Password from env: `ShopOnline@2026`
+  - Password from env: managed in `/opt/shoponline/.env`; do not document the value in repo files
   - Demo category/product/inventory transaction/store setting.
 - Next.js production build passes.
 - Docker deployment passes.
@@ -48,7 +48,7 @@ Updated: 2026-05-27
 - Docker redeployed successfully.
 - Auth smoke passed:
   - Anonymous `/admin/dashboard` redirects to `/admin/login`.
-  - `admin@shoponline.local` / `ShopOnline@2026` logs in.
+  - `admin@shoponline.local` logs in with the current `.env` password.
   - Logout returns to login.
 
 ## 2026-05-27 Categories CRUD Update

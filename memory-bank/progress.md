@@ -70,9 +70,9 @@
 ## 2026-05-28 Admin Username Login
 
 - Changed `/admin/login` to show `Tên đăng nhập` instead of email.
-- Default admin login is now `admin` / `123456`.
+- Default admin username is now `admin`; password is managed in VPS `.env` and no longer shown as a UI default.
 - Kept the existing internal admin email `admin@shoponline.local` and mapped username `admin` to it in the login action to avoid a schema migration and preserve existing scripts.
-- Updated seed defaults so future seed runs recreate the same admin credential.
+- Updated seed behavior so future seed runs no longer default/reset to setup passwords; `ADMIN_PASSWORD` is only required when creating the first admin or intentionally rotating via env.
 - Updated the live VPS admin user password hash and status.
 - Verified `npm run lint`, `npm run build`, `docker compose up -d --build web`, `npm run smoke:prod`, and `npm run smoke:admin-auth`.
 

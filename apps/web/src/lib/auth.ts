@@ -13,7 +13,11 @@ type SessionPayload = {
 };
 
 function secret() {
-  return process.env.AUTH_SECRET || "change-this-before-production";
+  const value = process.env.AUTH_SECRET || "";
+  if (!value || value === "change-this-before-production" || value.length < 32) {
+    throw new Error("AUTH_SECRET must be set to a strong production value.");
+  }
+  return value;
 }
 
 function base64url(input: string) {
@@ -37,9 +41,13 @@ export function verifySessionToken(token?: string | null): SessionPayload | null
   const signatureBuffer = Buffer.from(signature);
   const expectedBuffer = Buffer.from(expected);
   if (signatureBuffer.length !== expectedBuffer.length || !timingSafeEqual(signatureBuffer, expectedBuffer)) return null;
-  const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload;
-  if (!payload.exp || payload.exp < Date.now()) return null;
-  return payload;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload;
+    if (!payload.exp || payload.exp < Date.now()) return null;
+    return payload;
+  } catch {
+    return null;
+  }
 }
 
 export async function setSessionCookie(payload: Omit<SessionPayload, "exp">) {
@@ -62,8 +70,8 @@ export async function getCurrentUser() {
   const cookieStore = await cookies();
   const session = verifySessionToken(cookieStore.get(SESSION_COOKIE)?.value);
   if (!session) return null;
-  return prisma.user.findUnique({
-    where: { id: session.userId },
+  return prisma.user.findFirst({
+    where: { id: session.userId, status: "ACTIVE" },
     select: { id: true, name: true, email: true, role: true, status: true },
   });
 }

@@ -255,7 +255,7 @@ Set a strong `AUTH_SECRET` in `/opt/shoponline/.env`. Do not keep `change-this-b
 
 The VPS `.env` has already been rotated to a generated strong secret. The old env files were copied to timestamped `.env.backup.*` files before rotation.
 
-Current admin seed defaults are only for initial setup:
+Current admin seed values are only for initial setup. Use a strong secret value for `ADMIN_PASSWORD`; do not use the old setup passwords `123456` or `ShopOnline@2026`.
 
 - `ADMIN_EMAIL=admin@shoponline.local`
-- `ADMIN_PASSWORD=ShopOnline@2026`
+- `ADMIN_PASSWORD=<strong password kept only in .env>`

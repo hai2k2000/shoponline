@@ -74,6 +74,8 @@ async function main() {
     update: { status: "ARCHIVED", role: "ADMIN" },
     create: { name: `Smoke Inactive ${stamp}`, email: `smoke-inactive-${stamp}@shoponline.local`, passwordHash: "not-used", role: "ADMIN", status: "ARCHIVED" },
   });
+  const inactiveDashboard = await get("/admin/dashboard", tokenFor(inactive));
+  assertRedirect(inactiveDashboard, "/admin/login", "Inactive user cookie");
   const inactiveSettings = await post("/api/admin/settings", { sessionToken: tokenFor(inactive), storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(inactiveSettings, "/admin/login", "Inactive user session token");
 

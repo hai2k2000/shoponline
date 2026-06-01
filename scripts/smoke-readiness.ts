@@ -1,6 +1,11 @@
 import "dotenv/config";
+import bcrypt from "bcryptjs";
+import { PrismaClient } from "@prisma/client";
 
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:3002";
+const prisma = new PrismaClient();
+const blockedAdminPasswords = ["123456", "ShopOnline@2026"];
+const blockedAdminPasswordKeys = new Set(blockedAdminPasswords.map((password) => password.toLowerCase()));
 
 async function fetchRaw(path: string, redirect: RequestRedirect = "follow") {
   const response = await fetch(`${baseUrl}${path}`, { redirect });
@@ -17,6 +22,18 @@ function assertNotIncludes(body: string, text: string, label: string) {
 }
 
 async function main() {
+  const authSecret = process.env.AUTH_SECRET || "";
+  if (!authSecret || authSecret === "change-this-before-production" || authSecret.length < 32) {
+    throw new Error("AUTH_SECRET must be set to a strong production value.");
+  }
+  const adminPassword = (process.env.ADMIN_PASSWORD || "").trim();
+  if (adminPassword && adminPassword.length < 8) {
+    throw new Error("ADMIN_PASSWORD must be at least 8 characters.");
+  }
+  if (blockedAdminPasswordKeys.has(adminPassword.toLowerCase())) {
+    throw new Error("ADMIN_PASSWORD must not use the default setup password.");
+  }
+
   const root = await fetchRaw("/", "manual");
   if (root.response.status !== 307) throw new Error(`Root lock: expected HTTP 307, got ${root.response.status}.`);
   const location = root.response.headers.get("location") || "";
@@ -28,8 +45,19 @@ async function main() {
   assertIncludes(login.text, "ShopOnline Admin", "Admin login");
   assertIncludes(login.text, "Đăng nhập quản trị", "Admin login");
   assertNotIncludes(login.text, "Về website", "Admin login locked public link");
+  for (const defaultPassword of blockedAdminPasswords) {
+    assertNotIncludes(login.text, defaultPassword, "Admin login default password guard");
+  }
   for (const broken of ["??ng", "qu?n", "D?ng", "V? website", "m?t kh?u", "T?i kho?n"]) {
     assertNotIncludes(login.text, broken, "Admin login mojibake check");
+  }
+
+  const admin = await prisma.user.findUnique({ where: { email: "admin@shoponline.local" } });
+  if (!admin || admin.status !== "ACTIVE") throw new Error("Default admin account is missing or inactive.");
+  for (const defaultPassword of blockedAdminPasswords) {
+    if (await bcrypt.compare(defaultPassword, admin.passwordHash)) {
+      throw new Error(`Default admin account still uses blocked password "${defaultPassword}".`);
+    }
   }
 
   const health = await fetchRaw("/api/health");
@@ -39,4 +67,4 @@ async function main() {
   console.log("ShopOnline readiness smoke passed");
 }
 
-main().catch((error) => { console.error(error); process.exitCode = 1; });
+main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => prisma.$disconnect());

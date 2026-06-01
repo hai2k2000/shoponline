@@ -2,6 +2,16 @@ import bcrypt from "bcryptjs";
 import type { Prisma, RecordStatus, UserRole } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
+const blockedPasswords = new Set(["123456", "shoponline@2026", "password", "admin123", "admin123456"]);
+
+export function assertAcceptablePassword(password: string) {
+  const normalized = password.trim();
+  if (normalized.length < 8) throw new AdminFormError("VALIDATION_ERROR", "Mật khẩu tối thiểu 8 ký tự.");
+  if (blockedPasswords.has(normalized.toLowerCase())) {
+    throw new AdminFormError("VALIDATION_ERROR", "Không được dùng mật khẩu mặc định hoặc quá dễ đoán.");
+  }
+}
+
 export async function markNotificationRead(tx: Prisma.TransactionClient, id: string) {
   return tx.notification.updateMany({ where: { id, readAt: null }, data: { readAt: new Date() } });
 }
@@ -25,7 +35,8 @@ export type UserInput = { name: string; email: string; role: UserRole; status: R
 export async function upsertAdminUser(tx: Prisma.TransactionClient, mode: "create" | "update", input: UserInput, adminId: string, id?: string | null) {
   if (mode === "update" && !id) throw new AdminFormError("VALIDATION_ERROR", "Thiếu người dùng cần cập nhật.");
   if (mode === "create") {
-    if (!input.password || input.password.length < 6) throw new AdminFormError("VALIDATION_ERROR", "Mật khẩu tối thiểu 6 ký tự.");
+    if (!input.password) throw new AdminFormError("VALIDATION_ERROR", "Thiếu mật khẩu.");
+    assertAcceptablePassword(input.password);
     const user = await tx.user.create({ data: { name: input.name, email: input.email, passwordHash: await bcrypt.hash(input.password, 10), role: input.role, status: input.status } });
     await tx.activityLog.create({ data: { userId: adminId, action: "CREATE", entityType: "User", entityId: user.id, description: `Tạo người dùng ${user.email}` } });
     return user;
@@ -43,7 +54,7 @@ export async function archiveAdminUser(tx: Prisma.TransactionClient, id: string,
 }
 
 export async function resetAdminUserPassword(tx: Prisma.TransactionClient, id: string, password: string, adminId: string) {
-  if (password.length < 6) throw new AdminFormError("VALIDATION_ERROR", "Mật khẩu tối thiểu 6 ký tự.");
+  assertAcceptablePassword(password);
   const user = await tx.user.update({ where: { id }, data: { passwordHash: await bcrypt.hash(password, 10) } });
   await tx.activityLog.create({ data: { userId: adminId, action: "RESET_PASSWORD", entityType: "User", entityId: user.id, description: `Reset mật khẩu ${user.email}` } });
   return user;

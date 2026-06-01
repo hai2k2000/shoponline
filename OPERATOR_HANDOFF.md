@@ -4,7 +4,8 @@
 
 - Domain: `https://cargo.io.vn`
 - Admin login: `https://cargo.io.vn/admin/login`
-- Current default admin: `admin` / `123456`
+- Admin username: `admin`
+- Admin password is managed in `/opt/shoponline/.env` and must not be documented in repo files or screenshots.
 - Public pages are intentionally locked. Unauthenticated visits redirect to admin login, and authenticated root `/` redirects to `/admin/dashboard`.
 
 ## Daily Start Checklist
@@ -26,7 +27,7 @@ cd /opt/shoponline
 npm run release:readiness
 ```
 
-`release:readiness` verifies the security audit guard, latest backup restore, locked login behavior, production smoke, all admin CSV exports plus export auth/cache headers, catalog workflows, business UAT, tracking reconciliation, and finishes with `smoke:cleanup` dry-run.
+`release:readiness` verifies the security audit guard, latest backup restore, locked login behavior, production smoke, all admin CSV exports plus export auth/cache headers, catalog workflows, business UAT, product flow, tracking reconciliation, Vietnamese data integrity, default-password guards, and finishes with `smoke:cleanup` dry-run.
 
 `smoke:cleanup` remains dry-run by default. It only reports matched smoke/UAT rows.
 

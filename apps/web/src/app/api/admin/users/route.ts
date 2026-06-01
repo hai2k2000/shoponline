@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AdminFormError } from "@/lib/admin-form";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
+import { assertAcceptablePassword } from "@/server/services/admin-system-service";
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest) {
 
     if (mode === "create") {
       const password = String(formData.get("password") || "").trim();
-      if (password.length < 6) throw new AdminFormError("VALIDATION_ERROR", "Mật khẩu phải có ít nhất 6 ký tự.");
+      assertAcceptablePassword(password);
       const existing = await prisma.user.findFirst({ where: { email } });
       if (existing) throw new AdminFormError("VALIDATION_ERROR", "Email đã tồn tại.");
       const user = await prisma.user.create({

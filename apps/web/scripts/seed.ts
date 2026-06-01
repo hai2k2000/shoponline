@@ -2,16 +2,25 @@ import { PrismaClient, UserRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
+const blockedSetupPasswords = new Set(["123456", "shoponline@2026"]);
 
 async function main() {
   const adminEmail = process.env.ADMIN_EMAIL || "admin@shoponline.local";
-  const adminPassword = process.env.ADMIN_PASSWORD || "123456";
-  const passwordHash = await bcrypt.hash(adminPassword, 10);
+  const adminPassword = process.env.ADMIN_PASSWORD?.trim() || "";
+  if (adminPassword && adminPassword.length < 8) {
+    throw new Error("ADMIN_PASSWORD must be at least 8 characters.");
+  }
+  if (blockedSetupPasswords.has(adminPassword.toLowerCase())) {
+    throw new Error("ADMIN_PASSWORD must not use the default setup password.");
+  }
+  const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
+  if (!existingAdmin && !adminPassword) throw new Error("ADMIN_PASSWORD is required when creating the first admin user.");
+  const passwordHash = adminPassword ? await bcrypt.hash(adminPassword, 10) : null;
 
   const admin = await prisma.user.upsert({
     where: { email: adminEmail },
-    update: { name: "admin", role: UserRole.ADMIN, passwordHash },
-    create: { name: "admin", email: adminEmail, role: UserRole.ADMIN, passwordHash },
+    update: { name: "admin", role: UserRole.ADMIN, ...(passwordHash ? { passwordHash } : {}) },
+    create: { name: "admin", email: adminEmail, role: UserRole.ADMIN, passwordHash: passwordHash! },
   });
 
   const category = await prisma.category.upsert({
