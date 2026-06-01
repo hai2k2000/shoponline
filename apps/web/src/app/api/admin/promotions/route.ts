@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     const { user, response } = await requireAdminFormUser(request, formData, "promotions:write", "/admin/promotions");
     if (!user) return response;
     const input = parseAdminForm(promotionSchema, formData);
-    await prisma.$transaction((tx) => createPromotion(tx, input));
+    await prisma.$transaction((tx) => createPromotion(tx, input, user.id));
     return redirectTo(request, "/admin/promotions");
   } catch (error) {
     return redirectWithAdminError(request, "/admin/promotions", error);

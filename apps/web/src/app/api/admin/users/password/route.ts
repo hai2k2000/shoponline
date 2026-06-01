@@ -1,34 +1,21 @@
-import bcrypt from "bcryptjs";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
+import { z } from "zod";
+import { parseAdminForm, requiredText } from "@/lib/admin-form";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser, verifySessionToken } from "@/lib/auth";
-import { assertAcceptablePassword } from "@/server/services/admin-system-service";
+import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
+import { resetAdminUserPassword } from "@/server/services/admin-system-service";
 
-function text(formData: FormData, key: string) { return String(formData.get(key) || "").trim(); }
-function publicUrl(request: NextRequest, path: string) { const proto = request.headers.get("x-forwarded-proto") || "https"; const host = request.headers.get("x-forwarded-host") || request.headers.get("host") || new URL(request.url).host; return new URL(path, `${proto}://${host}`); }
+const schema = z.object({ id: requiredText, password: requiredText });
 
 export async function POST(request: NextRequest) {
-  const formData = await request.formData();
-  const admin = await getAdminFromForm(formData);
-  if (!admin) return NextResponse.redirect(publicUrl(request, "/admin/login?next=/admin/users"), { status: 303 });
-  if (!["ADMIN", "MANAGER"].includes(admin.role)) return NextResponse.redirect(publicUrl(request, "/admin/dashboard"), { status: 303 });
-  const id = text(formData, "id");
-  const password = text(formData, "password");
-  if (!id) return NextResponse.redirect(publicUrl(request, "/admin/users"), { status: 303 });
   try {
-    assertAcceptablePassword(password);
-  } catch {
-    return NextResponse.redirect(publicUrl(request, "/admin/users"), { status: 303 });
+    const formData = await request.formData();
+    const { user: admin, response } = await requireAdminFormUser(request, formData, "users:write", "/admin/users");
+    if (!admin) return response;
+    const input = parseAdminForm(schema, formData);
+    await prisma.$transaction((tx) => resetAdminUserPassword(tx, input.id, input.password, admin.id));
+    return redirectTo(request, "/admin/users");
+  } catch (error) {
+    return redirectWithAdminError(request, "/admin/users", error);
   }
-  const user = await prisma.user.update({ where: { id }, data: { passwordHash: await bcrypt.hash(password, 10) } });
-  await prisma.activityLog.create({ data: { userId: admin.id, action: "RESET_PASSWORD", entityType: "User", entityId: user.id, description: `Reset mật khẩu ${user.email}` } });
-  return NextResponse.redirect(publicUrl(request, "/admin/users"), { status: 303 });
-}
-
-async function getAdminFromForm(formData: FormData) {
-  const cookieUser = await getCurrentUser();
-  if (cookieUser) return cookieUser;
-  const session = verifySessionToken(text(formData, "sessionToken"));
-  if (!session) return null;
-  return prisma.user.findUnique({ where: { id: session.userId }, select: { id: true, name: true, email: true, role: true, status: true } });
 }

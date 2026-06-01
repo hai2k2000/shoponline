@@ -106,6 +106,10 @@ async function main() {
   assertRedirect(inactivePublicCheckout, "/admin/login", "Inactive user locked public checkout cookie");
   const inactiveSettings = await post("/api/admin/settings", { sessionToken: tokenFor(inactive), storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(inactiveSettings, "/admin/login", "Inactive user session token");
+  const inactiveArchiveUser = await post("/api/admin/users/archive", { sessionToken: tokenFor(inactive), id: inactive.id });
+  assertRedirect(inactiveArchiveUser, "/admin/login", "Inactive user archive token");
+  const inactiveResetPassword = await post("/api/admin/users/password", { sessionToken: tokenFor(inactive), id: inactive.id, password: `AuthSmoke!${stamp}` });
+  assertRedirect(inactiveResetPassword, "/admin/login", "Inactive user password token");
 
   const sales = await prisma.user.upsert({
     where: { email: `smoke-auth-sales-${stamp}@shoponline.local` },
@@ -125,8 +129,13 @@ async function main() {
   assertRedirect(deniedInventory, "/admin/dashboard", "Unauthorized inventory page role");
   const deniedUsers = await get("/admin/users", salesToken);
   assertRedirect(deniedUsers, "/admin/dashboard", "Unauthorized users page role");
-  const deniedSettings = await post("/api/admin/settings", { sessionToken: tokenFor(sales), storeName: "ShopOnline", shippingFee: 0 });
+  const beforeSetting = await prisma.storeSetting.findUnique({ where: { id: "default" } });
+  const deniedSettings = await post("/api/admin/settings", { sessionToken: tokenFor(sales), storeName: `Smoke Forbidden ${stamp}`, shippingFee: 0 });
   assertRedirect(deniedSettings, "/admin/settings", "Unauthorized settings role");
+  const afterSetting = await prisma.storeSetting.findUnique({ where: { id: "default" } });
+  if ((beforeSetting?.storeName || null) !== (afterSetting?.storeName || null)) {
+    throw new Error("Unauthorized settings role: limited user changed store settings.");
+  }
 
   console.log("ShopOnline admin auth smoke passed");
 }

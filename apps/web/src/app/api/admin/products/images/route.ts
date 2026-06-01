@@ -34,45 +34,71 @@ export async function POST(request: NextRequest) {
 
     if (mode === "delete") {
       const input = parseAdminForm(deleteImageSchema, formData);
-      const image = await prisma.productImage.findUnique({ where: { id: input.id } });
-      if (!image || image.productId !== input.productId) throw new AdminFormError("NOT_FOUND", "Không tìm thấy ảnh.");
-      await prisma.productImage.delete({ where: { id: input.id } });
+      await prisma.$transaction(async (tx) => {
+        const image = await tx.productImage.findUnique({ where: { id: input.id }, include: { product: { select: { name: true } } } });
+        if (!image || image.productId !== input.productId) throw new AdminFormError("NOT_FOUND", "Không tìm thấy ảnh.");
+        await tx.productImage.delete({ where: { id: input.id } });
+        await tx.activityLog.create({
+          data: {
+            userId: user.id,
+            action: "UPDATE",
+            entityType: "Product",
+            entityId: input.productId,
+            description: `Xóa ảnh gallery của sản phẩm ${image.product.name}`,
+          },
+        });
+      });
       return redirectTo(request, "/admin/products");
     }
 
     if (mode === "reorder") {
       const input = parseAdminForm(reorderSchema, formData);
-      await prisma.$transaction(
-        input.ids.map((id, index) =>
-          prisma.productImage.updateMany({ where: { id, productId: input.productId }, data: { sortOrder: index } }),
-        ),
-      );
+      await prisma.$transaction(async (tx) => {
+        const product = await tx.product.findUnique({ where: { id: input.productId }, select: { name: true } });
+        if (!product) throw new AdminFormError("NOT_FOUND", "Không tìm thấy sản phẩm.");
+        const matched = await tx.productImage.count({ where: { productId: input.productId, id: { in: input.ids } } });
+        if (matched !== input.ids.length) throw new AdminFormError("VALIDATION_ERROR", "Danh sách ảnh không hợp lệ.");
+        for (const [index, id] of input.ids.entries()) {
+          await tx.productImage.update({ where: { id }, data: { sortOrder: index } });
+        }
+        await tx.activityLog.create({
+          data: {
+            userId: user.id,
+            action: "UPDATE",
+            entityType: "Product",
+            entityId: input.productId,
+            description: `Sắp xếp ảnh gallery của sản phẩm ${product.name}`,
+          },
+        });
+      });
       return redirectTo(request, "/admin/products");
     }
 
     // default: add image
     const input = parseAdminForm(addImageSchema, formData);
-    const product = await prisma.product.findUnique({ where: { id: input.productId } });
-    if (!product) throw new AdminFormError("NOT_FOUND", "Không tìm thấy sản phẩm.");
-    const maxOrder = await prisma.productImage.aggregate({
-      where: { productId: input.productId },
-      _max: { sortOrder: true },
-    });
-    await prisma.productImage.create({
-      data: {
-        productId: input.productId,
-        imageUrl: input.imageUrl,
-        sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
-      },
-    });
-    await prisma.activityLog.create({
-      data: {
-        userId: user.id,
-        action: "UPDATE",
-        entityType: "Product",
-        entityId: input.productId,
-        description: `Thêm ảnh gallery cho sản phẩm ${product.name}`,
-      },
+    await prisma.$transaction(async (tx) => {
+      const product = await tx.product.findUnique({ where: { id: input.productId } });
+      if (!product) throw new AdminFormError("NOT_FOUND", "Không tìm thấy sản phẩm.");
+      const maxOrder = await tx.productImage.aggregate({
+        where: { productId: input.productId },
+        _max: { sortOrder: true },
+      });
+      await tx.productImage.create({
+        data: {
+          productId: input.productId,
+          imageUrl: input.imageUrl,
+          sortOrder: (maxOrder._max.sortOrder ?? -1) + 1,
+        },
+      });
+      await tx.activityLog.create({
+        data: {
+          userId: user.id,
+          action: "UPDATE",
+          entityType: "Product",
+          entityId: input.productId,
+          description: `Thêm ảnh gallery cho sản phẩm ${product.name}`,
+        },
+      });
     });
     return redirectTo(request, "/admin/products");
   } catch (error) {

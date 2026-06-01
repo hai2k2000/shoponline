@@ -34,6 +34,8 @@ export type UserInput = { name: string; email: string; role: UserRole; status: R
 
 export async function upsertAdminUser(tx: Prisma.TransactionClient, mode: "create" | "update", input: UserInput, adminId: string, id?: string | null) {
   if (mode === "update" && !id) throw new AdminFormError("VALIDATION_ERROR", "Thiếu người dùng cần cập nhật.");
+  const existing = await tx.user.findUnique({ where: { email: input.email }, select: { id: true } });
+  if (existing && (mode === "create" || existing.id !== id)) throw new AdminFormError("VALIDATION_ERROR", "Email đã tồn tại.");
   if (mode === "create") {
     if (!input.password) throw new AdminFormError("VALIDATION_ERROR", "Thiếu mật khẩu.");
     assertAcceptablePassword(input.password);

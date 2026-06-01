@@ -12,8 +12,8 @@ export type PromotionInput = {
   endsAt: Date | null;
 };
 
-export async function createPromotion(tx: Prisma.TransactionClient, input: PromotionInput) {
-  return tx.promotion.create({
+export async function createPromotion(tx: Prisma.TransactionClient, input: PromotionInput, userId: string) {
+  const promotion = await tx.promotion.create({
     data: {
       code: input.code.toUpperCase(),
       name: input.name,
@@ -26,10 +26,15 @@ export async function createPromotion(tx: Prisma.TransactionClient, input: Promo
       status: "ACTIVE",
     },
   });
+  await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "Promotion", entityId: promotion.id, description: `Tạo khuyến mãi ${promotion.code}` } });
+  return promotion;
 }
 
-export async function togglePromotion(tx: Prisma.TransactionClient, id: string) {
+export async function togglePromotion(tx: Prisma.TransactionClient, id: string, userId: string) {
   const promotion = await tx.promotion.findUnique({ where: { id } });
   if (!promotion) throw new AdminFormError("NOT_FOUND", "Không tìm thấy mã khuyến mãi.");
-  return tx.promotion.update({ where: { id }, data: { status: promotion.status === "ACTIVE" ? "HIDDEN" : "ACTIVE" } });
+  const nextStatus = promotion.status === "ACTIVE" ? "HIDDEN" : "ACTIVE";
+  const updated = await tx.promotion.update({ where: { id }, data: { status: nextStatus } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "Promotion", entityId: updated.id, description: `Đổi trạng thái khuyến mãi ${updated.code} sang ${nextStatus}` } });
+  return updated;
 }
