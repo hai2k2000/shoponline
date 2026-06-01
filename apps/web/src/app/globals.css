@@ -24,3 +24,48 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@layer components {
+  .admin-page-actions,
+  .admin-page-actions > div,
+  td:last-child > .flex.flex-wrap.justify-end.gap-2,
+  .flex.flex-wrap.items-center.gap-2,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-lg,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-xl {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    white-space: nowrap;
+  }
+
+  .admin-page-actions,
+  .admin-page-actions > div,
+  td:last-child > .flex.flex-wrap.justify-end.gap-2,
+  .flex.flex-wrap.items-center.gap-2,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-lg,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-xl {
+    flex-wrap: nowrap;
+  }
+
+  .admin-page-actions > *,
+  .admin-page-actions > div > *,
+  td:last-child > .flex.flex-wrap.justify-end.gap-2 > *,
+  .flex.flex-wrap.items-center.gap-2 > *,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-lg > *,
+  .flex.flex-wrap.items-center.justify-between.gap-3.rounded-xl > * {
+    flex: 0 0 auto;
+  }
+
+  td:last-child > .flex.flex-wrap.justify-end.gap-2 {
+    gap: 0.375rem;
+    justify-content: flex-end;
+    padding-bottom: 0.125rem;
+  }
+
+  td:last-child > .flex.flex-wrap.justify-end.gap-2 button,
+  td:last-child > .flex.flex-wrap.justify-end.gap-2 a.inline-flex {
+    min-height: 2rem;
+    border-radius: 0.375rem;
+    padding: 0.375rem 0.625rem;
+  }
+}
