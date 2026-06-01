@@ -1,4 +1,4 @@
-﻿export function LoginForm({ nextPath = "/admin/dashboard", error }: { nextPath?: string; error?: string }) {
+export function LoginForm({ nextPath = "/admin/dashboard", error }: { nextPath?: string; error?: string }) {
   const errorMessage = error ? "Tên đăng nhập hoặc mật khẩu không đúng." : "";
 
   return (

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { PaymentsClient } from "./PaymentsClient";
@@ -6,6 +7,7 @@ import { PaymentsClient } from "./PaymentsClient";
 export const dynamic = "force-dynamic";
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
+  await requireAdminPageUser("finance:read", "/admin/finance/payments");
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";

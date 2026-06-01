@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { PromotionsClient } from "./PromotionsClient";
@@ -6,6 +7,7 @@ import { PromotionsClient } from "./PromotionsClient";
 export const dynamic = "force-dynamic";
 
 export default async function PromotionsPage() {
+  await requireAdminPageUser("promotions:read", "/admin/promotions");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
   const rows = await prisma.promotion.findMany({ orderBy: { updatedAt: "desc" } });

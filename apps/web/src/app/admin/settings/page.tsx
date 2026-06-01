@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { SettingsClient } from "./SettingsClient";
@@ -6,6 +7,7 @@ import { SettingsClient } from "./SettingsClient";
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
+  await requireAdminPageUser("settings:read", "/admin/settings");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
   const setting = await prisma.storeSetting.upsert({

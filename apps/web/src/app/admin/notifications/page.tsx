@@ -1,3 +1,4 @@
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { NotificationsClient } from "./NotificationsClient";
 import { cookies } from "next/headers";
@@ -6,6 +7,7 @@ import { SESSION_COOKIE } from "@/lib/session";
 export const dynamic = "force-dynamic";
 
 export default async function NotificationsPage() {
+  await requireAdminPageUser("notifications:read", "/admin/notifications");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
   const rows = await prisma.notification.findMany({

@@ -2,6 +2,7 @@
 
 ## Done
 
+- 2026-06-01: Hardened admin page access for production. Added shared admin read permissions, required authenticated active users with proper role before every admin page database query, filtered sidebar/dashboard quick links by role, removed hidden BOM markers from admin TSX files, and expanded `smoke:admin-auth` to cover tampered cookies, archived users, page-level role denial, and role-filtered navigation.
 - Read source planning documents:
   - `PROJECT_REQUIREMENTS.md`
   - `DATABASE_SCHEMA.md`

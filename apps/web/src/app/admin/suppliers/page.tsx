@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { SuppliersClient } from "./SuppliersClient";
@@ -6,6 +7,7 @@ import { SuppliersClient } from "./SuppliersClient";
 export const dynamic = "force-dynamic";
 
 export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
+  await requireAdminPageUser("suppliers:read", "/admin/suppliers");
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";

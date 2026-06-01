@@ -1,30 +1,30 @@
-﻿import Link from "next/link";
-import { redirect } from "next/navigation";
+import Link from "next/link";
+import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
 import { getDashboardData } from "@/server/services/reporting-service";
 
 export const dynamic = "force-dynamic";
 
-const adminLinks = [
-  ["Sản phẩm", "/admin/products"],
-  ["Danh mục", "/admin/categories"],
-  ["Kho hàng", "/admin/inventory"],
-  ["Đơn hàng", "/admin/orders"],
-  ["Khách hàng", "/admin/customers"],
-  ["Nhà cung cấp", "/admin/suppliers"],
-  ["Chi phí", "/admin/finance/expenses"],
-  ["Công nợ", "/admin/finance/debts"],
-  ["Báo cáo", "/admin/reports"],
-  ["Người dùng", "/admin/users"],
-  ["Cài đặt", "/admin/settings"],
+const adminLinks: Array<[string, string, AdminPagePermission]> = [
+  ["Sản phẩm", "/admin/products", "products:read"],
+  ["Danh mục", "/admin/categories", "categories:read"],
+  ["Kho hàng", "/admin/inventory", "inventory:read"],
+  ["Đơn hàng", "/admin/orders", "orders:read"],
+  ["Khách hàng", "/admin/customers", "customers:read"],
+  ["Nhà cung cấp", "/admin/suppliers", "suppliers:read"],
+  ["Chi phí", "/admin/finance/expenses", "finance:read"],
+  ["Công nợ", "/admin/finance/debts", "finance:read"],
+  ["Báo cáo", "/admin/reports", "reports:read"],
+  ["Người dùng", "/admin/users", "users:read"],
+  ["Cài đặt", "/admin/settings", "settings:read"],
 ];
 
 export default async function AdminDashboardPage() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/admin/login");
+  const user = await requireAdminPageUser("dashboard:read", "/admin/dashboard");
 
   const { metrics, recentOrders } = await getDashboardData(prisma);
+  const visibleLinks = adminLinks.filter(([, , permission]) => canReadAdminPage(user.role, permission));
 
   return (
     <main className="min-h-screen bg-slate-50 p-6 text-slate-950">
@@ -81,7 +81,7 @@ export default async function AdminDashboardPage() {
             </section>
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="font-semibold">Điều hướng nhanh</h2>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">{adminLinks.map(([label, href]) => <Link key={href} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={href}>{label}</Link>)}</div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">{visibleLinks.map(([label, href]) => <Link key={href} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={href}>{label}</Link>)}</div>
             </section>
           </div>
         </section>

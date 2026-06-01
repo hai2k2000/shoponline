@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { CustomerTimelineClient } from "./CustomerTimelineClient";
@@ -6,6 +7,7 @@ import { CustomerTimelineClient } from "./CustomerTimelineClient";
 export const dynamic = "force-dynamic";
 
 export default async function CustomerTimelinePage() {
+  await requireAdminPageUser("customers:read", "/admin/customers/timeline");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
   const [rows, customers] = await Promise.all([

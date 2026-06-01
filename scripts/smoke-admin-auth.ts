@@ -24,6 +24,18 @@ function assertRedirect(response: Response, expectedPath: string, label: string)
   }
 }
 
+function assertOk(response: Response, label: string) {
+  if (response.status !== 200) throw new Error(`${label}: expected HTTP 200, got ${response.status} ${locationOf(response)}.`);
+}
+
+function assertIncludes(body: string, text: string, label: string) {
+  if (!body.includes(text)) throw new Error(`${label}: missing "${text}".`);
+}
+
+function assertNotIncludes(body: string, text: string, label: string) {
+  if (body.includes(text)) throw new Error(`${label}: should not include "${text}".`);
+}
+
 async function get(path: string, token?: string) {
   return fetch(`${baseUrl}${path}`, {
     redirect: "manual",
@@ -65,6 +77,8 @@ async function main() {
 
   const tamperedDashboard = await get("/admin/dashboard", `${adminToken.slice(0, -4)}fake`);
   assertRedirect(tamperedDashboard, "/admin/login", "Tampered admin cookie");
+  const tamperedProducts = await get("/admin/products", `${adminToken.slice(0, -4)}fake`);
+  assertRedirect(tamperedProducts, "/admin/login", "Tampered admin product page cookie");
 
   const unauthSettings = await post("/api/admin/settings", { storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(unauthSettings, "/admin/login", "Unauthenticated settings POST");
@@ -76,6 +90,8 @@ async function main() {
   });
   const inactiveDashboard = await get("/admin/dashboard", tokenFor(inactive));
   assertRedirect(inactiveDashboard, "/admin/login", "Inactive user cookie");
+  const inactiveProducts = await get("/admin/products", tokenFor(inactive));
+  assertRedirect(inactiveProducts, "/admin/login", "Inactive user product page cookie");
   const inactiveSettings = await post("/api/admin/settings", { sessionToken: tokenFor(inactive), storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(inactiveSettings, "/admin/login", "Inactive user session token");
 
@@ -84,6 +100,19 @@ async function main() {
     update: { status: "ACTIVE", role: "SALES" },
     create: { name: `Smoke Auth Sales ${stamp}`, email: `smoke-auth-sales-${stamp}@shoponline.local`, passwordHash: "not-used", role: "SALES", status: "ACTIVE" },
   });
+  const salesToken = tokenFor(sales);
+  const salesOrders = await get("/admin/orders", salesToken);
+  assertOk(salesOrders, "Sales order page");
+  const salesDashboard = await get("/admin/dashboard", salesToken);
+  assertOk(salesDashboard, "Sales dashboard page");
+  const salesDashboardHtml = await salesDashboard.text();
+  assertIncludes(salesDashboardHtml, "Đơn hàng", "Sales dashboard navigation");
+  assertNotIncludes(salesDashboardHtml, "Kho hàng", "Sales dashboard navigation");
+  assertNotIncludes(salesDashboardHtml, "Người dùng", "Sales dashboard navigation");
+  const deniedInventory = await get("/admin/inventory", salesToken);
+  assertRedirect(deniedInventory, "/admin/dashboard", "Unauthorized inventory page role");
+  const deniedUsers = await get("/admin/users", salesToken);
+  assertRedirect(deniedUsers, "/admin/dashboard", "Unauthorized users page role");
   const deniedSettings = await post("/api/admin/settings", { sessionToken: tokenFor(sales), storeName: "ShopOnline", shippingFee: 0 });
   assertRedirect(deniedSettings, "/admin/settings", "Unauthorized settings role");
 

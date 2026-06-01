@@ -1,4 +1,5 @@
 import { AdminPage, DataPanel, EmptyState, PageHeader, StatCard, StatusBadge, type Tone } from "@/components/admin/ui";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -12,6 +13,7 @@ const jobLabels: Record<string, string> = {
 };
 
 export default async function AutomationPage() {
+  await requireAdminPageUser("system:read", "/admin/automation");
   const runs = await prisma.automationRun.findMany({ orderBy: { createdAt: "desc" }, take: 80 });
   const latestByJob = new Map<string, (typeof runs)[number]>();
   for (const run of runs) {

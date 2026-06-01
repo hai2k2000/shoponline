@@ -1,6 +1,5 @@
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { UsersClient } from "./UsersClient";
@@ -10,9 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function UsersPage() {
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const currentUser = await getCurrentUser();
-  if (!currentUser) redirect("/admin/login");
-  if (!["ADMIN", "MANAGER"].includes(currentUser.role)) redirect("/admin/dashboard");
+  const currentUser = await requireAdminPageUser("users:read", "/admin/users");
   const rows = await prisma.user.findMany({ orderBy: [{ updatedAt: "desc" }] });
   return (
     <UsersClient

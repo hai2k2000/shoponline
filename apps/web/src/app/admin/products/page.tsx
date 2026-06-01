@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { ProductsClient } from "./ProductsClient";
@@ -6,6 +7,7 @@ import { ProductsClient } from "./ProductsClient";
 export const dynamic = "force-dynamic";
 
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ search?: string; categoryId?: string }> }) {
+  await requireAdminPageUser("products:read", "/admin/products");
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";

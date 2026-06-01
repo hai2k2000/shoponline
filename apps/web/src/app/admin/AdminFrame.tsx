@@ -3,57 +3,58 @@
 import type { ComponentType, ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { BarChart3, Bell, Boxes, ClipboardList, LayoutDashboard, LogOut, Package, ReceiptText, Settings, ShieldCheck, Truck, Users, WalletCards } from "lucide-react";
+import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
-type NavItem = { label: string; href: string; icon: ComponentType<{ className?: string }> };
+type NavItem = { label: string; href: string; icon: ComponentType<{ className?: string }>; permission: AdminPagePermission };
 type NavGroup = { label: string; items: NavItem[] };
 
 const navGroups: NavGroup[] = [
-  { label: "Tổng quan", items: [{ label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard }] },
+  { label: "Tổng quan", items: [{ label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard, permission: "dashboard:read" }] },
   {
     label: "Bán hàng",
     items: [
-      { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList },
-      { label: "Vận chuyển", href: "/admin/shipments", icon: Truck },
-      { label: "Trả hàng", href: "/admin/returns", icon: ReceiptText },
-      { label: "Khuyến mãi", href: "/admin/promotions", icon: WalletCards },
+      { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
+      { label: "Vận chuyển", href: "/admin/shipments", icon: Truck, permission: "shipments:read" },
+      { label: "Trả hàng", href: "/admin/returns", icon: ReceiptText, permission: "returns:read" },
+      { label: "Khuyến mãi", href: "/admin/promotions", icon: WalletCards, permission: "promotions:read" },
     ],
   },
   {
     label: "Kho và hàng hóa",
     items: [
-      { label: "Sản phẩm", href: "/admin/products", icon: Package },
-      { label: "Danh mục", href: "/admin/categories", icon: Boxes },
-      { label: "Kho hàng", href: "/admin/inventory", icon: Boxes },
-      { label: "Nhập hàng", href: "/admin/purchases", icon: ReceiptText },
+      { label: "Sản phẩm", href: "/admin/products", icon: Package, permission: "products:read" },
+      { label: "Danh mục", href: "/admin/categories", icon: Boxes, permission: "categories:read" },
+      { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
+      { label: "Nhập hàng", href: "/admin/purchases", icon: ReceiptText, permission: "purchases:read" },
     ],
   },
   {
     label: "Quan hệ",
     items: [
-      { label: "Khách hàng", href: "/admin/customers", icon: Users },
-      { label: "CSKH", href: "/admin/customers/timeline", icon: Bell },
-      { label: "Nhà cung cấp", href: "/admin/suppliers", icon: Truck },
+      { label: "Khách hàng", href: "/admin/customers", icon: Users, permission: "customers:read" },
+      { label: "CSKH", href: "/admin/customers/timeline", icon: Bell, permission: "customers:read" },
+      { label: "Nhà cung cấp", href: "/admin/suppliers", icon: Truck, permission: "suppliers:read" },
     ],
   },
   {
     label: "Tài chính",
     items: [
-      { label: "Thanh toán", href: "/admin/finance/payments", icon: WalletCards },
-      { label: "Chi phí", href: "/admin/finance/expenses", icon: ReceiptText },
-      { label: "Công nợ", href: "/admin/finance/debts", icon: BarChart3 },
-      { label: "Báo cáo", href: "/admin/reports", icon: BarChart3 },
+      { label: "Thanh toán", href: "/admin/finance/payments", icon: WalletCards, permission: "finance:read" },
+      { label: "Chi phí", href: "/admin/finance/expenses", icon: ReceiptText, permission: "finance:read" },
+      { label: "Công nợ", href: "/admin/finance/debts", icon: BarChart3, permission: "finance:read" },
+      { label: "Báo cáo", href: "/admin/reports", icon: BarChart3, permission: "reports:read" },
     ],
   },
   {
     label: "Hệ thống",
     items: [
-      { label: "Nhật ký", href: "/admin/audit", icon: ShieldCheck },
-      { label: "Thông báo", href: "/admin/notifications", icon: Bell },
-      { label: "Automation", href: "/admin/automation", icon: Settings },
-      { label: "System", href: "/admin/system", icon: ShieldCheck },
-      { label: "Người dùng", href: "/admin/users", icon: Users },
-      { label: "Cài đặt", href: "/admin/settings", icon: Settings },
+      { label: "Nhật ký", href: "/admin/audit", icon: ShieldCheck, permission: "system:read" },
+      { label: "Thông báo", href: "/admin/notifications", icon: Bell, permission: "notifications:read" },
+      { label: "Automation", href: "/admin/automation", icon: Settings, permission: "system:read" },
+      { label: "System", href: "/admin/system", icon: ShieldCheck, permission: "system:read" },
+      { label: "Người dùng", href: "/admin/users", icon: Users, permission: "users:read" },
+      { label: "Cài đặt", href: "/admin/settings", icon: Settings, permission: "settings:read" },
     ],
   },
 ];
@@ -63,6 +64,10 @@ const activeNavClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 
 export function AdminFrame({ user, children }: { user: AdminUser; children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin/login") return <>{children}</>;
+
+  const visibleGroups = navGroups
+    .map((group) => ({ ...group, items: group.items.filter((item) => canReadAdminPage(user?.role, item.permission)) }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex">
@@ -76,7 +81,7 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
         </div>
 
         <nav className="flex gap-2 overflow-x-auto px-4 pb-4 lg:grid lg:flex-1 lg:content-start lg:gap-4 lg:overflow-y-auto">
-          {navGroups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.label} className="flex gap-2 lg:grid lg:gap-1">
               <p className="hidden px-2 text-xs font-semibold uppercase text-slate-400 lg:block">{group.label}</p>
               {group.items.map((item) => {

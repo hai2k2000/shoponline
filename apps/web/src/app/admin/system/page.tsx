@@ -1,6 +1,7 @@
-﻿import type { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Activity, CheckCircle2, ClipboardCheck, Database, ShieldCheck, Terminal, TriangleAlert } from "lucide-react";
 import { AdminPage, DataPanel, PageHeader, StatCard, StatusBadge, type Tone } from "@/components/admin/ui";
+import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ const smokeNeedle = { contains: "smoke", mode: "insensitive" as const };
 const uatNeedle = { contains: "uat", mode: "insensitive" as const };
 
 export default async function AdminSystemPage() {
+  await requireAdminPageUser("system:read", "/admin/system");
   const [
     dbNow,
     productCount,
