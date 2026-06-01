@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 type SettingRow = { storeName: string; logo: string | null; phone: string | null; email: string | null; address: string | null; shippingFee: number; inventoryStrategy: string };
 
@@ -22,7 +22,7 @@ export function SettingsClient({ setting, sessionToken }: { setting: SettingRow;
             <label className="grid gap-1 text-sm font-semibold text-slate-700">Chính sách tồn kho<select className="rounded-lg border border-slate-300 px-3 py-2 font-normal" name="inventoryStrategy" defaultValue={setting.inventoryStrategy}><option value="PREVENT_NEGATIVE">Không cho bán âm kho</option><option value="ALLOW_NEGATIVE">Cho phép bán âm kho</option></select></label>
             <label className="grid gap-1 text-sm font-semibold text-slate-700 md:col-span-2">Địa chỉ<textarea className="rounded-lg border border-slate-300 px-3 py-2 font-normal" name="address" rows={3} defaultValue={setting.address || ""} /></label>
           </section>
-          <div className="flex justify-end border-t border-slate-100 pt-4"><button type="submit" className="rounded-lg bg-slate-950 px-4 py-2 font-semibold text-white">Lưu cài đặt</button></div>
+          <div className="flex justify-end border-t border-slate-100 pt-4"><button type="submit" className="rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 font-semibold text-white">Lưu cài đặt</button></div>
         </form>
       </div>
     </main>

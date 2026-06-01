@@ -58,6 +58,8 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+const activeNavClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-white shadow-sm shadow-teal-900/15";
+
 export function AdminFrame({ user, children }: { user: AdminUser; children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin/login") return <>{children}</>;
@@ -81,7 +83,7 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
                 const Icon = item.icon;
                 const active = pathname === item.href || (item.href !== "/admin/dashboard" && pathname.startsWith(`${item.href}/`));
                 return (
-                  <a key={item.href} href={item.href} className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? "bg-slate-950 text-white" : "text-slate-700 hover:bg-slate-100"}`}>
+                  <a key={item.href} href={item.href} className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? activeNavClass : "text-slate-700 hover:bg-teal-50 hover:text-teal-800"}`}>
                     <Icon className="size-4" />
                     {item.label}
                   </a>

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
@@ -132,7 +132,7 @@ export function SuppliersClient({ rows, sessionToken, initialQuery = "" }: { row
 function SupplierModal({ modal, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: SupplierRow }>; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
   return (
-    <ModalShell title={row ? "Sửa nhà cung cấp" : "Tạo nhà cung cấp"} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800" type="submit" form="supplier-form">Lưu</button></>}>
+    <ModalShell title={row ? "Sửa nhà cung cấp" : "Tạo nhà cung cấp"} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white transition hover:from-teal-800 hover:via-cyan-700 hover:to-teal-500" type="submit" form="supplier-form">Lưu</button></>}>
       <form id="supplier-form" action="/api/admin/suppliers" method="post" className="grid gap-3 md:grid-cols-2">
         <input type="hidden" name="sessionToken" value={sessionToken} />
         <input type="hidden" name="mode" value={row ? "update" : "create"} />

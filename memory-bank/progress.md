@@ -1296,3 +1296,13 @@
 - Product flow smoke verifies purchase receive idempotency, inventory reservation on order create, full payment status, completion export, completed-order cancellation guard, overpayment guard, pre-completion return reserve release, and invalid fractional checkout quantity rejection.
 - Verification: `npm run lint` passed, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, `smoke:prod`, `smoke:product-flow`, `smoke:admin-core`, `smoke:checkout`, `smoke:business-uat`, `smoke:tracking`, and full `npm run release:readiness` passed.
 - Final confirmed cleanup removed 143 smoke/UAT rows/actions created during the backend flow audit; final cleanup dry-run matched 0 and `smoke:vietnamese-data` still passed.
+
+## 2026-06-01 Teal Gradient Admin Theme
+
+- Replaced the black/slate brand surfaces in the admin UI with a dark-to-light teal/cyan gradient.
+- Updated active sidebar navigation to use `from-teal-700 via-cyan-600 to-teal-400` with white text.
+- Updated shared solid admin buttons through `tealGradientClass`.
+- Updated hardcoded submit buttons, login/logout buttons, report active tab, and `/admin/system` command panels to the same gradient treatment.
+- Kept modal backdrops as `bg-slate-950/45` because they are functional overlays rather than brand surfaces.
+- Verification: `npm run lint` passed, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, `smoke:prod` passed, `smoke:admin-ui` passed, authenticated/login HTML gradient smoke passed, and full `npm run release:readiness` passed.
+- Final confirmed cleanup removed 44 smoke/UAT rows/actions created by readiness; final cleanup dry-run matched 0.

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+﻿import type { ReactNode } from "react";
 import { Activity, CheckCircle2, ClipboardCheck, Database, ShieldCheck, Terminal, TriangleAlert } from "lucide-react";
 import { AdminPage, DataPanel, PageHeader, StatCard, StatusBadge, type Tone } from "@/components/admin/ui";
 import { prisma } from "@/lib/prisma";
@@ -166,7 +166,7 @@ function SnapshotRow({ label, value, note, href }: { label: string; value: strin
 }
 
 function CommandCard({ icon, title, command, description }: { icon: ReactNode; title: string; command: string; description: string }) {
-  return <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center gap-2">{icon}<h2 className="font-semibold">{title}</h2></div><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p><div className="mt-3 flex items-start gap-2 rounded-lg bg-slate-950 p-3 text-sm text-white"><Terminal className="mt-0.5 size-4 shrink-0" /><code className="break-all">{command}</code></div></article>;
+  return <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"><div className="flex items-center gap-2">{icon}<h2 className="font-semibold">{title}</h2></div><p className="mt-2 text-sm leading-6 text-slate-600">{description}</p><div className="mt-3 flex items-start gap-2 rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 p-3 text-sm text-white"><Terminal className="mt-0.5 size-4 shrink-0" /><code className="break-all">{command}</code></div></article>;
 }
 
 function UatChecklistItem({ title, details }: { title: string; details: string }) {

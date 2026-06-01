@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { Download } from "lucide-react";
@@ -47,7 +47,7 @@ export function ReportsClient({ summary, salesRows, inventoryRows, debtRows, pro
       <section className="rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
         <div className="grid gap-2 sm:grid-cols-4">
           {tabs.map((tab) => (
-            <button key={tab.id} className={`min-h-10 rounded-lg px-3 py-2 text-sm font-semibold transition ${activeTab === tab.id ? "bg-slate-950 text-white" : "text-slate-700 hover:bg-slate-100"}`} onClick={() => setActiveTab(tab.id)}>
+            <button key={tab.id} className={`min-h-10 rounded-lg px-3 py-2 text-sm font-semibold transition ${activeTab === tab.id ? "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 text-white" : "text-slate-700 hover:bg-slate-100"}`} onClick={() => setActiveTab(tab.id)}>
               {tab.label}
             </button>
           ))}

@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
@@ -181,7 +181,7 @@ function PurchaseModal({ suppliers, products, sessionToken, initial, onClose }: 
     <ModalShell
       title="Tạo đơn nhập"
       onClose={onClose}
-      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-950 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-55" type="submit" form="purchase-form" disabled={!products.length}>Lưu đơn nhập</button></>}
+      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white transition hover:from-teal-800 hover:via-cyan-700 hover:to-teal-500 disabled:opacity-55" type="submit" form="purchase-form" disabled={!products.length}>Lưu đơn nhập</button></>}
     >
       <form id="purchase-form" action="/api/admin/purchases" method="post" className="grid gap-3 md:grid-cols-2">
         <input type="hidden" name="sessionToken" value={sessionToken} />

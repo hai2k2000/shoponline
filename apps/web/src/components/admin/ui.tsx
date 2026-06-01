@@ -19,6 +19,8 @@ const badgeStyles: Record<Tone, string> = {
   blue: "bg-sky-50 text-sky-700 ring-sky-200",
 };
 
+export const tealGradientClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-white shadow-sm shadow-teal-900/15 hover:from-teal-800 hover:via-cyan-700 hover:to-teal-500";
+
 export function AdminPage({ children }: { children: ReactNode }) {
   return <main className="min-h-screen bg-slate-50 px-4 py-5 text-slate-950 sm:px-6 lg:px-8"><div className="mx-auto grid max-w-7xl gap-5">{children}</div></main>;
 }
@@ -37,7 +39,7 @@ export function PageHeader({ eyebrow, title, description, action }: { eyebrow: s
 }
 
 export function Button({ children, tone = "slate", variant = "solid", type = "button", disabled, onClick }: { children: ReactNode; tone?: Tone; variant?: "solid" | "outline"; type?: "button" | "submit"; disabled?: boolean; onClick?: () => void }) {
-  const solid = tone === "slate" ? "bg-slate-950 text-white hover:bg-slate-800" : `${toneStyles[tone]} border hover:brightness-95`;
+  const solid = tone === "slate" ? tealGradientClass : `${toneStyles[tone]} border hover:brightness-95`;
   const outline = "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50";
   return <button type={type} disabled={disabled} onClick={onClick} className={`inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-55 ${variant === "solid" ? solid : outline}`}>{children}</button>;
 }
