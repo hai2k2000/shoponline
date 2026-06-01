@@ -34,6 +34,7 @@ Continue list/table workflow polish for the deployed ShopOnline project on VPS w
 - Admin CSV response generation is centralized in `apps/web/src/lib/csv-export.ts`; export routes should use `csvExportResponse(...)` so attachment/cache/security headers stay consistent.
 - `npm run audit:security` fails on high/critical vulnerabilities and any unreviewed moderate vulnerability. It currently allows only the known transitive Next.js/PostCSS moderate advisory because Next `16.2.6` is still latest and still depends on the affected PostCSS range.
 - GitHub Actions CI now provisions a clean PostgreSQL 16 service, runs `npm run prisma:migrate`, then runs `npm run check:ci`.
+- 2026-06-01: Continued ShopOnline public cart polish. Cart state now uses shared `cart-storage` helpers, the header cart badge is isolated as a client component instead of clientifying all public UI primitives, add-to-cart/cart/checkout flows dispatch a dedicated same-tab update event, checkout clears the cart through the same helper after successful order creation, and the public product category filter dependency warning was fixed. Verification on VPS: `npm run lint` passed with only existing warnings, `npm run prisma:generate` refreshed stale SEO Prisma types, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, public locked route redirects OK, `npm run smoke:prod` passed, and `npm run smoke:public-ui` passed.
 
 ## Immediate Next Steps
 

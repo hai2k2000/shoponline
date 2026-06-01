@@ -2,6 +2,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, PackageSearch, ShoppingCart } from "lucide-react";
+import { CartBadge } from "@/components/public/CartBadge";
 
 export function StoreShell({ children, storeName = "ShopOnline", compact = false }: { children: ReactNode; storeName?: string; compact?: boolean }) {
   return (
@@ -19,7 +20,7 @@ export function StoreHeader({ storeName = "ShopOnline" }: { storeName?: string }
         <Link className="min-w-0 text-lg font-semibold tracking-normal text-slate-950" href="/">{storeName}</Link>
         <nav className="flex items-center gap-1 text-sm font-semibold text-slate-700 sm:gap-3">
           <Link className="rounded-lg px-2 py-2 hover:bg-blue-50 sm:px-3" href="/products">Sản phẩm</Link>
-          <Link className="rounded-lg px-2 py-2 hover:bg-blue-50 sm:px-3" href="/cart">Giỏ hàng</Link>
+          <Link className="inline-flex items-center rounded-lg px-2 py-2 hover:bg-blue-50 sm:px-3" href="/cart">Giỏ hàng<CartBadge /></Link>
           <Link className="rounded-lg px-2 py-2 hover:bg-blue-50 sm:px-3" href="/tracking">Tra cứu</Link>
         </nav>
       </div>

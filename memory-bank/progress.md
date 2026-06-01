@@ -58,7 +58,6 @@
 - Updated CI to `actions/checkout@v6` and `actions/setup-node@v6`.
 - Kept the project runtime check on Node 22 via `actions/setup-node`.
 
-
 ## 2026-05-27 VPS Auth Foundation
 
 - Added admin login/logout.
@@ -1193,3 +1192,11 @@
 - Cap nhat /products/[slug]/page.tsx de dung ProductGallery voi danh sach anh tu ProductImage, fallback ve thumbnail neu chua co gallery.
 - Xac nhan Category hierarchy da hoan chinh tu truoc (parentId trong schema, UI co cot Cha va select cha trong modal).
 - Production Docker web build passed, containers healthy, health OK.
+
+## 2026-06-01 Public Cart State Polish
+
+- Added a shared `cart-storage` helper for safe public cart localStorage reads/writes and a dedicated same-tab cart update event.
+- Moved the header cart badge into its own client component so shared public UI primitives stay server-renderable.
+- Updated product list add-to-cart, product detail add-to-cart, cart quantity/remove/clear, and checkout success clear flows to use the shared helper.
+- Fixed the public product category filter `useMemo` dependency warning.
+- Verification: `npm run lint` passed with existing warnings only, stale Prisma SEO types were refreshed with `npm run prisma:generate`, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, locked public routes redirected to login as expected, `npm run smoke:prod` passed, and `npm run smoke:public-ui` passed.

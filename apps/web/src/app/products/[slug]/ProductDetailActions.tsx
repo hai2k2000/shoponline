@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { StoreButton } from "@/components/public/ui";
+import { readCartItems, writeCartItems } from "@/lib/cart-storage";
 
 type ProductCartItem = { id: string; name: string; sku: string; price: number; quantity: number };
 
@@ -9,12 +10,11 @@ export function ProductDetailActions({ product }: { product: ProductCartItem }) 
   const [message, setMessage] = useState("");
 
   function addToCart() {
-    const current = JSON.parse(localStorage.getItem("shoponline.cart") || "[]") as ProductCartItem[];
+    const current = readCartItems();
     const existing = current.find((item) => item.id === product.id);
     if (existing) existing.quantity += 1;
     else current.push({ ...product, quantity: 1 });
-    localStorage.setItem("shoponline.cart", JSON.stringify(current));
-    window.dispatchEvent(new Event("storage"));
+    writeCartItems(current);
     setMessage(`Đã thêm ${product.name} vào giỏ hàng.`);
   }
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { EmptyPanel, inputClass, money, ProductImage, StoreButton, StatusPill } from "@/components/public/ui";
+import { readCartItems, writeCartItems } from "@/lib/cart-storage";
 
 type ProductRow = { id: string; name: string; slug: string; sku: string; shortDescription: string | null; salePrice: number; promotionPrice: number | null; thumbnail: string | null; available: number; categoryId: string | null; categoryName: string | null };
 type CategoryOption = { id: string; name: string };
@@ -17,15 +18,14 @@ export function PublicProductsClient({ products, categories }: { products: Produ
       const matchCat = !categoryId || product.categoryId === categoryId;
       return matchTerm && matchCat;
     });
-  }, [products, query]);
+  }, [products, query, categoryId]);
 
   const addToCart = (product: ProductRow) => {
-    const current = JSON.parse(localStorage.getItem("shoponline.cart") || "[]") as Array<{ id: string; name: string; sku: string; price: number; quantity: number }>;
+    const current = readCartItems();
     const existing = current.find((item) => item.id === product.id);
     if (existing) existing.quantity += 1;
     else current.push({ id: product.id, name: product.name, sku: product.sku, price: product.promotionPrice || product.salePrice, quantity: 1 });
-    localStorage.setItem("shoponline.cart", JSON.stringify(current));
-    window.dispatchEvent(new Event("storage"));
+    writeCartItems(current);
     setMessage(`Đã thêm ${product.name} vào giỏ hàng.`);
   };
 
