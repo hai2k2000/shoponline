@@ -16,25 +16,32 @@ async function main() {
 
   const category = await prisma.category.upsert({
     where: { slug: "san-pham-moi" },
-    update: {},
-    create: { name: "S?n ph?m m?i", slug: "san-pham-moi", description: "Danh m?c demo", status: "ACTIVE" },
+    update: { name: "Sản phẩm mới", description: "Danh mục demo", status: "ACTIVE" },
+    create: { name: "Sản phẩm mới", slug: "san-pham-moi", description: "Danh mục demo", status: "ACTIVE" },
   });
 
   const product = await prisma.product.upsert({
     where: { sku: "SKU-DEMO-001" },
-    update: {},
+    update: {
+      categoryId: category.id,
+      name: "Sản phẩm demo",
+      slug: "san-pham-demo",
+      shortDescription: "Sản phẩm mẫu để kiểm tra quy trình bán hàng",
+      status: "ACTIVE",
+      minStock: 5,
+    },
     create: {
       categoryId: category.id,
-      name: "S?n ph?m demo",
+      name: "Sản phẩm demo",
       slug: "san-pham-demo",
       sku: "SKU-DEMO-001",
-      shortDescription: "S?n ph?m m?u ?? ki?m tra quy tr?nh b?n h?ng",
+      shortDescription: "Sản phẩm mẫu để kiểm tra quy trình bán hàng",
       costPrice: 70000,
       salePrice: 120000,
       status: "ACTIVE",
       minStock: 5,
       inventory: { create: { quantity: 20, reservedQuantity: 0 } },
-      transactions: { create: { type: "IMPORT", quantity: 20, beforeQuantity: 0, afterQuantity: 20, note: "Seed t?n kho ban ??u" } },
+      transactions: { create: { type: "IMPORT", quantity: 20, beforeQuantity: 0, afterQuantity: 20, note: "Seed tồn kho ban đầu" } },
     },
   });
 
@@ -45,7 +52,7 @@ async function main() {
   });
 
   await prisma.activityLog.create({
-    data: { userId: admin.id, action: "SEED", entityType: "System", entityId: product.id, description: "Seed d? li?u kh?i t?o ShopOnline" },
+    data: { userId: admin.id, action: "SEED", entityType: "System", entityId: product.id, description: "Seed dữ liệu khởi tạo ShopOnline" },
   });
 }
 

@@ -1250,3 +1250,23 @@
 - Updated `scripts/smoke-tracking.ts` to assert the accented tracking page labels after the UI text cleanup.
 - Verification: `npm run lint` passed with no warnings, `npm run build` passed, Docker web redeploy passed, `/api/health` returned OK, `npm run smoke:prod` passed, `npm run smoke:admin-ui` passed, `npm run smoke:public-ui` passed, authenticated dashboard COGS smoke passed, authenticated Vietnamese UI text smoke passed, `npm run smoke:tracking` passed, and final full `npm run release:readiness` passed.
 - Final confirmed smoke cleanup removed 54 rows/actions created by readiness reruns; a final dry-run matched 0 rows/actions.
+
+## 2026-06-01 Vietnamese Data Mojibake Root Fix
+
+- Traced the recurring `/admin/inventory` Vietnamese issue to corrupted demo seed/database values rather than React/UI labels.
+- Fixed `apps/web/scripts/seed.ts` so future seed runs write proper UTF-8 text for `Sản phẩm mới`, `Sản phẩm demo`, inventory seed note, and seed activity log.
+- Changed demo category/product seed `upsert.update` branches from empty updates to text updates, so rerunning seed repairs existing demo rows instead of preserving mojibake.
+- Added `scripts/smoke-vietnamese-data.ts` and `npm run smoke:vietnamese-data`; the smoke scans all public text/varchar DB columns for known mojibake markers and fails the release if any are found.
+- Added `smoke:vietnamese-data` to both `smoke:regression` and `release:readiness`.
+- Created a Postgres backup before data repair: `/opt/shoponline/backups/postgres/shoponline-20260601-104125.sql.gz`.
+- Repaired existing DB values:
+  - Category seed text: 1 row.
+  - Product seed text: 1 row.
+  - InventoryTransaction seed note: 1 row.
+  - ActivityLog seed description: 1 row.
+  - ActivityLog login description: 81 rows.
+  - OrderItem productName: 2 rows.
+  - PurchaseOrderItem productName: 3 rows.
+- Verified `npm run prisma:seed` followed by `npm run smoke:vietnamese-data` passes, confirming the seed no longer reintroduces mojibake.
+- Verification: `npm run lint` passed, `npm run build` passed, Docker web redeploy passed, `/api/health` OK, `smoke:prod` passed, `smoke:admin-ui` passed, authenticated `/admin/inventory` contained `Sản phẩm demo` and `Sản phẩm mới` with no mojibake markers, and full `npm run release:readiness` passed including the new DB smoke.
+- Final confirmed cleanup removed 24 smoke/UAT rows/actions created by readiness; final cleanup dry-run matched 0 and `smoke:vietnamese-data` still passed.
