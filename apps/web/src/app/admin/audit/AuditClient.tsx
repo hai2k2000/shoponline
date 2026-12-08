@@ -85,7 +85,7 @@ export function AuditClient({ rows, filters, total, page, pageCount, baseQuery, 
           <FilterField label="Nội dung">
             <span className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-              <input name="search" defaultValue={filters.search} placeholder="Nhập từ khóa" className={`${fieldClass} pl-9`} />
+              <input name="search" defaultValue={filters.search} placeholder="Nhập từ khóa" aria-label="Tìm kiếm nội dung thao tác" className={`${fieldClass} pl-9`} />
             </span>
           </FilterField>
 
