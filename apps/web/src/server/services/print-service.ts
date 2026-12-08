@@ -72,8 +72,9 @@ export async function loadPrintData(db: PrismaClient, type: PrintType, id: strin
         items: order.items.map((row) => ({
           Ten_Hang: row.productName,
           Ma_Hang: row.sku || "",
-          So_Luong: String(row.quantity),
-          Don_Gia: money(row.salePrice),
+          So_Luong: String(row.unitQuantity ?? row.quantity),
+          Don_Vi_Tinh: row.unitName || "",
+          Don_Gia: money(row.unitQuantity ? Number(row.total) / row.unitQuantity : row.salePrice),
           Thanh_Tien: money(row.total),
         })),
       },

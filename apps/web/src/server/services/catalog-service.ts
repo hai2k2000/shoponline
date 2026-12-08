@@ -3,10 +3,10 @@ import type { Prisma, RecordStatus } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
 export function slugify(value: string) {
-  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
+  return value.replace(/đ/g, "d").replace(/Đ/g, "D").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
 }
 
-async function uniqueCategorySlug(tx: Prisma.TransactionClient, name: string, preferredSlug: string | null, ignoreId?: string) {
+export async function uniqueCategorySlug(tx: Prisma.TransactionClient, name: string, preferredSlug: string | null, ignoreId?: string) {
   const base = slugify(preferredSlug || name) || `danh-muc-${Date.now()}`;
   let candidate = base;
   let index = 2;
@@ -28,7 +28,7 @@ async function uniqueProductSlug(tx: Prisma.TransactionClient, name: string, pre
   }
 }
 
-async function uniqueSku(tx: Prisma.TransactionClient, preferredSku: string | null, ignoreId?: string) {
+export async function uniqueSku(tx: Prisma.TransactionClient, preferredSku: string | null, ignoreId?: string) {
   const base = (preferredSku || `SKU-${Date.now()}`).trim().toUpperCase().replace(/\s+/g, "-");
   let candidate = base;
   let index = 2;
@@ -82,6 +82,8 @@ export type ProductInput = {
   metaTitle: string | null;
   metaDescription: string | null;
   tags: string | null;
+  /** Đơn vị tính cơ bản. Bỏ trống = giữ nguyên (mặc định "Cái"). */
+  unit?: string | null;
 };
 
 const productChangeFields: Record<string, string> = {
@@ -94,6 +96,7 @@ const productChangeFields: Record<string, string> = {
   status: "Trạng thái",
   minStock: "Tồn tối thiểu",
   thumbnail: "Ảnh đại diện",
+  unit: "Đơn vị tính",
   shortDescription: "Mô tả ngắn",
 };
 
@@ -117,6 +120,7 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     metaTitle: input.metaTitle,
     metaDescription: input.metaDescription,
     tags: input.tags,
+    ...(input.unit ? { unit: input.unit } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;
   const product = mode === "create"

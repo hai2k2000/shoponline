@@ -1083,3 +1083,14 @@
 - Thiết lập > Tích điểm: enable, amount per point, value per point, with a worked example.
 - POS: shows group, points and a birthday badge; group discount applied automatically (editable); "Dùng điểm" field capped by balance and order value; receipt shows points used/earned and the new balance.
 - Verified locally on Postgres 16: group create/duplicate, settings validation, earn 12 points on 128.000đ, redeem 3 points (3.000đ), reversal on return (+1 net), adjustments and negative-balance rejection, lint, tsc, build, full smoke suite (18 scripts).
+
+## 2026-12-08 KiotViet-style Units, Variants, Price Books and Excel Import
+
+- Schema (migration `20261208000008_catalog_advanced`): `Product.unit` (base unit, default "Cái"), `Product.parentId` + `attributes` (variants), `ProductUnit` (name, conversion, price, optional barcode SKU), `PriceBook` + `PriceBookItem` (date window, optional customer group), `OrderItem.unitName/unitQuantity/unitConversion`, `Order.priceBookId`.
+- `src/server/services/catalog-advanced-service.ts`: save units, generate variants from up to 3 attributes (each variant is a normal product with its own SKU/price/stock; existing combinations skipped; max 50), save/archive price books, price-book check for POS, product import.
+- Product detail gained "Đơn vị tính" and "Biến thể" tabs; list shows variant/unit badges and a "Loại hàng" filter; product form has the base unit. JSON APIs `/api/admin/products/units`, `/api/admin/products/variants`, `/api/admin/price-books` (all `products:write`, ActivityLog) share `src/lib/admin-json.ts`.
+- `/admin/price-books` (Bảng giá): list, editor with product search, "add all", "% of list price", below-cost warning.
+- POS: price book picker (auto-selects the customer's group book), unit picker per line, unit barcodes scan into the right unit, stock checked in base units. Orders store base quantity for stock/returns plus the sold unit; receipts and the order print template show "2 Thùng".
+- Import (`/api/admin/products/import`): .xlsx or .csv up to 5MB / 2.000 rows, read by `src/lib/spreadsheet.ts` without new dependencies (zip central directory + inflate with an output cap). Preview first, commit only when no row has errors; upsert by "Mã hàng", missing categories created, stock changes go through `adjustStock` ("Import Excel"). The file travels as base64 in JSON to keep the JSON-only CSRF guard. Template CSV at GET of the same route.
+- `slugify` now maps đ/Đ to d (new slugs only).
+- Verified locally on Postgres 16: unit duplicate/SKU clash rejection, variant generation and re-run, price book date validation and group restriction, POS sale 2 Ly @ price book + 1 Thùng (stock 49 → 35), stock limit by unit, printed order lines, import preview/commit with errors, VN thousand separators, invalid and oversized files, lint, tsc, build, full smoke suite (18 scripts, new page added).

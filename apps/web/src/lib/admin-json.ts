@@ -1,0 +1,34 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
+import type { z } from "zod";
+import { hasPermission, type AdminPermission } from "@/lib/admin-api";
+import { AdminFormError } from "@/lib/admin-form";
+import { getCurrentUser } from "@/lib/auth";
+
+type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+
+/**
+ * Shared shape for admin JSON endpoints: session + permission, JSON-only body (CSRF guard),
+ * zod validation, AdminFormError → 422/404, unique violations → 422.
+ */
+export async function handleAdminJson<T extends z.ZodType>(
+  request: NextRequest,
+  permission: AdminPermission,
+  schema: T,
+  run: (input: z.infer<T>, user: CurrentUser) => Promise<unknown>,
+  messages: { forbidden: string; invalid: string; duplicate?: string; failed: string },
+) {
+  const user = await getCurrentUser();
+  if (!user || !hasPermission(user, permission)) return NextResponse.json({ error: messages.forbidden }, { status: 403 });
+  if (!request.headers.get("content-type")?.includes("application/json")) return NextResponse.json({ error: "Yêu cầu không hợp lệ." }, { status: 415 });
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: messages.invalid }, { status: 400 });
+  try {
+    return NextResponse.json(await run(parsed.data, user));
+  } catch (error) {
+    if (error instanceof AdminFormError) return NextResponse.json({ error: error.message }, { status: error.code === "NOT_FOUND" ? 404 : 422 });
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: messages.duplicate || "Dữ liệu bị trùng." }, { status: 422 });
+    console.error(messages.failed, error);
+    return NextResponse.json({ error: messages.failed }, { status: 500 });
+  }
+}

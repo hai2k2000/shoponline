@@ -2,7 +2,7 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, BookOpen, Boxes, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Truck, Undo2, Users, WalletCards } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Boxes, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Truck, Undo2, Users, WalletCards } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -26,6 +26,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Sản phẩm", href: "/admin/products", icon: Package, permission: "products:read" },
       { label: "Danh mục", href: "/admin/categories", icon: Boxes, permission: "categories:read" },
+      { label: "Bảng giá", href: "/admin/price-books", icon: Tags, permission: "products:read" },
       { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
       { label: "Kiểm kho", href: "/admin/stocktakes", icon: ClipboardCheck, permission: "inventory:read" },
       { label: "Nhập hàng", href: "/admin/purchases", icon: ReceiptText, permission: "purchases:read" },
