@@ -30,6 +30,10 @@ export async function POST(request: NextRequest) {
     const phone = formData.has("phone") ? String(formData.get("phone") || "").trim().slice(0, 20) || null : undefined;
     const rawPercent = formData.has("commissionPercent") ? Number(String(formData.get("commissionPercent") || "0").replace(",", ".")) : undefined;
     if (rawPercent !== undefined && (!Number.isFinite(rawPercent) || rawPercent < 0 || rawPercent > 100)) throw new AdminFormError("VALIDATION_ERROR", "% hoa hồng phải từ 0 đến 100.");
+    const salaryType = formData.has("salaryType") ? String(formData.get("salaryType") || "NONE") : undefined;
+    if (salaryType !== undefined && !["NONE", "SHIFT", "HOUR", "MONTH"].includes(salaryType)) throw new AdminFormError("VALIDATION_ERROR", "Kiểu lương không hợp lệ.");
+    const rawRate = formData.has("salaryRate") ? Number(String(formData.get("salaryRate") || "0").replace(/[.,\s]/g, "")) : undefined;
+    if (rawRate !== undefined && (!Number.isFinite(rawRate) || rawRate < 0 || rawRate > 10_000_000_000)) throw new AdminFormError("VALIDATION_ERROR", "Mức lương không hợp lệ.");
     if (phone && !/^[0-9+ .()-]{6,20}$/.test(phone)) throw new AdminFormError("VALIDATION_ERROR", "Số điện thoại không hợp lệ.");
     await prisma.$transaction((tx) => upsertAdminUser(tx, mode as "create" | "update", {
       name,
@@ -39,6 +43,8 @@ export async function POST(request: NextRequest) {
       password,
       phone,
       commissionPercent: rawPercent === undefined ? undefined : Math.round(rawPercent * 100) / 100,
+      salaryType,
+      salaryRate: rawRate === undefined ? undefined : Math.round(salaryType === "NONE" ? 0 : rawRate),
     }, admin.id, id));
 
     return redirectTo(request, "/admin/users");

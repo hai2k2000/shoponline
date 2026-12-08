@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, WalletCards } from "lucide-react";
+import { Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ClipboardCheck, ClipboardList, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, WalletCards } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -60,6 +60,14 @@ const navGroups: NavGroup[] = [
       { label: "Báo cáo tài chính", href: "/admin/reports/finance", icon: WalletCards, permission: "reports:read" },
       { label: "Ca làm việc", href: "/admin/staff/shifts", icon: Timer, permission: "finance:read" },
       { label: "Báo cáo nhân viên", href: "/admin/reports/staff", icon: UserCheck, permission: "reports:read" },
+    ],
+  },
+  {
+    label: "Nhân viên",
+    items: [
+      { label: "Lịch làm việc", href: "/admin/staff/schedule", icon: CalendarDays, permission: "users:read" },
+      { label: "Chấm công", href: "/admin/staff/timesheet", icon: Fingerprint, permission: "users:read" },
+      { label: "Bảng lương", href: "/admin/staff/payroll", icon: Banknote, permission: "finance:read" },
     ],
   },
   {

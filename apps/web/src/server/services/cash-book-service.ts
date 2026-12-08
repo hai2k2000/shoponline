@@ -241,6 +241,7 @@ export async function cancelCashVoucher(tx: Prisma.TransactionClient, id: string
   if (voucher.cancelledAt) return voucher;
   if (voucher.debtId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu sinh từ thanh toán công nợ, hãy điều chỉnh trong màn hình Công nợ.");
   if (voucher.purchaseOrderId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu chi trả tiền đơn nhập hàng không hủy được ở Sổ quỹ.");
+  if (voucher.payrollId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu chi trả lương từ bảng lương không hủy được ở Sổ quỹ.");
   await assertPeriodOpen(tx, voucher.occurredAt, "sổ quỹ");
   const cancelled = await tx.cashVoucher.update({ where: { id }, data: { cancelledAt: new Date() } });
   await tx.activityLog.create({ data: { userId, action: "CANCEL_CASH_VOUCHER", entityType: "CashVoucher", entityId: id, description: `Hủy phiếu ${voucher.code}` } });
