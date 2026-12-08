@@ -922,3 +922,91 @@ model PointTransaction {
 
   @@index([customerId, createdAt])
 }
+
+/// Khu vực phòng bàn (tầng, sân vườn, phòng VIP...).
+model DiningArea {
+  id        String        @id @default(cuid())
+  name      String
+  branchId  String?
+  sortOrder Int           @default(0)
+  status    RecordStatus  @default(ACTIVE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  tables    DiningTable[]
+}
+
+/// Phòng hoặc bàn phục vụ tại chỗ.
+model DiningTable {
+  id        String       @id @default(cuid())
+  name      String
+  areaId    String?
+  area      DiningArea?  @relation(fields: [areaId], references: [id])
+  branchId  String?
+  seats     Int          @default(4)
+  sortOrder Int          @default(0)
+  note      String?
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  tabs      TableOrder[]
+
+  @@index([branchId])
+}
+
+enum TableOrderStatus {
+  OPEN
+  PAID
+  CANCELLED
+}
+
+enum KitchenStatus {
+  PENDING
+  SENT
+  COOKING
+  READY
+  SERVED
+  CANCELLED
+}
+
+/// Phiếu gọi món đang mở tại một bàn. Thanh toán tạo đơn bán (Order) và trả bàn.
+model TableOrder {
+  id          String           @id @default(cuid())
+  code        String           @unique
+  tableId     String
+  table       DiningTable      @relation(fields: [tableId], references: [id])
+  branchId    String?
+  status      TableOrderStatus @default(OPEN)
+  guests      Int              @default(1)
+  note        String?
+  createdById String?
+  orderId     String?          @unique
+  openedAt    DateTime         @default(now())
+  closedAt    DateTime?
+  updatedAt   DateTime         @updatedAt
+  items       TableOrderItem[]
+
+  @@index([tableId, status])
+}
+
+/// Món đã gọi. Báo bếp chuyển PENDING → SENT; bếp cập nhật COOKING → READY → SERVED.
+model TableOrderItem {
+  id            String        @id @default(cuid())
+  tableOrderId  String
+  tableOrder    TableOrder    @relation(fields: [tableOrderId], references: [id], onDelete: Cascade)
+  productId     String
+  productName   String
+  unitId        String?
+  unitName      String
+  quantity      Int
+  price         Decimal
+  note          String?
+  kitchenStatus KitchenStatus @default(PENDING)
+  /// STAFF (nhân viên gọi) hoặc QR (khách tự gọi).
+  source        String        @default("STAFF")
+  sentAt        DateTime?
+  readyAt       DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([kitchenStatus])
+}
