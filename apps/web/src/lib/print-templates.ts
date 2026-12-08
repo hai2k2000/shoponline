@@ -84,7 +84,9 @@ export const PRINT_VARIABLES: Record<PrintType, { fields: Variable[]; items: Var
       { key: "Nha_Cung_Cap", label: "Nhà cung cấp", sample: "Công ty Cà phê Cao Nguyên" },
       { key: "Tong_So_Luong", label: "Tổng số lượng", sample: "20" },
       { key: "Tong_Tien_Hang", label: "Tổng tiền hàng", sample: "1.200.000" },
-      { key: "Phi_Van_Chuyen", label: "Phí vận chuyển", sample: "30.000" },
+      { key: "Phi_Van_Chuyen", label: "Chi phí nhập hàng", sample: "30.000" },
+      { key: "Giam_Gia", label: "Giảm giá", sample: "10.000" },
+      { key: "Da_Tra", label: "Đã trả nhà cung cấp", sample: "500.000" },
       { key: "Tong_Cong", label: "Tổng cộng", sample: "1.230.000" },
       { key: "Tong_Cong_Bang_Chu", label: "Tổng cộng bằng chữ", sample: "Một triệu hai trăm ba mươi nghìn đồng" },
       { key: "Ghi_Chu", label: "Ghi chú", sample: "" },
@@ -244,7 +246,7 @@ export const DEFAULT_TEMPLATES: Record<PrintType, { name: string; paperSize: Pap
 </table>
 <table style="margin-top:8px">
   <tr><td class="right">Tổng số lượng: <b>{Tong_So_Luong}</b></td></tr>
-  <tr><td class="right">Tổng tiền hàng: {Tong_Tien_Hang} · Phí vận chuyển: {Phi_Van_Chuyen}</td></tr>
+  <tr><td class="right">Tổng tiền hàng: {Tong_Tien_Hang} · Giảm giá: {Giam_Gia} · Chi phí nhập hàng: {Phi_Van_Chuyen}</td></tr>
   <tr><td class="right bold">Tổng cộng: {Tong_Cong}</td></tr>
   <tr><td class="right"><i>Bằng chữ: {Tong_Cong_Bang_Chu}</i></td></tr>
 </table>

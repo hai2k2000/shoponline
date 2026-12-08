@@ -3,14 +3,15 @@
 import { printHref } from "@/lib/print-templates";
 
 import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type SupplierOption = { id: string; name: string };
-type ProductOption = { id: string; name: string; sku: string; costPrice: number };
+type ProductOption = { id: string; name: string; sku: string; costPrice: number; stock: number };
 type PurchaseItem = { productId: string; productName: string; sku: string | null; quantity: number; costPrice: number; total: number };
-type PurchaseRow = { id: string; code: string; supplierId: string | null; supplier: string; status: string; total: number; expectedAt: string | null; receivedAt: string | null; note: string | null; items: PurchaseItem[] };
-type ModalState = { mode: "create" } | { mode: "detail"; row: PurchaseRow } | null;
+type PurchaseRow = { id: string; code: string; supplierId: string | null; supplier: string; status: string; subtotal: number; discount: number; shippingFee: number; total: number; paidAmount: number; debtRemaining: number; expectedAt: string | null; receivedAt: string | null; note: string | null; items: PurchaseItem[] };
+type ModalState = { mode: "create" } | { mode: "edit"; row: PurchaseRow } | { mode: "receive"; row: PurchaseRow } | { mode: "detail"; row: PurchaseRow } | null;
 type InitialPurchase = { productId?: string; quantity?: number; note?: string };
 type SortKey = "code" | "supplier" | "total" | "expectedAt" | "receivedAt" | "status";
 
@@ -113,7 +114,7 @@ export function PurchasesClient({
       </FilterBar>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <strong className="text-sm">{filtered.length} don nhap dang loc</strong>
+        <strong className="text-sm">{filtered.length} đơn nhập đang lọc</strong>
         <a className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={purchaseExportHref(query, status)}>Tải CSV</a>
       </div>
 
@@ -147,13 +148,13 @@ export function PurchasesClient({
                     {row.items.length > 2 ? <span className="text-xs text-slate-500">+{row.items.length - 2} sản phẩm khác</span> : null}
                   </div>
                 </td>
-                <td className="px-4 py-3 font-semibold">{money(row.total)}</td>
+                <td className="px-4 py-3 font-semibold">{money(row.total)}{row.status === "RECEIVED" && row.total - row.paidAmount > 0 ? <p className="mt-1 text-xs font-normal text-amber-700">{row.debtRemaining > 0 ? `Còn nợ ${money(row.debtRemaining)}` : row.supplierId ? "Đã trả đủ qua công nợ" : `Chưa trả ${money(row.total - row.paidAmount)}`}</p> : null}</td>
                 <td className="px-4 py-3">{row.expectedAt ? dateText(row.expectedAt) : "-"}</td>
                 <td className="px-4 py-3"><StatusBadge tone={statusTone(row.status)}>{viStatus(row.status)}</StatusBadge></td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap justify-end gap-2">
                     <Button variant="outline" onClick={() => setModal({ mode: "detail", row })}>Xem</Button>
-                    <PurchaseActions row={row} sessionToken={sessionToken} />
+                    <PurchaseActions row={row} sessionToken={sessionToken} onEdit={() => setModal({ mode: "edit", row })} onReceive={() => setModal({ mode: "receive", row })} />
                   </div>
                 </td>
               </tr>
@@ -164,51 +165,190 @@ export function PurchasesClient({
         <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
       </DataPanel>
 
-      {modal?.mode === "create" ? <PurchaseModal suppliers={suppliers} products={products} sessionToken={sessionToken} initial={initialPurchase} onClose={() => setModal(null)} /> : null}
-      {modal?.mode === "detail" ? <PurchaseDetail row={modal.row} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "create" || modal?.mode === "edit" ? <PurchaseEditor row={modal.mode === "edit" ? modal.row : null} suppliers={suppliers} products={products} initial={initialPurchase} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "receive" ? <ReceiveDialog row={modal.row} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "detail" ? <PurchaseDetail row={modal.row} sessionToken={sessionToken} onClose={() => setModal(null)} onEdit={() => setModal({ mode: "edit", row: modal.row })} onReceive={() => setModal({ mode: "receive", row: modal.row })} /> : null}
     </AdminPage>
   );
 }
 
-function PurchaseModal({ suppliers, products, sessionToken, initial, onClose }: { suppliers: SupplierOption[]; products: ProductOption[]; sessionToken: string; initial: InitialPurchase; onClose: () => void }) {
-  const initialProductId = products.some((item) => item.id === initial.productId) ? initial.productId || "" : products[0]?.id || "";
-  const [productId, setProductId] = useState(initialProductId);
-  const [quantity, setQuantity] = useState(Math.max(1, initial.quantity || 1));
-  const [shippingFee, setShippingFee] = useState(0);
-  const product = products.find((item) => item.id === productId);
-  const subtotal = (product?.costPrice || 0) * quantity;
-  const total = subtotal + shippingFee;
+async function postPurchase(body: unknown) {
+  try {
+    const response = await fetch("/api/admin/purchases/save", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    return response.ok ? null : data.error || "Không thể lưu phiếu nhập.";
+  } catch {
+    return "Mất kết nối, vui lòng thử lại.";
+  }
+}
+
+function moneyInput(value: string) {
+  return Number(value.replace(/\D/g, "")) || 0;
+}
+
+type Line = { productId: string; quantity: number; costPrice: number };
+
+function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: PurchaseRow | null; suppliers: SupplierOption[]; products: ProductOption[]; initial: InitialPurchase; onClose: () => void }) {
+  const router = useRouter();
+  const productById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const [supplierId, setSupplierId] = useState(row?.supplierId || "");
+  const [expectedAt, setExpectedAt] = useState(row?.expectedAt ? row.expectedAt.slice(0, 10) : "");
+  const [note, setNote] = useState(row?.note ?? initial.note ?? "");
+  const [lines, setLines] = useState<Line[]>(() => {
+    if (row) return row.items.map((item) => ({ productId: item.productId, quantity: item.quantity, costPrice: item.costPrice }));
+    const seed = initial.productId ? productById.get(initial.productId) : undefined;
+    return seed ? [{ productId: seed.id, quantity: Math.max(1, initial.quantity || 1), costPrice: seed.costPrice }] : [];
+  });
+  const [discount, setDiscount] = useState(row?.discount || 0);
+  const [shippingFee, setShippingFee] = useState(row?.shippingFee || 0);
+  const [paidAmount, setPaidAmount] = useState<number | null>(null);
+  const [fund, setFund] = useState("CASH");
+  const [search, setSearch] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const matches = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return [];
+    return products.filter((product) => !lines.some((line) => line.productId === product.id) && (product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term))).slice(0, 8);
+  }, [lines, products, search]);
+  const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.costPrice, 0);
+  const total = Math.max(0, subtotal - discount) + shippingFee;
+  const paid = paidAmount ?? total;
+
+  function update(index: number, patch: Partial<Line>) {
+    setLines((current) => current.map((line, at) => (at === index ? { ...line, ...patch } : line)));
+  }
+
+  async function save(receive: boolean) {
+    if (saving) return;
+    if (!lines.length) return setError("Thêm ít nhất một mặt hàng.");
+    if (lines.some((line) => line.quantity <= 0)) return setError("Số lượng nhập phải lớn hơn 0.");
+    if (discount > subtotal) return setError("Giảm giá không được lớn hơn tổng tiền hàng.");
+    if (receive && paid > total) return setError("Tiền trả không được lớn hơn tổng phiếu nhập.");
+    if (receive && paid < total && !supplierId) return setError("Chọn nhà cung cấp để ghi công nợ phần chưa trả, hoặc trả đủ.");
+    if (receive && !confirm(`Hoàn thành nhập hàng? Tồn kho sẽ tăng và giá vốn được tính lại.${paid < total ? ` Ghi nợ nhà cung cấp ${money(total - paid)}.` : ""}`)) return;
+    setSaving(true);
+    setError("");
+    const failure = await postPurchase({ action: "save", id: row?.id || null, supplierId: supplierId || null, items: lines, discount, shippingFee, expectedAt: expectedAt || null, note: note.trim() || null, receive: receive ? { paidAmount: paid, fund } : null });
+    setSaving(false);
+    if (failure) return setError(failure);
+    onClose();
+    router.refresh();
+  }
 
   return (
     <ModalShell
-      title="Tạo đơn nhập"
+      title={row ? `Sửa đơn nhập ${row.code}` : "Tạo đơn nhập"}
       onClose={onClose}
-      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><button className="inline-flex min-h-10 items-center justify-center rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white transition hover:from-teal-800 hover:via-cyan-700 hover:to-teal-500 disabled:opacity-55" type="submit" form="purchase-form" disabled={!products.length}>Lưu đơn nhập</button></>}
+      width="max-w-6xl"
+      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button variant="outline" onClick={() => void save(false)} disabled={saving}>Lưu đặt hàng</Button><Button onClick={() => void save(true)} disabled={saving}>{saving ? "Đang lưu..." : "Hoàn thành nhập"}</Button></>}
     >
-      <form id="purchase-form" action="/api/admin/purchases" method="post" className="grid gap-3 md:grid-cols-2">
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        {!products.length ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800 md:col-span-2">Cần có sản phẩm trước khi tạo đơn nhập.</div> : null}
-        <Field label="Nhà cung cấp"><select className={inputClass} name="supplierId"><option value="">Chưa chọn</option>{suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-        <Field label="Sản phẩm"><select required className={inputClass} name="productId" value={productId} onChange={(event) => setProductId(event.target.value)}>{products.map((item) => <option key={item.id} value={item.id}>{item.name} - {item.sku}</option>)}</select></Field>
-        <Field label="Số lượng"><input required className={inputClass} name="quantity" type="number" min={1} value={quantity} onChange={(event) => setQuantity(Math.max(1, Number(event.target.value || 1)))} /></Field>
-        <Field label="Giá nhập"><input className={inputClass} name="costPrice" type="number" min={0} defaultValue={product?.costPrice || 0} /></Field>
-        <Field label="Phí vận chuyển"><input className={inputClass} name="shippingFee" type="number" min={0} value={shippingFee} onChange={(event) => setShippingFee(Math.max(0, Number(event.target.value || 0)))} /></Field>
-        <Field label="Ngày dự kiến"><input className={inputClass} name="expectedAt" type="date" /></Field>
-        <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Tạm tính</span><strong className="mt-1 block text-xl text-slate-950">{money(total)}</strong></div>
-        <Field label="Ghi chú" wide><textarea className={textareaClass} name="note" rows={3} defaultValue={initial.note || ""} /></Field>
-      </form>
+      <div className="grid gap-4 text-sm lg:grid-cols-[1fr_300px]">
+        <div className="grid content-start gap-3">
+          <label className="relative block">
+            <span className="mb-1 block text-xs font-semibold text-slate-600">Thêm hàng nhập</span>
+            <input className={`${inputClass} w-full`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm kiếm theo tên hoặc mã hàng" aria-label="Thêm hàng nhập" />
+            {matches.length ? (
+              <ul className="absolute inset-x-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 shadow-lg">
+                {matches.map((product) => (
+                  <li key={product.id}>
+                    <button type="button" onClick={() => { setLines((current) => [...current, { productId: product.id, quantity: 1, costPrice: product.costPrice }]); setSearch(""); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50">
+                      <span>{product.name} <span className="text-xs text-slate-500">{product.sku}</span></span>
+                      <span className="text-slate-500">Tồn {product.stock} · Vốn {money(product.costPrice)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </label>
+          <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[640px] text-left">
+              <thead className="sticky top-0 bg-slate-50 text-slate-600"><tr><th className="px-3 py-2">Mã hàng</th><th className="px-3 py-2">Tên hàng</th><th className="px-3 py-2 text-right">Số lượng</th><th className="px-3 py-2 text-right">Đơn giá</th><th className="px-3 py-2 text-right">Thành tiền</th><th className="w-10" /></tr></thead>
+              <tbody>
+                {lines.map((line, index) => {
+                  const product = productById.get(line.productId);
+                  return (
+                    <tr key={line.productId} className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-mono text-xs">{product?.sku || "-"}</td>
+                      <td className="px-3 py-2">{product?.name || "Hàng đã ngừng"}</td>
+                      <td className="px-3 py-2 text-right"><input aria-label={`Số lượng ${product?.name || ""}`} className={`${inputClass} ml-auto w-20 text-right`} inputMode="numeric" value={line.quantity} onChange={(event) => update(index, { quantity: moneyInput(event.target.value) })} /></td>
+                      <td className="px-3 py-2 text-right"><input aria-label={`Đơn giá ${product?.name || ""}`} className={`${inputClass} ml-auto w-28 text-right`} inputMode="numeric" value={line.costPrice} onChange={(event) => update(index, { costPrice: moneyInput(event.target.value) })} /></td>
+                      <td className="px-3 py-2 text-right font-semibold">{money(line.quantity * line.costPrice)}</td>
+                      <td className="px-2 py-2"><button type="button" aria-label={`Bỏ ${product?.name || ""}`} onClick={() => setLines((current) => current.filter((_, at) => at !== index))} className="grid size-8 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="size-4" /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {!lines.length ? <p className="px-3 py-6 text-center text-slate-500">Chưa có hàng trong phiếu. Tìm hàng ở ô phía trên.</p> : null}
+          </div>
+        </div>
+        <div className="grid content-start gap-3 rounded-lg bg-slate-50 p-3">
+          <Field label="Nhà cung cấp"><select className={inputClass} value={supplierId} onChange={(event) => setSupplierId(event.target.value)}><option value="">Chưa chọn</option>{suppliers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+          <Field label="Ngày dự kiến nhận"><input className={inputClass} type="date" value={expectedAt} onChange={(event) => setExpectedAt(event.target.value)} /></Field>
+          <SummaryRow label={`Tổng tiền hàng (${lines.reduce((sum, line) => sum + line.quantity, 0)})`} value={money(subtotal)} />
+          <label className="flex items-center justify-between gap-2"><span>Giảm giá</span><input aria-label="Giảm giá" className={`${inputClass} w-32 text-right`} inputMode="numeric" value={discount} onChange={(event) => setDiscount(moneyInput(event.target.value))} /></label>
+          <label className="flex items-center justify-between gap-2"><span>Chi phí nhập hàng</span><input aria-label="Chi phí nhập hàng" className={`${inputClass} w-32 text-right`} inputMode="numeric" value={shippingFee} onChange={(event) => setShippingFee(moneyInput(event.target.value))} /></label>
+          <SummaryRow label="Cần trả nhà cung cấp" value={money(total)} strong />
+          <label className="flex items-center justify-between gap-2"><span>Tiền trả khi hoàn thành</span><input aria-label="Tiền trả nhà cung cấp" className={`${inputClass} w-32 text-right`} inputMode="numeric" value={paid} onChange={(event) => setPaidAmount(moneyInput(event.target.value))} /></label>
+          <label className="flex items-center justify-between gap-2"><span>Trả từ quỹ</span><select className={`${inputClass} w-32`} value={fund} onChange={(event) => setFund(event.target.value)}><option value="CASH">Tiền mặt</option><option value="BANK">Ngân hàng</option></select></label>
+          {paid < total ? <p className="text-xs font-semibold text-amber-700">Tính vào công nợ nhà cung cấp: {money(total - paid)}</p> : null}
+          <Field label="Ghi chú"><textarea className={textareaClass} rows={2} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} /></Field>
+          <p className="text-xs text-slate-500">Giảm giá và chi phí nhập được phân bổ theo giá trị từng dòng để tính giá vốn bình quân khi nhận hàng.</p>
+          {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
+        </div>
+      </div>
     </ModalShell>
   );
 }
 
-function PurchaseDetail({ row, sessionToken, onClose }: { row: PurchaseRow; sessionToken: string; onClose: () => void }) {
+function ReceiveDialog({ row, onClose }: { row: PurchaseRow; onClose: () => void }) {
+  const router = useRouter();
+  const [paid, setPaid] = useState(row.total);
+  const [fund, setFund] = useState("CASH");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function receive() {
+    if (saving) return;
+    if (paid > row.total) return setError("Tiền trả không được lớn hơn tổng phiếu nhập.");
+    if (paid < row.total && !row.supplierId) return setError("Đơn chưa có nhà cung cấp nên cần trả đủ. Sửa đơn để chọn nhà cung cấp nếu muốn ghi nợ.");
+    setSaving(true);
+    setError("");
+    const failure = await postPurchase({ action: "receive", id: row.id, payment: { paidAmount: paid, fund } });
+    setSaving(false);
+    if (failure) return setError(failure);
+    onClose();
+    router.refresh();
+  }
+  return (
+    <ModalShell title={`Nhận hàng ${row.code}`} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void receive()} disabled={saving}>{saving ? "Đang lưu..." : "Nhận hàng"}</Button></>}>
+      <div className="grid gap-3 text-sm">
+        <SummaryRow label="Cần trả nhà cung cấp" value={money(row.total)} strong />
+        <label className="flex items-center justify-between gap-2"><span>Tiền trả nhà cung cấp</span><input aria-label="Tiền trả nhà cung cấp" className={`${inputClass} w-40 text-right`} inputMode="numeric" value={paid} onChange={(event) => setPaid(moneyInput(event.target.value))} /></label>
+        <label className="flex items-center justify-between gap-2"><span>Trả từ quỹ</span><select className={`${inputClass} w-40`} value={fund} onChange={(event) => setFund(event.target.value)}><option value="CASH">Tiền mặt</option><option value="BANK">Ngân hàng</option></select></label>
+        {paid < row.total ? <p className="text-xs font-semibold text-amber-700">Tính vào công nợ {row.supplier}: {money(row.total - paid)}</p> : null}
+        <p className="text-slate-600">Nhận hàng sẽ cộng tồn kho của chi nhánh trên phiếu và tính lại giá vốn bình quân.</p>
+        {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <div className="flex items-center justify-between gap-2"><span>{label}</span><span className={strong ? "text-base font-bold text-slate-950" : "font-semibold"}>{value}</span></div>;
+}
+
+function PurchaseDetail({ row, sessionToken, onClose, onEdit, onReceive }: { row: PurchaseRow; sessionToken: string; onClose: () => void; onEdit: () => void; onReceive: () => void }) {
   return (
     <ModalShell title={`Đơn nhập ${row.code}`} onClose={onClose} width="max-w-4xl">
       <div className="grid gap-4">
         <div className="grid gap-3 md:grid-cols-2">
           <Info label="Nhà cung cấp" value={row.supplier || "-"} />
           <Info label="Trạng thái" value={viStatus(row.status)} />
-          <Info label="Tổng tiền" value={money(row.total)} />
+          <Info label="Tổng tiền hàng" value={money(row.subtotal)} />
+          <Info label="Giảm giá / Chi phí nhập" value={`${money(row.discount)} / ${money(row.shippingFee)}`} />
+          <Info label="Cần trả nhà cung cấp" value={money(row.total)} />
+          <Info label="Đã trả khi nhận / Còn nợ" value={row.status === "RECEIVED" ? `${money(row.paidAmount)} / ${money(row.debtRemaining)}` : "-"} />
           <Info label="Dự kiến nhận" value={row.expectedAt ? dateText(row.expectedAt) : "-"} />
           <Info label="Ngày nhận" value={row.receivedAt ? dateText(row.receivedAt) : "-"} />
           <Info label="Ghi chú" value={row.note || "-"} />
@@ -216,12 +356,12 @@ function PurchaseDetail({ row, sessionToken, onClose }: { row: PurchaseRow; sess
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
           <div className="text-sm text-slate-700">
             <strong className="block text-slate-950">{row.status === "ORDERED" ? "Sẵn sàng nhận hàng" : viStatus(row.status)}</strong>
-            <span>{row.status === "ORDERED" ? "Nhận hàng sẽ cộng tồn kho và ghi giao dịch kho cho các SKU trong đơn này." : "Đơn này không còn thao tác nhận hàng trực tiếp."}</span>
+            <span>{row.status === "ORDERED" ? "Nhận hàng sẽ cộng tồn kho, tính lại giá vốn bình quân và ghi công nợ phần chưa trả." : "Đơn này không còn thao tác nhận hàng trực tiếp."}</span>
           </div>
           <div className="flex flex-wrap gap-2">
             <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={printHref("PURCHASE", row.id)} target="_blank" rel="noopener">In phiếu</a>
             {row.supplierId ? <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={`/admin/suppliers?search=${encodeURIComponent(row.supplier)}`}>Mở nhà cung cấp</a> : null}
-            <PurchaseActions row={row} sessionToken={sessionToken} />
+            <PurchaseActions row={row} sessionToken={sessionToken} onEdit={onEdit} onReceive={onReceive} />
           </div>
         </div>
         <div className="overflow-hidden rounded-lg border border-slate-200">
@@ -262,16 +402,12 @@ function PurchaseDetail({ row, sessionToken, onClose }: { row: PurchaseRow; sess
   );
 }
 
-function PurchaseActions({ row, sessionToken }: { row: PurchaseRow; sessionToken: string }) {
+function PurchaseActions({ row, sessionToken, onEdit, onReceive }: { row: PurchaseRow; sessionToken: string; onEdit: () => void; onReceive: () => void }) {
   if (["RECEIVED", "CANCELLED"].includes(row.status)) return <span className="block text-right text-sm text-slate-400">-</span>;
   return (
     <div className="flex flex-wrap justify-end gap-2">
-      <form action="/api/admin/purchases/status" method="post" onSubmit={(event) => { if (!confirm("Nhận hàng và cộng tồn kho cho đơn nhập này?")) event.preventDefault(); }}>
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        <input type="hidden" name="id" value={row.id} />
-        <input type="hidden" name="status" value="RECEIVED" />
-        <button className="inline-flex min-h-10 items-center justify-center rounded-lg border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50" type="submit">Nhận hàng</button>
-      </form>
+      <Button variant="outline" onClick={onEdit}><Pencil className="mr-1 size-4" />Sửa</Button>
+      <button className="inline-flex min-h-10 items-center justify-center rounded-lg border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50" type="button" onClick={onReceive}>Nhận hàng</button>
       <form action="/api/admin/purchases/status" method="post" onSubmit={(event) => { if (!confirm("Hủy đơn nhập này?")) event.preventDefault(); }}>
         <input type="hidden" name="sessionToken" value={sessionToken} />
         <input type="hidden" name="id" value={row.id} />
