@@ -1054,3 +1054,13 @@
 - Pages `/admin/stocktakes`, `/admin/write-offs`, `/admin/supplier-returns` share `src/components/admin/stock-docs/`: list-first with search, status filter, detail modal, editor modal (product search, "Thêm tất cả hàng hóa" for stocktakes, live difference totals).
 - `ModalShell` now keeps its footer visible when the body scrolls.
 - Verified locally on Postgres 16: all flows and error cases via API, lint, tsc, build, full smoke suite (18 scripts, new pages added to smoke-admin-ui and smoke-uat-pages).
+
+## 2026-12-08 KiotViet-style Sổ quỹ and Báo cáo cuối ngày
+
+- New `CashVoucher` model (phiếu thu/chi, fund `CASH`/`BANK`, soft cancel via `cancelledAt`), migration `20261208000005_cash_vouchers`.
+- `src/server/services/cash-book-service.ts` builds the cash book from existing records without duplicating money: order payments (method → fund), customer refunds, active expenses (cash), supplier-return refunds, plus manual and debt-payment vouchers. Opening balance = everything before the range, per fund.
+- Debt payments (`recordDebtPayment`) now create a cash voucher automatically ("Khách trả nợ" / "Trả nợ nhà cung cấp"), with a fund picker on the debt payment form. Those vouchers can only change from the Debts screen.
+- `/admin/finance/cash-book` ("Sổ quỹ"): opening / receipts / payments / closing cards, filters (time range presets, fund, receipt/payment, search), create receipt/payment modal, detail with link to the source record, cancel for manual vouchers (period lock applies, future dates rejected). `POST /api/admin/cash-book` (JSON, `finance:write`).
+- `/admin/reports/end-of-day` ("Báo cáo cuối ngày"): sales (revenue, discount, unpaid, cancelled, refunds, by channel, by payment method), cash per fund and per category, products sold with cost and gross profit, stock documents; printable.
+- Sidebar highlights only the most specific matching item.
+- Verified locally on Postgres 16: voucher create/cancel/validation, debt payment voucher, balances match SQL totals, end-of-day numbers match SQL, lint, tsc, build, full smoke suite (18 scripts, new pages added).

@@ -2,7 +2,7 @@
 
 import type { ComponentType, ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, Boxes, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Truck, Undo2, Users, WalletCards } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Boxes, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Truck, Undo2, Users, WalletCards } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -44,10 +44,12 @@ const navGroups: NavGroup[] = [
   {
     label: "Tài chính",
     items: [
+      { label: "Sổ quỹ", href: "/admin/finance/cash-book", icon: BookOpen, permission: "finance:read" },
       { label: "Thanh toán", href: "/admin/finance/payments", icon: WalletCards, permission: "finance:read" },
       { label: "Chi phí", href: "/admin/finance/expenses", icon: ReceiptText, permission: "finance:read" },
       { label: "Công nợ", href: "/admin/finance/debts", icon: BarChart3, permission: "finance:read" },
       { label: "Báo cáo", href: "/admin/reports", icon: BarChart3, permission: "reports:read" },
+      { label: "Báo cáo cuối ngày", href: "/admin/reports/end-of-day", icon: CalendarCheck, permission: "reports:read" },
     ],
   },
   {
@@ -72,6 +74,11 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
   const visibleGroups = navGroups
     .map((group) => ({ ...group, items: group.items.filter((item) => canReadAdminPage(user?.role, item.permission)) }))
     .filter((group) => group.items.length > 0);
+  // Highlight only the most specific matching item (e.g. "Báo cáo cuối ngày" rather than "Báo cáo").
+  const activeHref = navGroups
+    .flatMap((group) => group.items.map((item) => item.href))
+    .filter((href) => pathname === href || (href !== "/admin/dashboard" && pathname.startsWith(`${href}/`)))
+    .sort((left, right) => right.length - left.length)[0];
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex">
@@ -90,7 +97,7 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
               <p className="hidden px-2 text-xs font-semibold uppercase text-slate-400 lg:block">{group.label}</p>
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href || (item.href !== "/admin/dashboard" && pathname.startsWith(`${item.href}/`));
+                const active = item.href === activeHref;
                 return (
                   <a key={item.href} href={item.href} className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? activeNavClass : "text-slate-700 hover:bg-teal-50 hover:text-teal-800"}`}>
                     <Icon className="size-4" />

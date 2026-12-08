@@ -42,6 +42,16 @@ enum StockDocStatus {
   CANCELLED
 }
 
+enum CashVoucherType {
+  RECEIPT
+  PAYMENT
+}
+
+enum CashFund {
+  CASH
+  BANK
+}
+
 enum OrderStatus {
   NEW
   CONFIRMED
@@ -521,4 +531,27 @@ model StockDocumentItem {
   quantity       Int           @default(0)
   unitCost       Decimal       @default(0)
   total          Decimal       @default(0)
+}
+
+/// Phiếu thu / phiếu chi trong Sổ quỹ. Thu tiền đơn, hoàn tiền, chi phí... được đọc thẳng từ bảng gốc;
+/// bảng này giữ phiếu lập tay và phiếu tự sinh khi thanh toán công nợ.
+model CashVoucher {
+  id          String          @id @default(cuid())
+  code        String          @unique
+  type        CashVoucherType
+  fund        CashFund        @default(CASH)
+  category    String
+  amount      Decimal         @default(0)
+  partnerName String?
+  customerId  String?
+  supplierId  String?
+  debtId      String?
+  note        String?
+  occurredAt  DateTime        @default(now())
+  cancelledAt DateTime?
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([occurredAt])
 }
