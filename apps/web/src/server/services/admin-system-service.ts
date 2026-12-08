@@ -33,13 +33,35 @@ const storeSettingChangeFields: Record<string, string> = {
   address: "Địa chỉ",
   shippingFee: "Phí giao hàng mặc định",
   inventoryStrategy: "Chính sách tồn kho",
+  bankBin: "Ngân hàng nhận tiền",
+  bankAccountNumber: "Số tài khoản",
+  bankAccountName: "Tên chủ tài khoản",
+  periodLockEnabled: "Khóa sổ",
+  periodLockDate: "Ngày khóa sổ",
 };
 
-export async function updateStoreSetting(tx: Prisma.TransactionClient, input: { storeName: string; logo: string | null; phone: string | null; email: string | null; address: string | null; shippingFee: number; inventoryStrategy: string }, userId: string) {
+export type StoreSettingInput = Partial<{
+  storeName: string;
+  logo: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  shippingFee: number;
+  inventoryStrategy: string;
+  bankBin: string | null;
+  bankAccountNumber: string | null;
+  bankAccountName: string | null;
+  periodLockEnabled: boolean;
+  periodLockDate: Date | null;
+}>;
+
+/** Updates only the fields given, so each settings section can be saved on its own. */
+export async function updateStoreSetting(tx: Prisma.TransactionClient, input: StoreSettingInput, userId: string, description = "Cập nhật thông tin cửa hàng") {
   const before = await tx.storeSetting.findUnique({ where: { id: "default" } });
   const setting = await tx.storeSetting.upsert({ where: { id: "default" }, create: { id: "default", ...input }, update: input });
-  const changes = diffChanges(before, setting, storeSettingChangeFields);
-  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "StoreSetting", entityId: setting.id, description: "Cập nhật thông tin cửa hàng", changes: changes.length ? changes : undefined } });
+  const fields = Object.fromEntries(Object.entries(storeSettingChangeFields).filter(([field]) => field in input));
+  const changes = diffChanges(before, setting, fields);
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "StoreSetting", entityId: setting.id, description, changes: changes.length ? changes : undefined } });
   return setting;
 }
 

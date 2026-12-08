@@ -64,7 +64,7 @@ async function main() {
     ["/admin/promotions", "Khuyến mãi"],
     ["/admin/reports", "Báo cáo"],
     ["/admin/users", "Người dùng"],
-    ["/admin/settings", "Cài đặt"],
+    ["/admin/settings", "Thiết lập"],
     ["/admin/audit", "Lịch sử thao tác"],
     ["/admin/automation", "Tự động hóa"],
     ["/admin/notifications", "Thông báo"],

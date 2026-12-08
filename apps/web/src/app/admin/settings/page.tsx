@@ -2,22 +2,34 @@ import { cookies } from "next/headers";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
-import { SettingsClient } from "./SettingsClient";
+import { hoursAgo, isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
+import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettingsPage() {
+const tabs: SettingsTab[] = ["store", "sales", "payment", "users", "period-lock", "audit"];
+
+export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPageUser("settings:read", "/admin/settings");
+  const params = await searchParams;
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) || "";
+  const tab = tabs.find((item) => item === first(params.tab)) || "store";
+
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const setting = await prisma.storeSetting.upsert({
-    where: { id: "default" },
-    create: { id: "default", storeName: "ShopOnline" },
-    update: {},
-  });
+  const [setting, activeUsers, todayLogs] = await Promise.all([
+    prisma.storeSetting.upsert({ where: { id: "default" }, create: { id: "default", storeName: "ShopOnline" }, update: {} }),
+    prisma.user.count({ where: { status: "ACTIVE" } }),
+    prisma.activityLog.count({ where: { createdAt: { gte: hoursAgo(24) } } }),
+  ]);
+
   return (
     <SettingsClient
+      tab={tab}
+      today={vnTodayIso()}
       sessionToken={sessionToken}
+      notice={first(params.saved) ? { tone: "success", text: "Đã lưu thiết lập." } : first(params.message) ? { tone: "error", text: first(params.message) } : null}
+      stats={{ activeUsers, todayLogs }}
       setting={{
         storeName: setting.storeName,
         logo: setting.logo,
@@ -25,7 +37,11 @@ export default async function SettingsPage() {
         email: setting.email,
         address: setting.address,
         shippingFee: Number(setting.shippingFee),
-        inventoryStrategy: setting.inventoryStrategy,
+        bankBin: setting.bankBin,
+        bankAccountNumber: setting.bankAccountNumber,
+        bankAccountName: setting.bankAccountName,
+        periodLockEnabled: setting.periodLockEnabled,
+        periodLockDate: isoFromVnDate(setting.periodLockDate),
       }}
     />
   );

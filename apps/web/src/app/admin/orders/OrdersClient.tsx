@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, Plus } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { VietQrBox } from "@/components/VietQrBox";
+import type { BankInfo } from "@/lib/store-settings";
 
 type OrderItemRow = { productId: string | null; productName: string; sku: string | null; quantity: number; salePrice: number; total: number };
 type ShipmentSummaryRow = { status: string; trackingCode: string | null; carrier: string; shippedAt: string | null; deliveredAt: string | null; createdAt: string };
@@ -15,7 +17,7 @@ type SortKey = "createdAt" | "total" | "customerName" | "orderStatus";
 const orderStatuses = ["NEW", "CONFIRMED", "PACKING", "SHIPPING", "COMPLETED", "CANCELLED", "RETURNED"];
 const pageSize = 12;
 
-export function OrdersClient({ rows, customers, products, sessionToken, initialQuery = "" }: { rows: OrderRow[]; customers: CustomerOption[]; products: ProductOption[]; sessionToken: string; initialQuery?: string }) {
+export function OrdersClient({ rows, customers, products, sessionToken, bank = null, initialQuery = "" }: { rows: OrderRow[]; customers: CustomerOption[]; products: ProductOption[]; sessionToken: string; bank?: BankInfo | null; initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
   const [payment, setPayment] = useState("");
@@ -103,7 +105,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, initialQ
         <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
       </DataPanel>
 
-      {modal?.mode === "detail" ? <OrderDetail row={modal.row} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "detail" ? <OrderDetail row={modal.row} bank={bank} onClose={() => setModal(null)} /> : null}
       {modal?.mode === "create" ? <OrderModal customers={customers} products={products} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
     </AdminPage>
   );
@@ -155,7 +157,7 @@ function StatusButtons({ row, sessionToken }: { row: OrderRow; sessionToken: str
   return <>{options.map(([status, label, destructive]) => <form key={String(status)} action="/api/admin/orders/status" method="post" onSubmit={(event) => { if (destructive && !confirm("Xác nhận đổi trạng thái đơn hàng?")) event.preventDefault(); }}><input type="hidden" name="sessionToken" value={sessionToken} /><input type="hidden" name="id" value={row.id} /><input type="hidden" name="status" value={String(status)} /><button className={`inline-flex min-h-9 items-center rounded-lg border px-3 py-2 font-semibold ${destructive ? "border-red-200 bg-white text-red-700 hover:bg-red-50" : "border-slate-300 bg-white hover:bg-slate-50"}`} type="submit">{label}</button></form>)}</>;
 }
 
-function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
+function OrderDetail({ row, bank, onClose }: { row: OrderRow; bank: BankInfo | null; onClose: () => void }) {
   const remaining = Math.max(0, row.total - row.paid);
   const paymentHref = `/admin/finance/payments?search=${encodeURIComponent(row.orderCode)}`;
   const shipmentHref = `/admin/shipments?search=${encodeURIComponent(row.orderCode)}`;
@@ -180,6 +182,7 @@ function OrderDetail({ row, onClose }: { row: OrderRow; onClose: () => void }) {
           <Info label="Mã tracking" value={latestShipment?.trackingCode || "-"} />
           <Info label="Ghi chú" value={row.note || "-"} wide />
         </div>
+        {!["CANCELLED", "RETURNED"].includes(row.orderStatus) ? <VietQrBox bank={bank} amount={remaining} orderCode={row.orderCode} /> : null}
         <div className="overflow-hidden rounded-lg border border-slate-200"><table className="w-full min-w-[720px] text-left text-sm"><thead className="bg-slate-100 text-slate-600"><tr><th className="px-3 py-2">Sản phẩm</th><th className="px-3 py-2">SL</th><th className="px-3 py-2">Đơn giá</th><th className="px-3 py-2">Thành tiền</th></tr></thead><tbody>{row.items.map((item) => {
           const lookup = item.sku || item.productName;
           return <tr key={`${item.productName}-${item.sku}`} className="border-t border-slate-100"><td className="px-3 py-2">{item.productName}<p className="text-xs text-slate-500">{item.sku || ""}</p><div className="mt-2 flex flex-wrap gap-2"><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/products?search=${encodeURIComponent(lookup)}`}>Mở sản phẩm</a><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/inventory?search=${encodeURIComponent(lookup)}`}>Mở tồn kho</a></div></td><td className="px-3 py-2">{item.quantity}</td><td className="px-3 py-2">{money(item.salePrice)}</td><td className="px-3 py-2">{money(item.total)}</td></tr>;
