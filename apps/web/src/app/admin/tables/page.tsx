@@ -1,0 +1,29 @@
+import { hasPermission } from "@/lib/admin-api";
+import { requireAdminPageUser } from "@/lib/admin-page";
+import { currentBranch } from "@/lib/current-branch";
+import { prisma } from "@/lib/prisma";
+import { TablesClient } from "./TablesClient";
+
+export const dynamic = "force-dynamic";
+
+export default async function TablesPage() {
+  const user = await requireAdminPageUser("orders:read", "/admin/tables");
+  const { current } = await currentBranch(user);
+  const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
+  const [areas, tables] = await Promise.all([
+    prisma.diningArea.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, sortOrder: true } }),
+    prisma.diningTable.findMany({
+      where: { status: "ACTIVE", ...branchWhere },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, areaId: true, seats: true, sortOrder: true, note: true, tabs: { where: { status: "OPEN" }, select: { id: true } } },
+    }),
+  ]);
+  return (
+    <TablesClient
+      canWrite={hasPermission(user, "settings:write")}
+      branchName={current?.name || null}
+      areas={areas}
+      tables={tables.map(({ tabs, ...table }) => ({ ...table, busy: tabs.length > 0 }))}
+    />
+  );
+}

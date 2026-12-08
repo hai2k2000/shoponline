@@ -1,0 +1,238 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { AdminFormError } from "@/lib/admin-form";
+import { createPosSale, type PosPaymentMethod, type PosSaleResult } from "@/server/services/pos-service";
+
+/* ------------------------------------------------------------------ */
+/* Phòng bàn và phiếu gọi món tại bàn                                   */
+/* ------------------------------------------------------------------ */
+
+export const MAX_TAB_LINES = 150;
+
+function tabCode() {
+  const now = new Date(Date.now() + 7 * 3_600_000).toISOString();
+  return `PG${now.slice(2, 4)}${now.slice(5, 7)}${now.slice(8, 10)}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+export async function saveArea(tx: Prisma.TransactionClient, input: { id: string | null; name: string; sortOrder: number; branchId: string | null }, userId: string) {
+  const name = input.name.trim();
+  if (!name) throw new AdminFormError("VALIDATION_ERROR", "Nhập tên khu vực.");
+  const duplicate = await tx.diningArea.findFirst({ where: { name: { equals: name, mode: "insensitive" }, status: "ACTIVE", branchId: input.branchId, ...(input.id ? { id: { not: input.id } } : {}) }, select: { id: true } });
+  if (duplicate) throw new AdminFormError("VALIDATION_ERROR", "Đã có khu vực cùng tên.");
+  if (input.id) {
+    const area = await tx.diningArea.update({ where: { id: input.id }, data: { name, sortOrder: input.sortOrder } });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "DiningArea", entityId: area.id, description: `Cập nhật khu vực ${area.name}` } });
+    return area;
+  }
+  const area = await tx.diningArea.create({ data: { name, sortOrder: input.sortOrder, branchId: input.branchId } });
+  await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "DiningArea", entityId: area.id, description: `Tạo khu vực ${area.name}` } });
+  return area;
+}
+
+export async function archiveArea(tx: Prisma.TransactionClient, id: string, userId: string) {
+  const area = await tx.diningArea.findUnique({ where: { id } });
+  if (!area || area.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy khu vực.");
+  const tables = await tx.diningTable.count({ where: { areaId: id, status: "ACTIVE" } });
+  if (tables) throw new AdminFormError("BUSINESS_RULE_ERROR", `Khu vực còn ${tables} bàn. Chuyển hoặc ngừng dùng các bàn trước.`);
+  await tx.diningArea.update({ where: { id }, data: { status: "ARCHIVED" } });
+  await tx.activityLog.create({ data: { userId, action: "ARCHIVE", entityType: "DiningArea", entityId: id, description: `Ngừng dùng khu vực ${area.name}` } });
+}
+
+export async function saveTable(tx: Prisma.TransactionClient, input: { id: string | null; name: string; areaId: string | null; seats: number; sortOrder: number; note: string | null; branchId: string | null }, userId: string) {
+  const name = input.name.trim();
+  if (!name) throw new AdminFormError("VALIDATION_ERROR", "Nhập tên phòng/bàn.");
+  if (input.areaId) {
+    const area = await tx.diningArea.findUnique({ where: { id: input.areaId } });
+    if (!area || area.status !== "ACTIVE") throw new AdminFormError("VALIDATION_ERROR", "Khu vực không còn sử dụng.");
+  }
+  const branchId = input.id ? (await tx.diningTable.findUnique({ where: { id: input.id }, select: { branchId: true } }))?.branchId ?? null : input.branchId;
+  const duplicate = await tx.diningTable.findFirst({ where: { name: { equals: name, mode: "insensitive" }, status: "ACTIVE", branchId, ...(input.id ? { id: { not: input.id } } : {}) }, select: { id: true } });
+  if (duplicate) throw new AdminFormError("VALIDATION_ERROR", "Đã có phòng/bàn cùng tên.");
+  const data = { name, areaId: input.areaId, seats: input.seats, sortOrder: input.sortOrder, note: input.note };
+  if (input.id) {
+    const before = await tx.diningTable.findUnique({ where: { id: input.id } });
+    if (!before || before.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy phòng/bàn.");
+    const table = await tx.diningTable.update({ where: { id: input.id }, data });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "DiningTable", entityId: table.id, description: `Cập nhật phòng/bàn ${table.name}` } });
+    return table;
+  }
+  const table = await tx.diningTable.create({ data: { ...data, branchId } });
+  await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "DiningTable", entityId: table.id, description: `Tạo phòng/bàn ${table.name}` } });
+  return table;
+}
+
+export async function archiveTable(tx: Prisma.TransactionClient, id: string, userId: string) {
+  const table = await tx.diningTable.findUnique({ where: { id } });
+  if (!table || table.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy phòng/bàn.");
+  const open = await tx.tableOrder.count({ where: { tableId: id, status: "OPEN" } });
+  if (open) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn đang có khách. Thanh toán hoặc chuyển bàn trước.");
+  await tx.diningTable.update({ where: { id }, data: { status: "ARCHIVED" } });
+  await tx.activityLog.create({ data: { userId, action: "ARCHIVE", entityType: "DiningTable", entityId: id, description: `Ngừng dùng phòng/bàn ${table.name}` } });
+}
+
+async function lockTable(tx: Prisma.TransactionClient, tableId: string) {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`table:${tableId}`}))`;
+  const table = await tx.diningTable.findUnique({ where: { id: tableId } });
+  if (!table || table.status !== "ACTIVE") throw new AdminFormError("NOT_FOUND", "Không tìm thấy phòng/bàn.");
+  return table;
+}
+
+/** Khóa phiếu đang mở (theo bàn của phiếu) để mọi thao tác trên cùng bàn chạy lần lượt. */
+async function lockOpenTab(tx: Prisma.TransactionClient, tabId: string) {
+  const found = await tx.tableOrder.findUnique({ where: { id: tabId }, select: { tableId: true } });
+  if (!found) throw new AdminFormError("NOT_FOUND", "Không tìm thấy phiếu gọi món.");
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`table:${found.tableId}`}))`;
+  const tab = await tx.tableOrder.findUnique({ where: { id: tabId }, include: { items: true, table: { select: { name: true } } } });
+  if (!tab || tab.status !== "OPEN") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu gọi món đã đóng. Tải lại màn hình.");
+  return tab;
+}
+
+/** Mở bàn: trả về phiếu đang mở của bàn, hoặc tạo phiếu mới. */
+export async function openTab(tx: Prisma.TransactionClient, tableId: string, input: { guests: number; note: string | null }, userId: string) {
+  const table = await lockTable(tx, tableId);
+  const open = await tx.tableOrder.findFirst({ where: { tableId, status: "OPEN" } });
+  if (open) return open;
+  const tab = await tx.tableOrder.create({ data: { code: tabCode(), tableId, branchId: table.branchId, guests: Math.max(1, input.guests), note: input.note, createdById: userId } });
+  await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "TableOrder", entityId: tab.id, description: `Mở ${table.name} (${tab.code}), ${tab.guests} khách` } });
+  return tab;
+}
+
+export type TabItemInput = { productId: string; unitId: string | null; quantity: number; note: string | null };
+
+/** Thêm món vào phiếu. Món chưa báo bếp cùng hàng, đơn vị, ghi chú được cộng dồn. */
+export async function addTabItems(tx: Prisma.TransactionClient, tabId: string, items: TabItemInput[], source: "STAFF" | "QR", userId: string | null) {
+  const tab = await lockOpenTab(tx, tabId);
+  if (!items.length) throw new AdminFormError("VALIDATION_ERROR", "Chưa chọn món.");
+  const productIds = [...new Set(items.map((item) => item.productId))];
+  const products = await tx.product.findMany({ where: { id: { in: productIds } }, include: { units: true } });
+  const byId = new Map(products.map((product) => [product.id, product]));
+  const added: string[] = [];
+  for (const item of items) {
+    const product = byId.get(item.productId);
+    if (!product || product.status === "ARCHIVED" || product.status === "DRAFT") throw new AdminFormError("BUSINESS_RULE_ERROR", "Có món không còn kinh doanh.");
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0 || item.quantity > 1000) throw new AdminFormError("VALIDATION_ERROR", "Số lượng món không hợp lệ.");
+    const unit = item.unitId ? product.units.find((candidate) => candidate.id === item.unitId) : null;
+    if (item.unitId && !unit) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn vị tính của ${product.name} không còn tồn tại.`);
+    const price = unit ? Number(unit.salePrice) : Number(product.promotionPrice || product.salePrice);
+    const note = item.note?.trim() || null;
+    const same = tab.items.find((line) => line.kitchenStatus === "PENDING" && line.productId === product.id && (line.unitId || null) === (unit?.id || null) && (line.note || null) === note && Number(line.price) === price && line.source === source);
+    if (same) {
+      same.quantity += item.quantity;
+      await tx.tableOrderItem.update({ where: { id: same.id }, data: { quantity: same.quantity } });
+    } else {
+      const line = await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: product.id, productName: product.name, unitId: unit?.id || null, unitName: unit?.name || product.unit, quantity: item.quantity, price, note, source } });
+      tab.items.push(line);
+    }
+    added.push(`${item.quantity} ${product.name}`);
+  }
+  if (tab.items.filter((line) => line.kitchenStatus !== "CANCELLED").length > MAX_TAB_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_TAB_LINES} dòng món mỗi bàn.`);
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tab.id, description: `${source === "QR" ? "Khách gọi qua QR" : "Gọi món"} ${tab.table.name}: ${added.join(", ")}`.slice(0, 1000) } });
+  return { tabId: tab.id };
+}
+
+/**
+ * Đổi số lượng hoặc ghi chú một món. Món chưa báo bếp sửa tự do (0 = xóa dòng).
+ * Món đã báo bếp chỉ được giảm; giảm về 0 là hủy món (giữ dòng, trạng thái Đã hủy).
+ */
+export async function updateTabItem(tx: Prisma.TransactionClient, itemId: string, input: { quantity: number; note: string | null }, userId: string) {
+  const found = await tx.tableOrderItem.findUnique({ where: { id: itemId }, select: { tableOrderId: true } });
+  if (!found) throw new AdminFormError("NOT_FOUND", "Không tìm thấy món.");
+  const tab = await lockOpenTab(tx, found.tableOrderId);
+  const item = tab.items.find((line) => line.id === itemId)!;
+  if (item.kitchenStatus === "CANCELLED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Món đã hủy.");
+  if (!Number.isInteger(input.quantity) || input.quantity < 0 || input.quantity > 1000) throw new AdminFormError("VALIDATION_ERROR", "Số lượng món không hợp lệ.");
+  const note = input.note?.trim() || null;
+  if (item.kitchenStatus === "PENDING") {
+    if (input.quantity === 0) await tx.tableOrderItem.delete({ where: { id: itemId } });
+    else await tx.tableOrderItem.update({ where: { id: itemId }, data: { quantity: input.quantity, note } });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tab.id, description: `${tab.table.name}: ${item.productName} ${item.quantity} → ${input.quantity}` } });
+    return { tabId: tab.id };
+  }
+  if (input.quantity > item.quantity) throw new AdminFormError("BUSINESS_RULE_ERROR", "Món đã báo bếp không tăng được số lượng. Gọi thêm món mới.");
+  if (input.quantity === item.quantity) {
+    if (note !== item.note) await tx.tableOrderItem.update({ where: { id: itemId }, data: { note } });
+    return { tabId: tab.id };
+  }
+  const cancelled = item.quantity - input.quantity;
+  if (input.quantity === 0) await tx.tableOrderItem.update({ where: { id: itemId }, data: { kitchenStatus: "CANCELLED", note } });
+  else {
+    await tx.tableOrderItem.update({ where: { id: itemId }, data: { quantity: input.quantity, note } });
+    await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: item.productId, productName: item.productName, unitId: item.unitId, unitName: item.unitName, quantity: cancelled, price: item.price, note: item.note, source: item.source, kitchenStatus: "CANCELLED", sentAt: item.sentAt } });
+  }
+  await tx.activityLog.create({ data: { userId, action: "CANCEL", entityType: "TableOrder", entityId: tab.id, description: `${tab.table.name}: hủy ${cancelled} ${item.productName} đã báo bếp` } });
+  return { tabId: tab.id };
+}
+
+/** Báo bếp: gửi các món chưa báo sang bếp/bar. */
+export async function sendTabToKitchen(tx: Prisma.TransactionClient, tabId: string, userId: string) {
+  const tab = await lockOpenTab(tx, tabId);
+  const pending = tab.items.filter((line) => line.kitchenStatus === "PENDING");
+  if (!pending.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Không có món mới để báo bếp.");
+  await tx.tableOrderItem.updateMany({ where: { id: { in: pending.map((line) => line.id) } }, data: { kitchenStatus: "SENT", sentAt: new Date() } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tab.id, description: `Báo bếp ${tab.table.name}: ${pending.map((line) => `${line.quantity} ${line.productName}`).join(", ")}`.slice(0, 1000) } });
+  return { sent: pending.length };
+}
+
+/** Chuyển bàn; nếu bàn đích đang có khách thì gộp món vào phiếu của bàn đích. */
+export async function moveTab(tx: Prisma.TransactionClient, tabId: string, toTableId: string, userId: string) {
+  const found = await tx.tableOrder.findUnique({ where: { id: tabId }, select: { tableId: true } });
+  if (!found) throw new AdminFormError("NOT_FOUND", "Không tìm thấy phiếu gọi món.");
+  if (found.tableId === toTableId) throw new AdminFormError("VALIDATION_ERROR", "Chọn bàn khác để chuyển.");
+  // Lock both tables in a fixed order so two opposite moves cannot deadlock.
+  for (const id of [found.tableId, toTableId].sort()) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`table:${id}`}))`;
+  const tab = await tx.tableOrder.findUnique({ where: { id: tabId }, include: { table: { select: { name: true } } } });
+  if (!tab || tab.status !== "OPEN") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu gọi món đã đóng. Tải lại màn hình.");
+  const target = await tx.diningTable.findUnique({ where: { id: toTableId } });
+  if (!target || target.status !== "ACTIVE") throw new AdminFormError("NOT_FOUND", "Không tìm thấy bàn chuyển đến.");
+  const targetTab = await tx.tableOrder.findFirst({ where: { tableId: toTableId, status: "OPEN" } });
+  if (!targetTab) {
+    await tx.tableOrder.update({ where: { id: tabId }, data: { tableId: toTableId, branchId: target.branchId ?? tab.branchId } });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tabId, description: `Chuyển ${tab.code} từ ${tab.table.name} sang ${target.name}` } });
+    return { tabId, merged: false };
+  }
+  await tx.tableOrderItem.updateMany({ where: { tableOrderId: tabId }, data: { tableOrderId: targetTab.id } });
+  await tx.tableOrder.update({ where: { id: targetTab.id }, data: { guests: targetTab.guests + tab.guests } });
+  await tx.tableOrder.update({ where: { id: tabId }, data: { status: "CANCELLED", closedAt: new Date(), note: [tab.note, `Gộp vào ${targetTab.code}`].filter(Boolean).join(" · ") } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: targetTab.id, description: `Gộp ${tab.table.name} (${tab.code}) vào ${target.name} (${targetTab.code})` } });
+  return { tabId: targetTab.id, merged: true };
+}
+
+export async function cancelTab(tx: Prisma.TransactionClient, tabId: string, reason: string | null, userId: string) {
+  const tab = await lockOpenTab(tx, tabId);
+  await tx.tableOrderItem.deleteMany({ where: { tableOrderId: tabId, kitchenStatus: "PENDING" } });
+  await tx.tableOrderItem.updateMany({ where: { tableOrderId: tabId, kitchenStatus: { not: "CANCELLED" } }, data: { kitchenStatus: "CANCELLED" } });
+  await tx.tableOrder.update({ where: { id: tabId }, data: { status: "CANCELLED", closedAt: new Date(), note: [tab.note, reason].filter(Boolean).join(" · ") || null } });
+  await tx.activityLog.create({ data: { userId, action: "CANCEL", entityType: "TableOrder", entityId: tabId, description: `Hủy phiếu ${tab.code} ${tab.table.name}${reason ? `: ${reason}` : ""}` } });
+}
+
+export type TabPaymentInput = {
+  customerId: string | null;
+  discount: number;
+  paymentMethod: PosPaymentMethod;
+  amountPaid: number | null;
+  cashReceived: number | null;
+  reference: string | null;
+  branchId: string | null;
+};
+
+/** Thanh toán: tạo đơn bán tại quầy từ các món chưa hủy (giá lúc gọi), xuất kho, đóng phiếu và trả bàn. */
+export async function payTab(tx: Prisma.TransactionClient, tabId: string, input: TabPaymentInput, userId: string): Promise<PosSaleResult & { tableName: string }> {
+  const tab = await lockOpenTab(tx, tabId);
+  const lines = tab.items.filter((line) => line.kitchenStatus !== "CANCELLED");
+  if (!lines.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn chưa có món để thanh toán.");
+  const sale = await createPosSale(tx, {
+    items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, price: Number(line.price) })),
+    customerId: input.customerId,
+    discount: input.discount,
+    paymentMethod: input.paymentMethod,
+    amountPaid: input.amountPaid,
+    cashReceived: input.cashReceived,
+    reference: input.reference,
+    note: `${tab.table.name} (${tab.code})${tab.note ? ` · ${tab.note}` : ""}`,
+    branchId: input.branchId,
+    fixedBranchId: tab.branchId,
+  }, userId);
+  await tx.tableOrderItem.updateMany({ where: { tableOrderId: tabId, kitchenStatus: "PENDING" }, data: { kitchenStatus: "SERVED" } });
+  await tx.tableOrder.update({ where: { id: tabId }, data: { status: "PAID", orderId: sale.orderId, closedAt: new Date() } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tabId, description: `Thanh toán ${tab.table.name} (${tab.code}) bằng đơn ${sale.orderCode}: ${sale.total.toLocaleString("vi-VN")}đ` } });
+  return { ...sale, tableName: tab.table.name };
+}

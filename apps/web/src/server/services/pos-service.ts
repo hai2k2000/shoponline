@@ -16,11 +16,13 @@ export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
 export type PosSaleInput = {
   /** quantity is in the chosen unit (unitId), or the base unit when unitId is empty. */
-  items: Array<{ productId: string; quantity: number; unitId?: string | null }>;
+  items: Array<{ productId: string; quantity: number; unitId?: string | null; /** Server-side only (phiếu gọi món): giá đã chốt lúc gọi món. */ price?: number | null }>;
   /** Bảng giá áp dụng; empty = giá bán chung. */
   priceBookId?: string | null;
   /** Chi nhánh đang làm việc (dùng khi chưa mở ca; có ca thì theo chi nhánh của ca). */
   branchId?: string | null;
+  /** Server-side only: chi nhánh bắt buộc (bàn của phiếu gọi món), thắng chi nhánh của ca. */
+  fixedBranchId?: string | null;
   customerId: string | null;
   discount: number;
   /** Loyalty points the customer spends on this order. */
@@ -61,12 +63,19 @@ const MAX_LINES = 200;
  * stock is exported immediately and the payment is recorded in the same transaction.
  */
 export async function createPosSale(tx: Prisma.TransactionClient, input: PosSaleInput, userId: string): Promise<PosSaleResult> {
-  const quantities = new Map<string, { productId: string; unitId: string | null; quantity: number }>();
+  const quantities = new Map<string, { productId: string; unitId: string | null; quantity: number; fixedAmount: number | null }>();
   for (const item of input.items) {
     if (!item.productId || !Number.isInteger(item.quantity) || item.quantity <= 0) throw new AdminFormError("VALIDATION_ERROR", "Số lượng hàng không hợp lệ.");
+    if (item.price != null && !(item.price >= 0)) throw new AdminFormError("VALIDATION_ERROR", "Giá hàng không hợp lệ.");
     const key = `${item.productId}:${item.unitId || ""}`;
     const current = quantities.get(key);
-    quantities.set(key, { productId: item.productId, unitId: item.unitId || null, quantity: (current?.quantity || 0) + item.quantity });
+    const fixed = item.price != null ? item.price * item.quantity : null;
+    quantities.set(key, {
+      productId: item.productId,
+      unitId: item.unitId || null,
+      quantity: (current?.quantity || 0) + item.quantity,
+      fixedAmount: current && current.fixedAmount === null ? null : fixed === null ? null : (current?.fixedAmount || 0) + fixed,
+    });
   }
   if (!quantities.size) throw new AdminFormError("VALIDATION_ERROR", "Chưa có hàng trong đơn.");
   if (quantities.size > MAX_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_LINES} mặt hàng mỗi đơn.`);
@@ -88,7 +97,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     if (entry.unitId && !unit) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn vị tính của ${product.name} không còn tồn tại.`);
     const conversion = unit?.conversion ?? 1;
     const basePrice = priceBook?.prices.get(product.id) ?? Number(product.promotionPrice || product.salePrice);
-    const unitPrice = unit ? Number(unit.salePrice) : basePrice;
+    const unitPrice = entry.fixedAmount !== null ? entry.fixedAmount / entry.quantity : unit ? Number(unit.salePrice) : basePrice;
     const total = unitPrice * entry.quantity;
     const baseQuantity = entry.quantity * conversion;
     return {
@@ -128,7 +137,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   const code = orderCode();
   if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
   const shift = await currentShift(tx, userId);
-  const saleBranchId = shift?.branchId ?? input.branchId ?? null;
+  const saleBranchId = input.fixedBranchId ?? shift?.branchId ?? input.branchId ?? null;
   for (const line of lines) {
     await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}`, branchId: saleBranchId });
   }
