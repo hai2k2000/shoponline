@@ -63,6 +63,7 @@ async function main() {
     ["/admin/staff/payroll", "Bảng lương"],
     ["/admin/tables", "Phòng bàn"],
     ["/admin/pos/tables", "Thu ngân phòng bàn"],
+    ["/admin/kitchen", "Màn hình bếp"],
     ["/admin/reports/staff", "Báo cáo nhân viên"],
     ["/admin/reports/sales", "Báo cáo bán hàng"],
     ["/admin/reports/products", "Báo cáo hàng hóa"],

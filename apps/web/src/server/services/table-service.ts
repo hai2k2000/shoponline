@@ -236,3 +236,37 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tabId, description: `Thanh toán ${tab.table.name} (${tab.code}) bằng đơn ${sale.orderCode}: ${sale.total.toLocaleString("vi-VN")}đ` } });
   return { ...sale, tableName: tab.table.name };
 }
+
+/* ------------------------------------------------------------------ */
+/* Màn hình bếp, bar                                                    */
+/* ------------------------------------------------------------------ */
+
+const KITCHEN_NEXT: Record<string, string[]> = {
+  SENT: ["COOKING", "READY", "SERVED"],
+  COOKING: ["READY", "SERVED"],
+  READY: ["SERVED"],
+};
+const KITCHEN_LABEL: Record<string, string> = { COOKING: "bắt đầu làm", READY: "đã xong", SERVED: "đã phục vụ" };
+
+/** Bếp cập nhật trạng thái món: Đã báo bếp → Đang làm → Chờ cung ứng → Đã phục vụ. */
+export async function setKitchenStatus(tx: Prisma.TransactionClient, itemIds: string[], status: "COOKING" | "READY" | "SERVED", userId: string) {
+  const ids = [...new Set(itemIds)];
+  if (!ids.length) throw new AdminFormError("VALIDATION_ERROR", "Chưa chọn món.");
+  await tx.$queryRaw`SELECT id FROM "TableOrderItem" WHERE id = ANY(${ids}) FOR UPDATE`;
+  const items = await tx.tableOrderItem.findMany({ where: { id: { in: ids } }, include: { tableOrder: { select: { id: true, status: true, table: { select: { name: true } } } } } });
+  if (items.length !== ids.length) throw new AdminFormError("NOT_FOUND", "Có món không còn tồn tại. Tải lại màn hình.");
+  const movable = items.filter((item) => item.tableOrder.status !== "CANCELLED" && (KITCHEN_NEXT[item.kitchenStatus] || []).includes(status));
+  if (!movable.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Món đã được cập nhật ở máy khác. Tải lại màn hình.");
+  await tx.tableOrderItem.updateMany({ where: { id: { in: movable.map((item) => item.id) } }, data: { kitchenStatus: status, ...(status === "READY" ? { readyAt: new Date() } : {}) } });
+  const tables = [...new Set(movable.map((item) => item.tableOrder.table.name))].join(", ");
+  await tx.activityLog.create({
+    data: {
+      userId,
+      action: "UPDATE",
+      entityType: "TableOrder",
+      entityId: movable[0].tableOrder.id,
+      description: `Bếp ${KITCHEN_LABEL[status]} ${tables}: ${movable.map((item) => `${item.quantity} ${item.productName}`).join(", ")}`.slice(0, 1000),
+    },
+  });
+  return { updated: movable.length, skipped: ids.length - movable.length };
+}
