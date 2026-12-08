@@ -63,6 +63,10 @@ export async function archiveBranch(tx: Prisma.TransactionClient, id: string, us
   if (branch.isDefault) throw new AdminFormError("BUSINESS_RULE_ERROR", "Không thể ngừng chi nhánh mặc định. Đặt chi nhánh khác làm mặc định trước.");
   const openShifts = await tx.cashierShift.count({ where: { branchId: id, status: "OPEN" } });
   if (openShifts) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chi nhánh còn ca thu ngân chưa kết.");
+  const stocked = await tx.branchStock.count({ where: { branchId: id, quantity: { gt: 0 } } });
+  if (stocked) throw new AdminFormError("BUSINESS_RULE_ERROR", `Chi nhánh còn tồn ${stocked} mặt hàng. Chuyển hàng sang chi nhánh khác trước khi ngừng.`);
+  const drafts = await tx.stockTransfer.count({ where: { status: "DRAFT", OR: [{ fromBranchId: id }, { toBranchId: id }] } });
+  if (drafts) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chi nhánh còn phiếu chuyển hàng tạm. Hoàn thành hoặc hủy trước.");
   await tx.branch.update({ where: { id }, data: { status: "ARCHIVED", name: `${branch.name} (ngừng ${id.slice(-4)})`, code: null, users: { set: [] } } });
   await tx.activityLog.create({ data: { userId, action: "ARCHIVE", entityType: "Branch", entityId: id, description: `Ngừng hoạt động chi nhánh ${branch.name}` } });
   return { id };

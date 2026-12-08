@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { parseAdminForm, requiredText, optionalText, positiveIntValue, nonNegativeIntValue } from "@/lib/admin-form";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { mutateInventory } from "@/server/services/inventory-service";
 
@@ -17,7 +18,8 @@ export async function POST(request: NextRequest) {
   if (!user) return response;
   try {
     const input = parseAdminForm(inventoryFormSchema, formData);
-    await prisma.$transaction((tx) => mutateInventory(tx, input, user.id));
+    const branch = await currentBranch(user);
+    await prisma.$transaction((tx) => mutateInventory(tx, input, user.id, branch.current?.id ?? null));
   } catch (error) {
     return redirectWithAdminError(request, "/admin/inventory", error);
   }

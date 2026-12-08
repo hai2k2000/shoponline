@@ -5,6 +5,7 @@ import { hasPermission, type AdminPermission } from "@/lib/admin-api";
 import { AdminFormError } from "@/lib/admin-form";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { cancelStockDocument, completeStockDocument, saveStockDocument } from "@/server/services/stock-doc-service";
 
 const id = z.string().min(1).max(64);
@@ -56,9 +57,10 @@ export async function POST(request: NextRequest) {
   }
   if (!hasPermission(user, permissionFor(type))) return NextResponse.json({ error: "Bạn không có quyền thao tác phiếu này." }, { status: 403 });
 
+  const branchId = (await currentBranch(user)).current?.id ?? null;
   try {
     const doc = await prisma.$transaction((tx) => {
-      if (input.action === "save") return saveStockDocument(tx, input, user.id);
+      if (input.action === "save") return saveStockDocument(tx, input, user.id, branchId);
       if (input.action === "complete") return completeStockDocument(tx, input.id, user.id);
       return cancelStockDocument(tx, input.id, user.id);
     });

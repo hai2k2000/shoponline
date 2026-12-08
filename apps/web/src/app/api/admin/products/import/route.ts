@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/admin-api";
 import { handleAdminJson } from "@/lib/admin-json";
 import { AdminFormError } from "@/lib/admin-form";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { MAX_SPREADSHEET_BYTES, readSpreadsheet, SpreadsheetError } from "@/lib/spreadsheet";
 import { IMPORT_COLUMNS, importProducts } from "@/server/services/catalog-advanced-service";
 
@@ -29,7 +30,8 @@ export async function POST(request: NextRequest) {
       throw error;
     }
     if (input.action === "commit" && !hasPermission(user, "inventory:write")) throw new AdminFormError("VALIDATION_ERROR", "Import cập nhật tồn kho cần quyền kho hàng.");
-    const result = await prisma.$transaction((tx) => importProducts(tx, sheet, user.id, input.action === "commit"), { timeout: 120_000, maxWait: 10_000 });
+    const branchId = (await currentBranch(user)).current?.id ?? null;
+    const result = await prisma.$transaction((tx) => importProducts(tx, sheet, user.id, input.action === "commit", branchId), { timeout: 120_000, maxWait: 10_000 });
     return { ...result, rows: result.rows.slice(0, 500) };
   }, { forbidden: "Bạn không có quyền import hàng hóa.", invalid: "File import không hợp lệ.", duplicate: "Mã hàng bị trùng.", failed: "Không thể import hàng hóa." });
 }

@@ -24,7 +24,7 @@ async function lockPurchaseOrderForUpdate(tx: Prisma.TransactionClient, id: stri
   if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn nhập.");
 }
 
-export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: CreatePurchaseInput, userId: string) {
+export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: CreatePurchaseInput, userId: string, branchId: string | null = null) {
   const product = await tx.product.findUnique({ where: { id: input.productId } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
 
@@ -35,6 +35,7 @@ export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: C
       code: purchaseCode(),
       supplierId: input.supplierId,
       status: "ORDERED",
+      branchId,
       subtotal,
       shippingFee: input.shippingFee,
       total: subtotal + input.shippingFee,
@@ -56,7 +57,7 @@ export async function updatePurchaseOrderStatus(tx: Prisma.TransactionClient, id
 
   if (status === "RECEIVED") {
     for (const item of purchase.items) {
-      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}` });
+      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}`, branchId: purchase.branchId });
     }
     await tx.purchaseOrder.update({ where: { id }, data: { status: "RECEIVED", receivedAt: new Date() } });
     await tx.notification.create({
