@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { vnDateText, vnDateFromIso, vnTodayIso } from "@/lib/store-settings";
 import { AdminPage, PageHeader, StatCard } from "@/components/admin/ui";
 import { CHANNEL_LABELS, getEndOfDayReport, METHOD_LABELS } from "@/server/services/end-of-day-service";
@@ -10,13 +11,15 @@ export const dynamic = "force-dynamic";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
-export default async function EndOfDayPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function EndOfDayPage({ searchParams }: { searchParams: Promise<{ date?: string; branch?: string }> }) {
   const user = await requireAdminPageUser("reports:read", "/admin/reports/end-of-day");
   const params = await searchParams;
   const today = vnTodayIso();
   const date = isoDate.test(params.date || "") && params.date! <= today ? params.date! : today;
+  const { branches } = await currentBranch(user);
+  const branch = branches.find((item) => item.id === params.branch) || null;
   const [report, store] = await Promise.all([
-    getEndOfDayReport(prisma, date),
+    getEndOfDayReport(prisma, date, branch?.id ?? null),
     prisma.storeSetting.findUnique({ where: { id: "default" }, select: { storeName: true } }),
   ]);
   const { sales, cash, products, stock } = report;
@@ -36,16 +39,24 @@ export default async function EndOfDayPage({ searchParams }: { searchParams: Pro
               <span>Ngày</span>
               <input type="date" name="date" defaultValue={date} max={today} className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm" />
             </label>
+            {branches.length > 1 ? (
+              <label className="grid gap-1 text-xs font-semibold text-slate-700">
+                <span>Chi nhánh</span>
+                <select name="branch" defaultValue={branch?.id || ""} className="h-9 rounded-md border border-slate-200 bg-white px-2 text-sm"><option value="">Tất cả chi nhánh</option>{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select>
+              </label>
+            ) : null}
             <button type="submit" className="inline-flex min-h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50">Xem</button>
             <PrintButton />
           </form>
         }
       />
 
+      {branch ? <p className="eod-no-print rounded-lg border border-blue-100 bg-blue-50 px-4 py-2 text-sm text-blue-900">Đang xem bán hàng của chi nhánh <strong>{branch.name}</strong>. Thu chi và kho tính cho toàn cửa hàng.</p> : null}
       <div id="eod-report" className="grid gap-4">
         <div className="hidden text-center print:block">
           <p className="text-base font-bold uppercase">{store?.storeName || "ShopOnline"}</p>
           <p className="font-semibold">BÁO CÁO CUỐI NGÀY {vnDateText(vnDateFromIso(date))}</p>
+          {branch ? <p className="text-sm">Chi nhánh: {branch.name}</p> : null}
           <p className="text-xs">In lúc {printedAt} bởi {user.name}</p>
         </div>
 

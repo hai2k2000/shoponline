@@ -57,6 +57,7 @@ async function main() {
     ["/admin/price-books", "Bảng giá"],
     ["/admin/staff/shifts", "Ca làm việc"],
     ["/admin/reports/staff", "Báo cáo nhân viên"],
+    ["/admin/settings/branches", "Chi nhánh"],
     ["/admin/customers/timeline", "CSKH"],
     ["/admin/suppliers", "Nhà cung cấp"],
     ["/admin/finance/expenses", "Chi phí"],

@@ -8,19 +8,20 @@ export const CHANNEL_LABELS: Record<string, string> = { POS: "Tại quầy", WEB
 export const METHOD_LABELS: Record<string, string> = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ", COD: "COD" };
 
 /** Báo cáo cuối ngày (KiotViet "Báo cáo cuối ngày"): bán hàng, thu chi, hàng hóa, kho của một ngày (giờ Việt Nam). */
-export async function getEndOfDayReport(db: PrismaClient, dateIso: string) {
+/** branchId filters sales (orders, payments, refunds of those orders); cash book and stock stay shop-wide. */
+export async function getEndOfDayReport(db: PrismaClient, dateIso: string, branchId: string | null = null) {
   const gte = vnDateFromIso(dateIso);
   const lt = new Date(gte.getTime() + DAY_MS);
   const day = { gte, lt };
 
   const [orders, payments, refunds, stockDocs, entries, cashOpening, bankOpening] = await Promise.all([
     db.order.findMany({
-      where: { createdAt: day },
+      where: { createdAt: day, ...(branchId ? { branchId } : {}) },
       include: { items: { select: { productId: true, productName: true, sku: true, quantity: true, total: true, costPrice: true } }, payments: { select: { amount: true } } },
       orderBy: { createdAt: "asc" },
     }),
-    db.paymentTransaction.findMany({ where: { createdAt: day }, select: { amount: true, method: true } }),
-    db.refundTransaction.findMany({ where: { createdAt: day }, select: { amount: true, method: true } }),
+    db.paymentTransaction.findMany({ where: { createdAt: day, ...(branchId ? { order: { branchId } } : {}) }, select: { amount: true, method: true } }),
+    db.refundTransaction.findMany({ where: { createdAt: day, ...(branchId ? { order: { branchId } } : {}) }, select: { amount: true, method: true } }),
     db.stockDocument.findMany({ where: { status: "COMPLETED", completedAt: day }, select: { type: true, totalQuantity: true, totalValue: true } }),
     listCashEntries(db, day),
     cashBalanceBefore(db, gte, "CASH"),

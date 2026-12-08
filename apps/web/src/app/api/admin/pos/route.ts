@@ -5,6 +5,7 @@ import { AdminFormError } from "@/lib/admin-form";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createPosSale } from "@/server/services/pos-service";
+import { currentBranch } from "@/lib/current-branch";
 
 const money = z.number().finite().min(0).max(1_000_000_000_000);
 
@@ -37,7 +38,8 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Dữ liệu đơn hàng không hợp lệ." }, { status: 400 });
 
   try {
-    const sale = await prisma.$transaction((tx) => createPosSale(tx, parsed.data, user.id));
+    const branch = await currentBranch(user);
+    const sale = await prisma.$transaction((tx) => createPosSale(tx, { ...parsed.data, branchId: branch.current?.id ?? null }, user.id));
     return NextResponse.json({ sale });
   } catch (error) {
     if (error instanceof AdminFormError) return NextResponse.json({ error: error.message }, { status: error.code === "NOT_FOUND" ? 404 : 422 });

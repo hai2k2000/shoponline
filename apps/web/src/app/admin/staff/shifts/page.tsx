@@ -1,6 +1,7 @@
 import { hasPermission } from "@/lib/admin-api";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { AUDIT_RANGES, auditDateBounds, type AuditRange } from "@/server/services/audit-service";
 import { shiftSummary, type ShiftSummary } from "@/server/services/staff-service";
 import { ShiftsClient } from "./ShiftsClient";
@@ -9,19 +10,21 @@ export const dynamic = "force-dynamic";
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 
-export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string }> }) {
+export default async function ShiftsPage({ searchParams }: { searchParams: Promise<{ range?: string; from?: string; to?: string; branch?: string }> }) {
   const user = await requireAdminPageUser("finance:read", "/admin/staff/shifts");
   const params = await searchParams;
   const range = (AUDIT_RANGES.some((item) => item.value === params.range) ? params.range : "7d") as AuditRange;
   const from = isoDate.test(params.from || "") ? params.from! : "";
   const to = isoDate.test(params.to || "") ? params.to! : "";
   const bounds = auditDateBounds({ range, from, to });
+  const { branches } = await currentBranch(user);
+  const branch = branches.find((item) => item.id === params.branch)?.id ?? null;
   // Open shifts always show, whatever the range, so none is forgotten.
   const shifts = await prisma.cashierShift.findMany({
-    where: { OR: [{ status: "OPEN" }, { openedAt: bounds }] },
+    where: { OR: [{ status: "OPEN" }, { openedAt: bounds }], ...(branch ? { branchId: branch } : {}) },
     orderBy: { openedAt: "desc" },
     take: 500,
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { name: true } }, branch: { select: { name: true } } },
   });
   const now = new Date();
   const rows = await Promise.all(shifts.map(async (shift) => {
@@ -31,6 +34,7 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     return {
       id: shift.id,
       userName: shift.user.name,
+      branchName: shift.branch?.name ?? null,
       status: shift.status,
       openedAt: shift.openedAt.toISOString(),
       closedAt: shift.closedAt?.toISOString() || null,
@@ -44,5 +48,5 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
       note: shift.note,
     };
   }));
-  return <ShiftsClient rows={rows} canClose={hasPermission(user, "finance:write")} filters={{ range, from, to }} ranges={AUDIT_RANGES.map((item) => ({ value: item.value, label: item.label }))} />;
+  return <ShiftsClient rows={rows} canClose={hasPermission(user, "finance:write")} filters={{ range, from, to, branch: branch || "" }} branches={branches.map((item) => ({ id: item.id, name: item.name }))} ranges={AUDIT_RANGES.map((item) => ({ value: item.value, label: item.label }))} />;
 }

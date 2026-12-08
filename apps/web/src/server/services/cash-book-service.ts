@@ -199,7 +199,7 @@ export type CashVoucherInput = {
   occurredAt: Date | null;
 };
 
-export async function createCashVoucher(tx: Prisma.TransactionClient, input: CashVoucherInput, userId: string, link: { customerId?: string | null; supplierId?: string | null; debtId?: string | null } = {}) {
+export async function createCashVoucher(tx: Prisma.TransactionClient, input: CashVoucherInput, userId: string, link: { customerId?: string | null; supplierId?: string | null; debtId?: string | null; branchId?: string | null } = {}) {
   if (!(input.amount > 0)) throw new AdminFormError("VALIDATION_ERROR", "Số tiền phải lớn hơn 0.");
   const occurredAt = input.occurredAt || new Date();
   if (occurredAt.getTime() > Date.now() + 60_000) throw new AdminFormError("VALIDATION_ERROR", "Thời gian phiếu không được ở tương lai.");
@@ -218,6 +218,7 @@ export async function createCashVoucher(tx: Prisma.TransactionClient, input: Cas
       customerId: link.customerId || null,
       supplierId: link.supplierId || null,
       debtId: link.debtId || null,
+      branchId: link.branchId || null,
     },
   });
   await tx.activityLog.create({

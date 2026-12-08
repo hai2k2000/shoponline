@@ -30,7 +30,7 @@ async function releaseOrderReservedStock(tx: Prisma.TransactionClient, order: { 
   }
 }
 
-export async function createAdminOrder(tx: Prisma.TransactionClient, input: CreateOrderInput, userId: string) {
+export async function createAdminOrder(tx: Prisma.TransactionClient, input: CreateOrderInput, userId: string, branchId: string | null = null) {
   const product = await tx.product.findUnique({ where: { id: input.productId }, include: { inventory: true } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
 
@@ -44,6 +44,7 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
     data: {
       orderCode: orderCode(),
       sellerId: userId,
+      branchId,
       customerId: input.customerId,
       subtotal,
       shippingFee: input.shippingFee,

@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { BranchSelect } from "@/components/admin/BranchSelect";
 import { RangeFilter } from "@/components/admin/RangeFilter";
 import { AdminPage, Button, DataPanel, EmptyState, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatCard, StatusBadge } from "@/components/admin/ui";
 
-type ShiftRow = { id: string; userName: string; status: string; openedAt: string; closedAt: string | null; openingCash: number; expectedCash: number | null; countedCash: number | null; orders: number; revenue: number; cashIn: number; cashOut: number; note: string | null };
+type ShiftRow = { id: string; userName: string; branchName: string | null; status: string; openedAt: string; closedAt: string | null; openingCash: number; expectedCash: number | null; countedCash: number | null; orders: number; revenue: number; cashIn: number; cashOut: number; note: string | null };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const when = (iso: string) => new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
 
-export function ShiftsClient({ rows, canClose, filters, ranges }: { rows: ShiftRow[]; canClose: boolean; filters: { range: string; from: string; to: string }; ranges: Array<{ value: string; label: string }> }) {
+export function ShiftsClient({ rows, canClose, filters, ranges, branches }: { rows: ShiftRow[]; canClose: boolean; filters: { range: string; from: string; to: string; branch: string }; ranges: Array<{ value: string; label: string }>; branches: Array<{ id: string; name: string }> }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -23,7 +24,7 @@ export function ShiftsClient({ rows, canClose, filters, ranges }: { rows: ShiftR
   return (
     <AdminPage>
       <PageHeader eyebrow="Admin / Nhân viên / Ca làm việc" title="Ca làm việc" description="Ca thu ngân: tiền đầu ca, thu chi tiền mặt trong ca, tiền đếm thực tế khi kết ca và chênh lệch. Thu ngân mở và kết ca ngay trên màn hình Thu ngân." />
-      <RangeFilter ranges={ranges} range={filters.range} from={filters.from} to={filters.to} />
+      <RangeFilter ranges={ranges} range={filters.range} from={filters.from} to={filters.to}><BranchSelect branches={branches} value={filters.branch} /></RangeFilter>
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Số ca" value={visible.length} hint={`${visible.length - closed.length} đang mở`} />
         <StatCard label="Doanh thu các ca" value={money(visible.reduce((sum, row) => sum + row.revenue, 0))} tone="emerald" />
@@ -42,7 +43,7 @@ export function ShiftsClient({ rows, canClose, filters, ranges }: { rows: ShiftR
               const diff = row.countedCash === null || row.expectedCash === null ? null : row.countedCash - row.expectedCash;
               return (
                 <tr key={row.id} className="border-t border-slate-100 align-top">
-                  <td className="px-4 py-3"><strong>{row.userName}</strong>{row.note ? <p className="text-xs text-slate-500">{row.note}</p> : null}</td>
+                  <td className="px-4 py-3"><strong>{row.userName}</strong>{branches.length > 1 && row.branchName ? <p className="text-xs text-teal-700">{row.branchName}</p> : null}{row.note ? <p className="text-xs text-slate-500">{row.note}</p> : null}</td>
                   <td className="px-4 py-3 whitespace-nowrap">{when(row.openedAt)}<p className="text-xs text-slate-500">{row.closedAt ? `→ ${when(row.closedAt)}` : "Đang mở"}</p></td>
                   <td className="px-4 py-3 text-right">{row.orders}</td>
                   <td className="px-4 py-3 text-right">{money(row.revenue)}</td>

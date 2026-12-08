@@ -18,13 +18,13 @@ export async function currentShift(db: Prisma.TransactionClient, userId: string)
   return db.cashierShift.findFirst({ where: { userId, status: "OPEN" }, orderBy: { openedAt: "desc" } });
 }
 
-export async function openShift(tx: Prisma.TransactionClient, userId: string, openingCash: number, note: string | null) {
+export async function openShift(tx: Prisma.TransactionClient, userId: string, openingCash: number, note: string | null, branchId: string | null = null) {
   // Serialise per user so two tabs cannot open two shifts.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`shift:${userId}`}))`;
   const open = await currentShift(tx, userId);
   if (open) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bạn đang có ca chưa kết. Kết ca cũ trước khi mở ca mới.");
   if (!(openingCash >= 0)) throw new AdminFormError("VALIDATION_ERROR", "Tiền đầu ca không hợp lệ.");
-  const shift = await tx.cashierShift.create({ data: { userId, openingCash: Math.round(openingCash), note } });
+  const shift = await tx.cashierShift.create({ data: { userId, openingCash: Math.round(openingCash), note, branchId } });
   await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "CashierShift", entityId: shift.id, description: `Mở ca, tiền đầu ca ${Math.round(openingCash)}` } });
   return shift;
 }
@@ -96,11 +96,11 @@ export type StaffSalesRow = {
  * Doanh thu thuần = tổng tiền hàng − giảm giá của đơn hoàn thành (không tính phí giao),
  * trừ tiền đã hoàn cho khách trong cùng kỳ của các đơn đó. Hoa hồng = thuần × % của nhân viên.
  */
-export async function staffSalesReport(db: Prisma.TransactionClient, bounds: { gte?: Date; lt?: Date }): Promise<StaffSalesRow[]> {
+export async function staffSalesReport(db: Prisma.TransactionClient, bounds: { gte?: Date; lt?: Date }, branchId: string | null = null): Promise<StaffSalesRow[]> {
   const [users, orders] = await Promise.all([
     db.user.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true, role: true, commissionPercent: true } }),
     db.order.findMany({
-      where: { sellerId: { not: null }, orderStatus: { in: ["COMPLETED", "RETURNED"] }, createdAt: bounds },
+      where: { sellerId: { not: null }, orderStatus: { in: ["COMPLETED", "RETURNED"] }, createdAt: bounds, ...(branchId ? { branchId } : {}) },
       select: { sellerId: true, subtotal: true, discount: true, refunds: { select: { amount: true } } },
     }),
   ]);

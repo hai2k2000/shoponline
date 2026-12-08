@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Download } from "lucide-react";
+import { BranchSelect } from "@/components/admin/BranchSelect";
 import { RangeFilter } from "@/components/admin/RangeFilter";
 import { AdminPage, DataPanel, EmptyState, FilterBar, PageHeader, SearchField, StatCard } from "@/components/admin/ui";
 import type { StaffSalesRow } from "@/server/services/staff-service";
@@ -9,7 +10,7 @@ import type { StaffSalesRow } from "@/server/services/staff-service";
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const ROLE: Record<string, string> = { ADMIN: "Quản trị", MANAGER: "Quản lý", SALES: "Bán hàng", WAREHOUSE: "Kho", ACCOUNTANT: "Kế toán", MARKETING: "Marketing" };
 
-export function StaffReportClient({ rows, filters, ranges }: { rows: StaffSalesRow[]; filters: { range: string; from: string; to: string }; ranges: Array<{ value: string; label: string }> }) {
+export function StaffReportClient({ rows, filters, ranges, branches }: { rows: StaffSalesRow[]; filters: { range: string; from: string; to: string; branch: string }; ranges: Array<{ value: string; label: string }>; branches: Array<{ id: string; name: string }> }) {
   const [query, setQuery] = useState("");
   const [onlyActive, setOnlyActive] = useState(true);
   const term = query.trim().toLowerCase();
@@ -36,7 +37,7 @@ export function StaffReportClient({ rows, filters, ranges }: { rows: StaffSalesR
         description="Doanh số và hoa hồng theo nhân viên bán. Tính trên đơn hoàn thành (tiền hàng trừ giảm giá, không gồm phí giao), trừ tiền đã hoàn trả. % hoa hồng đặt ở Quản lý người dùng."
         action={<button type="button" onClick={exportCsv} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50"><Download className="size-4" />Xuất CSV</button>}
       />
-      <RangeFilter ranges={ranges} range={filters.range} from={filters.from} to={filters.to} />
+      <RangeFilter ranges={ranges} range={filters.range} from={filters.from} to={filters.to}><BranchSelect branches={branches} value={filters.branch} /></RangeFilter>
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Số đơn" value={total.orders} />
         <StatCard label="Doanh thu thuần" value={money(total.net)} tone="emerald" />

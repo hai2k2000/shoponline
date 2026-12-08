@@ -1,8 +1,8 @@
 "use client";
 
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, BookOpen, Boxes, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, WalletCards } from "lucide-react";
+import { BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, ClipboardCheck, ClipboardList, LayoutDashboard, LogOut, Package, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, WalletCards } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -71,7 +71,9 @@ const navGroups: NavGroup[] = [
 
 const activeNavClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-white shadow-sm shadow-teal-900/15";
 
-export function AdminFrame({ user, children }: { user: AdminUser; children: ReactNode }) {
+type BranchState = { currentId: string | null; options: Array<{ id: string; name: string }> } | null;
+
+export function AdminFrame({ user, branch, children }: { user: AdminUser; branch?: BranchState; children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin/login") return <>{children}</>;
 
@@ -94,6 +96,7 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
           </a>
           <a className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold lg:mt-4 lg:w-full lg:justify-center" href="/admin/logout"><LogOut className="size-4" />Đăng xuất</a>
         </div>
+        {branch?.options.length ? <BranchSwitcher branch={branch} /> : null}
 
         <nav className="flex gap-2 overflow-x-auto px-4 pb-4 lg:grid lg:flex-1 lg:content-start lg:gap-4 lg:overflow-y-auto">
           {visibleGroups.map((group) => (
@@ -117,6 +120,27 @@ export function AdminFrame({ user, children }: { user: AdminUser; children: Reac
       </aside>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
+  );
+}
+
+function BranchSwitcher({ branch }: { branch: NonNullable<BranchState> }) {
+  const [busy, setBusy] = useState(false);
+  const current = branch.options.find((item) => item.id === branch.currentId) || branch.options[0];
+  async function change(branchId: string) {
+    setBusy(true);
+    const response = await fetch("/api/admin/branches/switch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ branchId }) }).catch(() => null);
+    if (response?.ok) window.location.reload();
+    else setBusy(false);
+  }
+  return (
+    <label className="mx-4 mb-3 flex items-center gap-2 rounded-lg border border-teal-100 bg-teal-50/60 px-3 py-2 text-xs font-semibold text-teal-900">
+      <Building2 className="size-4 shrink-0" />
+      {branch.options.length > 1 ? (
+        <select aria-label="Chi nhánh làm việc" disabled={busy} value={current?.id} onChange={(event) => void change(event.target.value)} className="min-w-0 flex-1 truncate bg-transparent outline-none">
+          {branch.options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      ) : <span className="truncate">{current?.name}</span>}
+    </label>
   );
 }
 
