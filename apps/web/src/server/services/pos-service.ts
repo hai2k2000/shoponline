@@ -4,6 +4,7 @@ import { exportAvailableStock } from "@/server/services/inventory-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";
 import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/services/loyalty-service";
 import { orderCode } from "@/server/services/order-service";
+import { enqueueEventMessage, orderMessageVariables } from "@/server/services/messaging-service";
 import { currentShift } from "@/server/services/staff-service";
 
 export const POS_PAYMENT_METHODS = [
@@ -184,6 +185,10 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
 
   await tx.activityLog.create({ data: { userId, action: "CREATE_ORDER", entityType: "Order", entityId: order.id, description: `Bán tại quầy ${code}: ${lines.length} mặt hàng, tổng ${total}` } });
 
+  const customerPoints = customer ? (await tx.customer.findUnique({ where: { id: customer.id }, select: { points: true } }))?.points ?? null : null;
+  // Tin cảm ơn Zalo/SMS: chỉ xếp hàng đợi ở đây, gửi sau khi transaction xong.
+  if (customer) await enqueueEventMessage(tx, "ORDER_COMPLETED", { customerId: customer.id, orderId: order.id, dedupeKey: `ORDER_COMPLETED:${order.id}`, variables: orderMessageVariables({ customerName: customer.name, orderCode: code, total, points: customerPoints }), userId });
+
   return {
     orderId: order.id,
     orderCode: code,
@@ -196,7 +201,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     pointsUsed,
     pointsDiscount,
     pointsEarned,
-    customerPoints: customer ? (await tx.customer.findUnique({ where: { id: customer.id }, select: { points: true } }))?.points ?? null : null,
+    customerPoints,
     total,
     paid,
     debt,

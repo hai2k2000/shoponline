@@ -48,6 +48,7 @@ const featureLabels: Record<string, string> = {
   TableOrder: "Gọi món tại bàn",
   EInvoice: "Hóa đơn điện tử",
   IntegrationSetting: "Kết nối dịch vụ",
+  MessageLog: "Tin nhắn Zalo, SMS",
   SupplierReturn: "Trả hàng nhập",
   RefundTransaction: "Hoàn tiền",
   Report: "Báo cáo",

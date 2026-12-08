@@ -1,9 +1,10 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { hasPermission } from "@/lib/admin-api";
 import { AdminFormError } from "@/lib/admin-form";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { dispatchQueuedMessages } from "@/server/services/messaging-service";
 import { createPosSale } from "@/server/services/pos-service";
 import { currentBranch } from "@/lib/current-branch";
 
@@ -40,6 +41,7 @@ export async function POST(request: NextRequest) {
   try {
     const branch = await currentBranch(user);
     const sale = await prisma.$transaction((tx) => createPosSale(tx, { ...parsed.data, branchId: branch.current?.id ?? null }, user.id));
+    if (sale.customerName) after(() => dispatchQueuedMessages(prisma).catch((error) => console.error("Message dispatch failed", error)));
     return NextResponse.json({ sale });
   } catch (error) {
     if (error instanceof AdminFormError) return NextResponse.json({ error: error.message }, { status: error.code === "NOT_FOUND" ? 404 : 422 });
