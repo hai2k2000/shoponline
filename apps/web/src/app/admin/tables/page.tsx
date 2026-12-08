@@ -10,18 +10,21 @@ export default async function TablesPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/tables");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [areas, tables] = await Promise.all([
+  const [areas, tables, setting] = await Promise.all([
     prisma.diningArea.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, sortOrder: true } }),
     prisma.diningTable.findMany({
       where: { status: "ACTIVE", ...branchWhere },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, areaId: true, seats: true, sortOrder: true, note: true, tabs: { where: { status: "OPEN" }, select: { id: true } } },
+      select: { id: true, name: true, areaId: true, seats: true, sortOrder: true, note: true, qrToken: true, tabs: { where: { status: "OPEN" }, select: { id: true } } },
     }),
+    prisma.storeSetting.findUnique({ where: { id: "default" }, select: { qrOrderingEnabled: true, storeName: true } }),
   ]);
   return (
     <TablesClient
       canWrite={hasPermission(user, "settings:write")}
       branchName={current?.name || null}
+      qrEnabled={Boolean(setting?.qrOrderingEnabled)}
+      storeName={setting?.storeName || "ShopOnline"}
       areas={areas}
       tables={tables.map(({ tabs, ...table }) => ({ ...table, busy: tabs.length > 0 }))}
     />

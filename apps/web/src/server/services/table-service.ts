@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { createPosSale, type PosPaymentMethod, type PosSaleResult } from "@/server/services/pos-service";
@@ -55,7 +56,7 @@ export async function saveTable(tx: Prisma.TransactionClient, input: { id: strin
     await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "DiningTable", entityId: table.id, description: `Cập nhật phòng/bàn ${table.name}` } });
     return table;
   }
-  const table = await tx.diningTable.create({ data: { ...data, branchId } });
+  const table = await tx.diningTable.create({ data: { ...data, branchId, qrToken: newQrToken() } });
   await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "DiningTable", entityId: table.id, description: `Tạo phòng/bàn ${table.name}` } });
   return table;
 }
@@ -87,7 +88,7 @@ async function lockOpenTab(tx: Prisma.TransactionClient, tabId: string) {
 }
 
 /** Mở bàn: trả về phiếu đang mở của bàn, hoặc tạo phiếu mới. */
-export async function openTab(tx: Prisma.TransactionClient, tableId: string, input: { guests: number; note: string | null }, userId: string) {
+export async function openTab(tx: Prisma.TransactionClient, tableId: string, input: { guests: number; note: string | null }, userId: string | null) {
   const table = await lockTable(tx, tableId);
   const open = await tx.tableOrder.findFirst({ where: { tableId, status: "OPEN" } });
   if (open) return open;
@@ -235,6 +236,65 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
   await tx.tableOrder.update({ where: { id: tabId }, data: { status: "PAID", orderId: sale.orderId, closedAt: new Date() } });
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tabId, description: `Thanh toán ${tab.table.name} (${tab.code}) bằng đơn ${sale.orderCode}: ${sale.total.toLocaleString("vi-VN")}đ` } });
   return { ...sale, tableName: tab.table.name };
+}
+
+/* ------------------------------------------------------------------ */
+/* Gọi món qua QR tại bàn                                               */
+/* ------------------------------------------------------------------ */
+
+export const QR_MAX_LINES_PER_ORDER = 20;
+export const QR_MAX_QUANTITY = 20;
+/** Số dòng món QR chưa được nhân viên xác nhận (báo bếp) tối đa mỗi bàn. */
+export const QR_MAX_PENDING_LINES = 40;
+/** Hai lần gửi món QR của cùng một bàn phải cách nhau ít nhất chừng này (chống bấm lặp, spam). */
+export const QR_MIN_INTERVAL_MS = 10_000;
+
+export function newQrToken() {
+  return randomBytes(18).toString("base64url");
+}
+
+export async function rotateTableQr(tx: Prisma.TransactionClient, id: string, userId: string) {
+  const table = await tx.diningTable.findUnique({ where: { id } });
+  if (!table || table.status !== "ACTIVE") throw new AdminFormError("NOT_FOUND", "Không tìm thấy phòng/bàn.");
+  const saved = await tx.diningTable.update({ where: { id }, data: { qrToken: newQrToken() } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "DiningTable", entityId: id, description: `Tạo mã QR mới cho ${table.name} (mã cũ hết hiệu lực)` } });
+  return { qrToken: saved.qrToken };
+}
+
+export async function setQrOrdering(tx: Prisma.TransactionClient, enabled: boolean, userId: string) {
+  await tx.storeSetting.upsert({ where: { id: "default" }, update: { qrOrderingEnabled: enabled }, create: { id: "default", qrOrderingEnabled: enabled } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "StoreSetting", entityId: "default", description: `${enabled ? "Bật" : "Tắt"} gọi món qua QR tại bàn` } });
+  return { enabled };
+}
+
+/** Bàn của mã QR nếu cửa hàng đang cho gọi món qua QR; null nếu mã sai, bàn ngừng dùng hoặc tính năng tắt. */
+export async function qrTable(db: Prisma.TransactionClient, token: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) return null;
+  const [setting, table] = await Promise.all([
+    db.storeSetting.findUnique({ where: { id: "default" }, select: { qrOrderingEnabled: true } }),
+    db.diningTable.findUnique({ where: { qrToken: token }, select: { id: true, name: true, branchId: true, status: true, area: { select: { name: true } } } }),
+  ]);
+  if (!setting?.qrOrderingEnabled || !table || table.status !== "ACTIVE") return null;
+  return table;
+}
+
+/** Khách gửi món từ QR: mở bàn nếu chưa có khách, thêm món nguồn QR (chờ nhân viên xác nhận báo bếp). */
+export async function submitQrOrder(tx: Prisma.TransactionClient, token: string, items: Array<{ productId: string; quantity: number; note: string | null }>) {
+  const table = await qrTable(tx, token);
+  if (!table) throw new AdminFormError("NOT_FOUND", "Mã QR không còn hiệu lực. Vui lòng gọi nhân viên.");
+  if (!items.length) throw new AdminFormError("VALIDATION_ERROR", "Chưa chọn món.");
+  if (items.length > QR_MAX_LINES_PER_ORDER) throw new AdminFormError("VALIDATION_ERROR", `Mỗi lần gọi tối đa ${QR_MAX_LINES_PER_ORDER} món.`);
+  if (items.some((item) => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > QR_MAX_QUANTITY)) throw new AdminFormError("VALIDATION_ERROR", `Số lượng mỗi món từ 1 đến ${QR_MAX_QUANTITY}.`);
+  const products = await tx.product.findMany({ where: { id: { in: [...new Set(items.map((item) => item.productId))] }, status: "ACTIVE" }, select: { id: true } });
+  if (products.length !== new Set(items.map((item) => item.productId)).size) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có món vừa hết hoặc ngừng bán. Tải lại thực đơn.");
+  const tab = await openTab(tx, table.id, { guests: 1, note: null }, null);
+  const qrLines = await tx.tableOrderItem.findMany({ where: { tableOrderId: tab.id, source: "QR" }, orderBy: { updatedAt: "desc" }, select: { createdAt: true, updatedAt: true, kitchenStatus: true } });
+  // updatedAt also moves when a new QR order is merged into an existing pending line.
+  if (qrLines[0] && Date.now() - Math.max(qrLines[0].createdAt.getTime(), qrLines[0].updatedAt.getTime()) < QR_MIN_INTERVAL_MS) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn vừa gửi món. Vui lòng đợi vài giây rồi gửi tiếp.");
+  if (qrLines.filter((line) => line.kitchenStatus === "PENDING").length + items.length > QR_MAX_PENDING_LINES) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn có nhiều món đang chờ nhân viên xác nhận. Vui lòng gọi nhân viên.");
+  await addTabItems(tx, tab.id, items.map((item) => ({ productId: item.productId, unitId: null, quantity: item.quantity, note: item.note?.trim().slice(0, 120) || null })), "QR", null);
+  await tx.notification.create({ data: { level: "INFO", title: `${table.name} gọi món qua QR`, message: `${items.reduce((sum, item) => sum + item.quantity, 0)} món đang chờ xác nhận ở Thu ngân phòng bàn.`, entityType: "TableOrder", entityId: tab.id } });
+  return { tabId: tab.id, tableName: table.name };
 }
 
 /* ------------------------------------------------------------------ */

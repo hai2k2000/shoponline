@@ -806,6 +806,8 @@ model StoreSetting {
   periodLockEnabled Boolean   @default(false)
   periodLockDate    DateTime?
   loyaltyEnabled    Boolean   @default(false)
+  /// Cho khách quét QR tại bàn để tự gọi món.
+  qrOrderingEnabled Boolean   @default(false)
   loyaltyEarnAmount Int       @default(10000)
   loyaltyPointValue Int       @default(100)
 }
@@ -945,6 +947,8 @@ model DiningTable {
   seats     Int          @default(4)
   sortOrder Int          @default(0)
   note      String?
+  /// Mã bí mật trong đường dẫn QR gọi món tại bàn (/order/<qrToken>). Đổi mã = vô hiệu QR cũ.
+  qrToken   String?      @unique
   status    RecordStatus @default(ACTIVE)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt

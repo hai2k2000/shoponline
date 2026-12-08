@@ -6,6 +6,8 @@ const PUBLIC_PATHS = new Set(["/admin/login", "/admin/login/submit", "/admin/log
 function isPublicPath(pathname: string) {
   if (PUBLIC_PATHS.has(pathname)) return true;
   if (pathname.startsWith("/_next/")) return true;
+  // Khách quét QR tại bàn để gọi món: không cần đăng nhập, quyền nằm ở mã bí mật trong đường dẫn.
+  if (/^\/order\/[A-Za-z0-9_-]{16,64}$/.test(pathname)) return true;
   if (pathname.startsWith("/api/admin/")) return true;
   if (pathname.startsWith("/api/")) return false;
   return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml)$/.test(pathname);
