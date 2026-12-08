@@ -1034,3 +1034,10 @@
 - Settings changes are logged per section with before/after values.
 - Smoke page checks updated for the new titles.
 - Verified locally on Postgres 16: migrations, lint, tsc, build, section saves + validation, period lock blocks an old expense and allows a new one, QR on tracking.
+
+## 2026-12-08 KiotViet-style POS (Thu ngân)
+
+- New `/admin/pos` screen (nav "Thu ngân"): product grid with category chips and search (F3, Enter adds exact SKU match), customer search (F4), cart with quantity edit, order discount, payment method Tiền mặt / Chuyển khoản / Thẻ, cash received with quick amounts and change, VietQR for transfers, F9 to pay, 80mm printable receipt.
+- `POST /api/admin/pos` (JSON, `orders:write`) → `createPosSale` in `src/server/services/pos-service.ts`: one transaction creates a COMPLETED order, exports stock via `exportAvailableStock` (InventoryTransaction per line, never negative), records the payment, updates customer stats, writes `CREATE_ORDER` ActivityLog. Partial payment requires a customer and creates a CUSTOMER debt for the remainder.
+- `Order.channel` (`ADMIN` / `WEB` / `POS`, migration `20261208000003_order_channel`, backfills WEB from PUBLIC_CHECKOUT logs). Website checkout sets `WEB`; order list shows a channel badge.
+- Verified locally on Postgres 16: cash/transfer/partial-debt sales, out-of-stock and short-cash rejections, 403/415 guards, lint, build, full smoke suite (18 scripts) passed.

@@ -8,7 +8,7 @@ import type { BankInfo } from "@/lib/store-settings";
 
 type OrderItemRow = { productId: string | null; productName: string; sku: string | null; quantity: number; salePrice: number; total: number };
 type ShipmentSummaryRow = { status: string; trackingCode: string | null; carrier: string; shippedAt: string | null; deliveredAt: string | null; createdAt: string };
-type OrderRow = { id: string; orderCode: string; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
+type OrderRow = { id: string; orderCode: string; channel?: string; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type ProductOption = { id: string; name: string; sku: string; salePrice: number; available: number };
 type ModalState = { mode: "create" } | { mode: "detail"; row: OrderRow } | null;
@@ -90,7 +90,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.id} className="border-t border-slate-100 align-top hover:bg-slate-50/70">
-                <td className="px-4 py-3"><strong>{row.orderCode}</strong><p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}</p></td>
+                <td className="px-4 py-3"><strong>{row.orderCode}</strong>{row.channel && row.channel !== "ADMIN" ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{channelLabel(row.channel)}</span> : null}<p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}</p></td>
                 <td className="px-4 py-3"><span className="font-semibold">{row.customerName}</span><p className="mt-1 max-w-56 truncate text-xs text-slate-500">{row.note || "Chưa có ghi chú"}</p></td>
                 <td className="px-4 py-3"><div className="grid gap-1">{row.items.slice(0, 2).map((item) => <span key={`${row.id}-${item.productName}-${item.sku}`} className="text-slate-700">{item.productName} <span className="font-semibold">x{item.quantity}</span></span>)}{row.items.length > 2 ? <span className="text-xs text-slate-500">+{row.items.length - 2} sản phẩm khác</span> : null}</div></td>
                 <td className="px-4 py-3 font-semibold">{money(row.total)}</td>
@@ -203,3 +203,7 @@ function orderTone(status: string): Tone { return ({ NEW: "blue", CONFIRMED: "am
 function viPayment(status: string) { return ({ UNPAID: "Chưa thanh toán", PARTIAL: "Thanh toán một phần", PAID: "Đã thanh toán", REFUNDED: "Đã hoàn tiền" } as Record<string, string>)[status] || status; }
 function viOrderStatus(status: string) { return ({ NEW: "Mới", CONFIRMED: "Đã xác nhận", PACKING: "Đang đóng gói", SHIPPING: "Đang giao", COMPLETED: "Hoàn tất", CANCELLED: "Đã huỷ", RETURNED: "Đã trả hàng" } as Record<string, string>)[status] || status; }
 function viShipmentStatus(status: string) { return ({ PENDING: "Chờ xử lý", PACKED: "Đã đóng gói", SHIPPED: "Đã gửi", DELIVERED: "Đã giao", FAILED: "Giao lỗi", RETURNED: "Hoàn về" } as Record<string, string>)[status] || status; }
+
+function channelLabel(channel: string) {
+  return channel === "POS" ? "Tại quầy" : channel === "WEB" ? "Website" : channel;
+}

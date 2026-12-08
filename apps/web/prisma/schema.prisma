@@ -239,6 +239,7 @@ model Order {
   paymentStatus PaymentStatus @default(UNPAID)
   orderStatus   OrderStatus   @default(NEW)
   note          String?
+  channel       String        @default("ADMIN")
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   items         OrderItem[]

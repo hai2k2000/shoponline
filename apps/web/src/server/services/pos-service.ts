@@ -1,0 +1,135 @@
+import type { Prisma } from "@prisma/client";
+import { AdminFormError } from "@/lib/admin-form";
+import { exportAvailableStock } from "@/server/services/inventory-service";
+import { orderCode } from "@/server/services/order-service";
+
+export const POS_PAYMENT_METHODS = [
+  { value: "CASH", label: "Tiền mặt" },
+  { value: "TRANSFER", label: "Chuyển khoản" },
+  { value: "CARD", label: "Thẻ" },
+] as const;
+
+export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
+
+export type PosSaleInput = {
+  items: Array<{ productId: string; quantity: number }>;
+  customerId: string | null;
+  discount: number;
+  paymentMethod: PosPaymentMethod;
+  /** Amount the customer pays now. Defaults to the order total. Less than total = the rest goes to customer debt. */
+  amountPaid: number | null;
+  /** Cash handed over by the customer, used to compute change. */
+  cashReceived: number | null;
+  reference: string | null;
+  note: string | null;
+};
+
+export type PosSaleResult = {
+  orderId: string;
+  orderCode: string;
+  createdAt: string;
+  customerName: string | null;
+  items: Array<{ name: string; sku: string; quantity: number; price: number; total: number }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  paid: number;
+  debt: number;
+  change: number;
+  paymentMethod: PosPaymentMethod;
+};
+
+const MAX_LINES = 200;
+
+/**
+ * Bán tại quầy (POS): the customer takes the goods now, so the order is created COMPLETED,
+ * stock is exported immediately and the payment is recorded in the same transaction.
+ */
+export async function createPosSale(tx: Prisma.TransactionClient, input: PosSaleInput, userId: string): Promise<PosSaleResult> {
+  const quantities = new Map<string, number>();
+  for (const item of input.items) {
+    if (!item.productId || !Number.isInteger(item.quantity) || item.quantity <= 0) throw new AdminFormError("VALIDATION_ERROR", "Số lượng hàng không hợp lệ.");
+    quantities.set(item.productId, (quantities.get(item.productId) || 0) + item.quantity);
+  }
+  if (!quantities.size) throw new AdminFormError("VALIDATION_ERROR", "Chưa có hàng trong đơn.");
+  if (quantities.size > MAX_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_LINES} mặt hàng mỗi đơn.`);
+
+  const products = await tx.product.findMany({ where: { id: { in: [...quantities.keys()] } } });
+  if (products.length !== quantities.size) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không còn tồn tại.");
+  const inactive = products.find((product) => product.status === "ARCHIVED" || product.status === "DRAFT");
+  if (inactive) throw new AdminFormError("BUSINESS_RULE_ERROR", `Hàng ${inactive.name} đang ngừng kinh doanh.`);
+
+  const customer = input.customerId ? await tx.customer.findUnique({ where: { id: input.customerId } }) : null;
+  if (input.customerId && (!customer || customer.status === "ARCHIVED")) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách hàng không hợp lệ.");
+
+  const lines = products.map((product) => {
+    const quantity = quantities.get(product.id)!;
+    const salePrice = Number(product.promotionPrice || product.salePrice);
+    return { product, quantity, salePrice, costPrice: Number(product.costPrice), total: salePrice * quantity };
+  });
+  const subtotal = lines.reduce((sum, line) => sum + line.total, 0);
+  const discount = Math.min(Math.max(0, Math.round(input.discount || 0)), subtotal);
+  const total = subtotal - discount;
+
+  const paid = Math.round(input.amountPaid ?? total);
+  if (paid < 0 || paid > total) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
+  const debt = total - paid;
+  if (debt > 0 && !customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách lẻ phải thanh toán đủ. Chọn khách hàng để ghi nợ.");
+  const cashReceived = input.paymentMethod === "CASH" ? Math.round(input.cashReceived ?? paid) : paid;
+  if (input.paymentMethod === "CASH" && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
+
+  const code = orderCode();
+  for (const line of lines) {
+    await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}` });
+  }
+
+  const order = await tx.order.create({
+    data: {
+      orderCode: code,
+      customerId: customer?.id ?? null,
+      subtotal,
+      shippingFee: 0,
+      discount,
+      total,
+      paymentStatus: paid >= total ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID",
+      orderStatus: "COMPLETED",
+      channel: "POS",
+      note: input.note,
+      items: {
+        create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total })),
+      },
+    },
+  });
+
+  if (paid > 0) {
+    await tx.paymentTransaction.create({
+      data: { orderId: order.id, amount: paid, method: input.paymentMethod, reference: input.reference, note: "Thu tại quầy", receivedById: userId },
+    });
+  }
+
+  if (customer) {
+    await tx.customer.update({ where: { id: customer.id }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: total } } });
+    await tx.customerTimeline.create({ data: { customerId: customer.id, type: "ORDER", title: `Mua tại quầy ${code}`, note: `Giá trị đơn ${total}`, createdById: userId } });
+    if (debt > 0) {
+      const created = await tx.debt.create({ data: { type: "CUSTOMER", amount: debt, paidAmount: 0, status: "OPEN", note: `Ghi nợ đơn ${code}`, customerId: customer.id } });
+      await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "Debt", entityId: created.id, description: `Ghi nợ ${debt} cho khách ${customer.name} (đơn ${code})` } });
+    }
+  }
+
+  await tx.activityLog.create({ data: { userId, action: "CREATE_ORDER", entityType: "Order", entityId: order.id, description: `Bán tại quầy ${code}: ${lines.length} mặt hàng, tổng ${total}` } });
+
+  return {
+    orderId: order.id,
+    orderCode: code,
+    createdAt: order.createdAt.toISOString(),
+    customerName: customer?.name ?? null,
+    items: lines.map((line) => ({ name: line.product.name, sku: line.product.sku, quantity: line.quantity, price: line.salePrice, total: line.total })),
+    subtotal,
+    discount,
+    total,
+    paid,
+    debt,
+    change: input.paymentMethod === "CASH" ? Math.max(0, cashReceived - paid) : 0,
+    paymentMethod: input.paymentMethod,
+  };
+}

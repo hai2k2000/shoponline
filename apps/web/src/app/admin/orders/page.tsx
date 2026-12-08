@@ -42,6 +42,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       rows={orders.map((row) => ({
         id: row.id,
         orderCode: row.orderCode,
+        channel: row.channel,
         customerName: row.customer?.name || "Khách lẻ",
         total: Number(row.total),
         paid: row.payments.reduce((sum, payment) => sum + Number(payment.amount), 0),

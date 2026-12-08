@@ -131,6 +131,7 @@ export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, in
       total: Math.max(0, subtotal + shippingFee - discount),
       orderStatus: "NEW",
       paymentStatus: "UNPAID",
+      channel: "WEB",
       note: input.note,
       items: { create: orderItems },
     },
