@@ -43,6 +43,7 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
   const order = await tx.order.create({
     data: {
       orderCode: orderCode(),
+      sellerId: userId,
       customerId: input.customerId,
       subtotal,
       shippingFee: input.shippingFee,

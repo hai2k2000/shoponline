@@ -4,6 +4,7 @@ import { exportAvailableStock } from "@/server/services/inventory-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";
 import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/services/loyalty-service";
 import { orderCode } from "@/server/services/order-service";
+import { currentShift } from "@/server/services/staff-service";
 
 export const POS_PAYMENT_METHODS = [
   { value: "CASH", label: "Tiền mặt" },
@@ -128,9 +129,12 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}` });
   }
 
+  const shift = await currentShift(tx, userId);
   const order = await tx.order.create({
     data: {
       orderCode: code,
+      sellerId: userId,
+      shiftId: shift?.id ?? null,
       customerId: customer?.id ?? null,
       subtotal,
       shippingFee: 0,

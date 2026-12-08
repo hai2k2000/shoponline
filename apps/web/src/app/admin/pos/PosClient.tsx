@@ -5,6 +5,7 @@ import { printHref } from "@/lib/print-templates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
+import { ShiftControl } from "./ShiftControl";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
@@ -274,6 +275,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
             </label>
+            <ShiftControl refreshKey={sale?.orderId || ""} />
             {usableBooks.length ? (
               <select value={priceBook?.id || ""} onChange={(event) => setPriceBookId(event.target.value)} className={`${fieldClass} w-auto min-w-44`} aria-label="Bảng giá">
                 <option value="">Bảng giá chung</option>

@@ -13,13 +13,14 @@ type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
  */
 export async function handleAdminJson<T extends z.ZodType>(
   request: NextRequest,
-  permission: AdminPermission,
+  /** One permission, or a list where any one is enough. */
+  permission: AdminPermission | AdminPermission[],
   schema: T,
   run: (input: z.infer<T>, user: CurrentUser) => Promise<unknown>,
   messages: { forbidden: string; invalid: string; duplicate?: string; failed: string },
 ) {
   const user = await getCurrentUser();
-  if (!user || !hasPermission(user, permission)) return NextResponse.json({ error: messages.forbidden }, { status: 403 });
+  if (!user || !(Array.isArray(permission) ? permission : [permission]).some((item) => hasPermission(user, item))) return NextResponse.json({ error: messages.forbidden }, { status: 403 });
   if (!request.headers.get("content-type")?.includes("application/json")) return NextResponse.json({ error: "Yêu cầu không hợp lệ." }, { status: 415 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: messages.invalid }, { status: 400 });

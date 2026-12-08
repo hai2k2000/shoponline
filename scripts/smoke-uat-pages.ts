@@ -55,6 +55,8 @@ async function main() {
     ["/admin/customers", "Khách hàng"],
     ["/admin/customers/groups", "Nhóm khách hàng"],
     ["/admin/price-books", "Bảng giá"],
+    ["/admin/staff/shifts", "Ca làm việc"],
+    ["/admin/reports/staff", "Báo cáo nhân viên"],
     ["/admin/customers/timeline", "CSKH"],
     ["/admin/suppliers", "Nhà cung cấp"],
     ["/admin/finance/expenses", "Chi phí"],
