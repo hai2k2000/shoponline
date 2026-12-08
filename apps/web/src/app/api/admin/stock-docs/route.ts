@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { StockDocType } from "@prisma/client";
+import type { StockDocType } from "@/generated/prisma/client";
 import { z } from "zod";
 import { hasPermission, type AdminPermission } from "@/lib/admin-api";
 import { AdminFormError } from "@/lib/admin-form";

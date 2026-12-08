@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 import { getDashboardData, getReportsData } from "../apps/web/src/server/services/reporting-service";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 
 function assertAtLeast(actual: number, minimum: number, label: string) {
   if (actual < minimum) throw new Error(`${label}: expected at least ${minimum}, got ${actual}.`);

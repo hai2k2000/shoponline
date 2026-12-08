@@ -1123,3 +1123,12 @@
 - Inventory page: "Tồn tổng" plus "Tồn <current branch>", per-branch breakdown in the detail, adjust sets the current branch's actual count, transaction rows show the branch. POS shows the sale branch's available stock.
 - Branches with stock or draft transfers cannot be archived.
 - Verified locally on Postgres 16: transfer over stock rejected, same branch rejected, draft does not move stock, complete 20|20|0 → 20|17|3 with TRANSFER_OUT/IN rows, double complete rejected, cancel restores 20|20|0, export of 5 at a branch holding 3 rejected, POS sale of 2 at a branch holding 1 rejected and 1 accepted, branch sums equal totals, lint, tsc, build, full smoke suite (18 scripts, new page added).
+
+## 2026-12-08 Prisma 7 upgrade
+
+- `prisma`, `@prisma/client` 6.19.3 → 7.10.1, new `@prisma/adapter-pg` 7.10.1. Generator is now `prisma-client` with output `apps/web/src/generated/prisma` (git-ignored, created by `prisma generate`; `check:ci` and the Dockerfile already run it before build).
+- The client connects through the `pg` driver adapter: `src/lib/prisma-client.ts` (`newPrismaClient()`, 5s connection timeout like v6). The app (`src/lib/prisma.ts`), seed and all root scripts use it; imports moved from `@prisma/client` to `@/generated/prisma/client`.
+- `apps/web/prisma.config.ts` holds the datasource URL (`DATABASE_URL`), optional `SHADOW_DATABASE_URL`, migrations path and seed command; it loads `apps/web/.env` and the repo-root `.env` because Prisma 7 no longer reads `.env` itself. `dotenv` is now an explicit root dev dependency.
+- Prisma 7 changes to remember: `migrate dev` no longer runs `generate` or the seed (run `npm run prisma:generate` / `npx prisma db seed`); `migrate diff` uses `--to-schema prisma/schema.prisma` and takes the shadow DB from `SHADOW_DATABASE_URL`.
+- Lockfile regenerated from scratch so the `effect` override reaches Prisma 7's `@prisma/config` (npm kept the vulnerable pinned copy otherwise). npm audit: 0 vulnerabilities.
+- Verified: fresh database `migrate deploy` (25 migrations) + seed, `migrate diff` empty, `npm ci` + `check:ci` (generate, lint, build, audit), standalone server health check, full smoke suite (18 scripts) against the Prisma 7 build, P2002 and row-lock flows (stock transfer) unchanged.

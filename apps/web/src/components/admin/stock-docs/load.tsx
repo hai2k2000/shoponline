@@ -1,4 +1,4 @@
-import type { StockDocType } from "@prisma/client";
+import type { StockDocType } from "@/generated/prisma/client";
 import { hasPermission } from "@/lib/admin-api";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";

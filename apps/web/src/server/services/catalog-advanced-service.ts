@@ -1,4 +1,4 @@
-import type { Prisma, RecordStatus } from "@prisma/client";
+import type { Prisma, RecordStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { slugify, uniqueCategorySlug, uniqueSku, upsertProduct } from "@/server/services/catalog-service";
 import { adjustStock } from "@/server/services/inventory-service";

@@ -1,4 +1,4 @@
-import type { Prisma, ReturnStatus } from "@prisma/client";
+import type { Prisma, ReturnStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { importStock, releaseReservedStock } from "@/server/services/inventory-service";
 import { reverseOrderPoints } from "@/server/services/loyalty-service";

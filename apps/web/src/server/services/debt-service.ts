@@ -1,4 +1,4 @@
-import type { CashFund, DebtStatus, DebtType, Prisma } from "@prisma/client";
+import type { CashFund, DebtStatus, DebtType, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { createCashVoucher } from "@/server/services/cash-book-service";
 import { assertPeriodOpen } from "@/server/services/period-lock";

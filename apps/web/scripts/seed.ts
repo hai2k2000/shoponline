@@ -1,7 +1,9 @@
-import { PrismaClient, UserRole } from "@prisma/client";
+import "dotenv/config";
+import { UserRole } from "../src/generated/prisma/client";
+import { newPrismaClient } from "../src/lib/prisma-client";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 const blockedSetupPasswords = new Set(["123456", "shoponline@2026"]);
 
 async function main() {

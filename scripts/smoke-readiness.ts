@@ -1,9 +1,9 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:3002";
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 const blockedAdminPasswords = ["123456", "ShopOnline@2026"];
 const blockedAdminPasswordKeys = new Set(blockedAdminPasswords.map((password) => password.toLowerCase()));
 

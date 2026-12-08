@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient, type PrismaClient } from "@/lib/prisma-client";
 import { clientIpFromHeaders } from "@/lib/activity-log";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
@@ -15,7 +15,7 @@ async function currentRequestIp() {
 }
 
 function createPrismaClient() {
-  const client = new PrismaClient().$extends({
+  const client = newPrismaClient().$extends({
     query: {
       activityLog: {
         async create({ args, query }) {

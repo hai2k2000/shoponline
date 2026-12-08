@@ -1,5 +1,5 @@
 import { diffChanges } from "@/lib/activity-log";
-import type { Prisma, RecordStatus } from "@prisma/client";
+import type { Prisma, RecordStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { defaultBranchId } from "@/server/services/inventory-service";
 

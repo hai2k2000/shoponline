@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { hasPermission } from "@/lib/admin-api";
 import { AdminFormError } from "@/lib/admin-form";

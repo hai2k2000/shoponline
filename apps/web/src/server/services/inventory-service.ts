@@ -1,4 +1,4 @@
-import type { InventoryTransactionType, Prisma } from "@prisma/client";
+import type { InventoryTransactionType, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
 export type InventoryMutationInput =

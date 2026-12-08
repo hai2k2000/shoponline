@@ -1,8 +1,8 @@
 import "dotenv/config";
 import { createHmac } from "crypto";
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 const baseUrl = process.env.BASE_URL || "http://127.0.0.1:3002";
 const secret = process.env.AUTH_SECRET || "change-this-before-production";
 

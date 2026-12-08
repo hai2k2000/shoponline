@@ -1,4 +1,4 @@
-import type { DiscountType, Prisma } from "@prisma/client";
+import type { DiscountType, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
 export type PromotionInput = {
