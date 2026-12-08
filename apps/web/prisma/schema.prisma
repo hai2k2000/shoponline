@@ -547,8 +547,15 @@ model PurchaseOrder {
   supplier    Supplier?           @relation(fields: [supplierId], references: [id])
   status      PurchaseOrderStatus @default(DRAFT)
   subtotal    Decimal             @default(0)
+  /// Giảm giá trên tổng phiếu nhập.
+  discount    Decimal             @default(0)
+  /// Chi phí nhập hàng (vận chuyển, bốc xếp...), cộng vào giá vốn khi nhận hàng.
   shippingFee Decimal             @default(0)
   total       Decimal             @default(0)
+  /// Đã trả nhà cung cấp khi nhận hàng; phần còn lại thành công nợ (debtId).
+  paidAmount  Decimal             @default(0)
+  debtId      String?
+  createdById String?
   expectedAt  DateTime?
   receivedAt  DateTime?
   branchId    String?
@@ -751,24 +758,26 @@ model StockDocumentItem {
 /// Phiếu thu / phiếu chi trong Sổ quỹ. Thu tiền đơn, hoàn tiền, chi phí... được đọc thẳng từ bảng gốc;
 /// bảng này giữ phiếu lập tay và phiếu tự sinh khi thanh toán công nợ.
 model CashVoucher {
-  id          String          @id @default(cuid())
-  code        String          @unique
-  type        CashVoucherType
-  fund        CashFund        @default(CASH)
-  category    String
-  amount      Decimal         @default(0)
-  partnerName String?
-  customerId  String?
-  supplierId  String?
-  debtId      String?
-  note        String?
-  occurredAt  DateTime        @default(now())
-  cancelledAt DateTime?
-  branchId    String?
-  branch      Branch?         @relation(fields: [branchId], references: [id])
-  createdById String?
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  id              String          @id @default(cuid())
+  code            String          @unique
+  type            CashVoucherType
+  fund            CashFund        @default(CASH)
+  category        String
+  amount          Decimal         @default(0)
+  partnerName     String?
+  customerId      String?
+  supplierId      String?
+  debtId          String?
+  /// Phiếu chi trả nhà cung cấp lúc nhận hàng nhập.
+  purchaseOrderId String?
+  note            String?
+  occurredAt      DateTime        @default(now())
+  cancelledAt     DateTime?
+  branchId        String?
+  branch          Branch?         @relation(fields: [branchId], references: [id])
+  createdById     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   @@index([occurredAt])
 }
