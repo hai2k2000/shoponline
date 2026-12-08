@@ -117,6 +117,7 @@ export default async function EndOfDayPage({ searchParams }: { searchParams: Pro
             rows={[
               ["Kiểm kho (lệch)", stock.stocktake.count, signed(stock.stocktake.quantity), money(stock.stocktake.value)],
               ["Xuất hủy", stock.writeOff.count, stock.writeOff.quantity, money(stock.writeOff.value)],
+              ["Xuất dùng nội bộ", stock.internalUse.count, stock.internalUse.quantity, money(stock.internalUse.value)],
               ["Trả hàng nhập", stock.supplierReturn.count, stock.supplierReturn.quantity, money(stock.supplierReturn.value)],
             ]}
           />

@@ -108,6 +108,7 @@ export async function getEndOfDayReport(db: PrismaClient, dateIso: string, branc
       stocktake: stockSummary("STOCKTAKE"),
       writeOff: stockSummary("WRITE_OFF"),
       supplierReturn: stockSummary("SUPPLIER_RETURN"),
+      internalUse: stockSummary("INTERNAL_USE"),
     },
   };
 }

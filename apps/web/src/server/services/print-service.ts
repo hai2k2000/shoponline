@@ -9,7 +9,7 @@ const money = (value: unknown) => new Intl.NumberFormat("vi-VN").format(Math.rou
 const dateTime = (value: Date | null | undefined) =>
   value ? new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(value) : "";
 
-const STOCK_DOC_TITLES: Record<string, string> = { STOCKTAKE: "PHIẾU KIỂM KHO", WRITE_OFF: "PHIẾU XUẤT HỦY", SUPPLIER_RETURN: "PHIẾU TRẢ HÀNG NHẬP" };
+const STOCK_DOC_TITLES: Record<string, string> = { STOCKTAKE: "PHIẾU KIỂM KHO", WRITE_OFF: "PHIẾU XUẤT HỦY", SUPPLIER_RETURN: "PHIẾU TRẢ HÀNG NHẬP", INTERNAL_USE: "PHIẾU XUẤT DÙNG NỘI BỘ" };
 const STOCK_DOC_STATUS: Record<string, string> = { DRAFT: "Phiếu tạm", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy" };
 const PURCHASE_STATUS: Record<string, string> = { DRAFT: "Nháp", ORDERED: "Đã đặt", RECEIVED: "Đã nhận", CANCELLED: "Đã hủy" };
 

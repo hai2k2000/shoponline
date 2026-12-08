@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
-type DocType = "STOCKTAKE" | "WRITE_OFF" | "SUPPLIER_RETURN";
+type DocType = "STOCKTAKE" | "WRITE_OFF" | "SUPPLIER_RETURN" | "INTERNAL_USE";
 type ProductOption = { id: string; name: string; sku: string; category: string; costPrice: number; stock: number; reserved: number };
 type SupplierOption = { id: string; name: string };
 type PurchaseOption = { id: string; code: string; supplierId: string | null; items: Array<{ productId: string; quantity: number; costPrice: number }> };
@@ -34,7 +34,10 @@ type Line = { productId: string; value: number; unitCost: number };
 type ModalState = { mode: "edit"; row: StockDocRow | null } | { mode: "detail"; row: StockDocRow } | null;
 
 const pageSize = 15;
-const writeOffReasons = ["Hàng hỏng", "Hết hạn sử dụng", "Mất mát", "Dùng nội bộ", "Khác"];
+const reasonOptions: Partial<Record<DocType, string[]>> = {
+  WRITE_OFF: ["Hàng hỏng", "Hết hạn sử dụng", "Mất mát", "Khác"],
+  INTERNAL_USE: ["Dùng cho cửa hàng", "Pha chế, thử món", "Quà tặng, hàng mẫu", "Đào tạo nhân viên", "Khác"],
+};
 
 const config: Record<DocType, { title: string; eyebrow: string; description: string; createLabel: string; entity: string; qtyLabel: string; valueLabel: string }> = {
   STOCKTAKE: {
@@ -54,6 +57,15 @@ const config: Record<DocType, { title: string; eyebrow: string; description: str
     entity: "phiếu xuất hủy",
     qtyLabel: "SL hủy",
     valueLabel: "Giá trị hủy",
+  },
+  INTERNAL_USE: {
+    title: "Xuất dùng nội bộ",
+    eyebrow: "Admin / Kho hàng / Xuất dùng nội bộ",
+    description: "Ghi nhận hàng lấy ra dùng cho cửa hàng như pha chế thử, quà tặng, hàng mẫu. Hoàn thành phiếu sẽ trừ tồn kho theo giá vốn.",
+    createLabel: "Xuất dùng nội bộ",
+    entity: "phiếu xuất dùng",
+    qtyLabel: "SL xuất",
+    valueLabel: "Giá trị xuất",
   },
   SUPPLIER_RETURN: {
     title: "Phiếu trả hàng nhập",
@@ -142,7 +154,7 @@ export function StockDocsClient({
               <th className="px-4 py-3 font-semibold">Mã phiếu</th>
               <th className="px-4 py-3 font-semibold">Thời gian</th>
               {type === "SUPPLIER_RETURN" ? <th className="px-4 py-3 font-semibold">Nhà cung cấp</th> : null}
-              {type === "WRITE_OFF" ? <th className="px-4 py-3 font-semibold">Lý do</th> : null}
+              {reasonOptions[type] ? <th className="px-4 py-3 font-semibold">Lý do</th> : null}
               <th className="px-4 py-3 font-semibold">Hàng hóa</th>
               <th className="px-4 py-3 text-right font-semibold">{cfg.qtyLabel}</th>
               <th className="px-4 py-3 text-right font-semibold">{type === "SUPPLIER_RETURN" ? "NCC cần trả" : cfg.valueLabel}</th>
@@ -156,7 +168,7 @@ export function StockDocsClient({
                 <td className="px-4 py-3"><strong>{row.code}</strong><p className="mt-1 text-xs text-slate-500">{row.createdBy}</p></td>
                 <td className="px-4 py-3">{dateTime(row.completedAt || row.createdAt)}</td>
                 {type === "SUPPLIER_RETURN" ? <td className="px-4 py-3">{row.supplier || "-"}{row.purchaseCode ? <p className="mt-1 text-xs text-slate-500">Đơn nhập {row.purchaseCode}</p> : null}</td> : null}
-                {type === "WRITE_OFF" ? <td className="px-4 py-3">{row.reason || "-"}</td> : null}
+                {reasonOptions[type] ? <td className="px-4 py-3">{row.reason || "-"}</td> : null}
                 <td className="px-4 py-3">
                   {row.items.slice(0, 2).map((item) => <span key={item.productId} className="block">{item.productName}</span>)}
                   {row.items.length > 2 ? <span className="text-xs text-slate-500">+{row.items.length - 2} hàng khác</span> : null}
@@ -195,7 +207,7 @@ function DocEditor({ type, row, products, suppliers, purchases, onClose }: { typ
   const [search, setSearch] = useState("");
   const [supplierId, setSupplierId] = useState(row?.supplierId || "");
   const [purchaseOrderId, setPurchaseOrderId] = useState(row?.purchaseOrderId || "");
-  const [reason, setReason] = useState(row?.reason || (type === "WRITE_OFF" ? writeOffReasons[0] : ""));
+  const [reason, setReason] = useState(row?.reason || reasonOptions[type]?.[0] || "");
   const [note, setNote] = useState(row?.note || "");
   const [refundInput, setRefundInput] = useState<string>(row && type === "SUPPLIER_RETURN" ? String(row.refundAmount) : "");
   const [error, setError] = useState("");
@@ -397,10 +409,10 @@ function DocEditor({ type, row, products, suppliers, purchases, onClose }: { typ
               </Field>
             </>
           ) : null}
-          {type === "WRITE_OFF" ? (
-            <Field label="Lý do hủy">
+          {reasonOptions[type] ? (
+            <Field label={type === "WRITE_OFF" ? "Lý do hủy" : "Mục đích sử dụng"}>
               <select className={inputClass} value={reason} onChange={(event) => setReason(event.target.value)}>
-                {writeOffReasons.map((item) => <option key={item} value={item}>{item}</option>)}
+                {reasonOptions[type]!.map((item) => <option key={item} value={item}>{item}</option>)}
               </select>
             </Field>
           ) : null}
@@ -488,7 +500,7 @@ function DocDetail({ type, row, canWrite, onEdit, onClose }: { type: DocType; ro
           {type === "SUPPLIER_RETURN" ? <Info label="Nhà cung cấp" value={row.supplier || "-"} /> : null}
           {type === "SUPPLIER_RETURN" ? <Info label="Đơn nhập" value={row.purchaseCode || "Trả nhanh"} /> : null}
           {type === "SUPPLIER_RETURN" ? <Info label="NCC cần trả lại" value={money(row.refundAmount)} /> : null}
-          {type === "WRITE_OFF" ? <Info label="Lý do" value={row.reason || "-"} /> : null}
+          {reasonOptions[type] ? <Info label="Lý do" value={row.reason || "-"} /> : null}
           <Info label="Ghi chú" value={row.note || "-"} />
         </div>
         {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
