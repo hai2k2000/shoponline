@@ -156,6 +156,40 @@ model User {
   customerTimelines CustomerTimeline[]
   createdReturns    ReturnRequest[]
   refunds           RefundTransaction[]
+  /// Số điện thoại nhân viên.
+  phone             String?
+  /// % hoa hồng trên doanh thu thuần các đơn nhân viên bán (đơn hoàn thành).
+  commissionPercent Decimal              @default(0)
+  shifts            CashierShift[]
+  sales             Order[]              @relation("OrderSeller")
+}
+
+enum ShiftStatus {
+  OPEN
+  CLOSED
+}
+
+/// Ca làm việc của thu ngân: mở ca với tiền đầu ca, kết ca đếm tiền thực tế để đối chiếu.
+model CashierShift {
+  id           String      @id @default(cuid())
+  userId       String
+  user         User        @relation(fields: [userId], references: [id])
+  status       ShiftStatus @default(OPEN)
+  openedAt     DateTime    @default(now())
+  closedAt     DateTime?
+  openingCash  Decimal     @default(0)
+  /// Tiền mặt hệ thống tính khi kết ca (đầu ca + thu − chi tiền mặt trong ca).
+  expectedCash Decimal?
+  /// Tiền mặt thực tế đếm được khi kết ca.
+  countedCash  Decimal?
+  /// Tổng hợp lúc kết ca (số đơn, doanh thu, theo phương thức) để báo cáo không bị đổi về sau.
+  summary      Json?
+  note         String?
+  closedById   String?
+  orders       Order[]
+
+  @@index([userId, status])
+  @@index([openedAt])
 }
 
 model Category {
@@ -341,6 +375,12 @@ model Order {
   pointsEarned  Int                  @default(0)
   /// Bảng giá áp dụng khi bán tại quầy.
   priceBookId   String?
+  /// Nhân viên bán (tính doanh số, hoa hồng).
+  sellerId      String?
+  seller        User?                @relation("OrderSeller", fields: [sellerId], references: [id])
+  /// Ca thu ngân lúc bán tại quầy.
+  shiftId       String?
+  shift         CashierShift?        @relation(fields: [shiftId], references: [id])
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
   items         OrderItem[]

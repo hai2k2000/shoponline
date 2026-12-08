@@ -71,7 +71,7 @@ export async function updateStoreSetting(tx: Prisma.TransactionClient, input: St
   return setting;
 }
 
-export type UserInput = { name: string; email: string; role: UserRole; status: RecordStatus; password?: string };
+export type UserInput = { name: string; email: string; role: UserRole; status: RecordStatus; password?: string; phone?: string | null; commissionPercent?: number };
 
 export async function upsertAdminUser(tx: Prisma.TransactionClient, mode: "create" | "update", input: UserInput, adminId: string, id?: string | null) {
   if (mode === "update" && !id) throw new AdminFormError("VALIDATION_ERROR", "Thiếu người dùng cần cập nhật.");
@@ -80,13 +80,14 @@ export async function upsertAdminUser(tx: Prisma.TransactionClient, mode: "creat
   if (mode === "create") {
     if (!input.password) throw new AdminFormError("VALIDATION_ERROR", "Thiếu mật khẩu.");
     assertAcceptablePassword(input.password);
-    const user = await tx.user.create({ data: { name: input.name, email: input.email, passwordHash: await bcrypt.hash(input.password, 10), role: input.role, status: input.status } });
+    const user = await tx.user.create({ data: { name: input.name, email: input.email, passwordHash: await bcrypt.hash(input.password, 10), role: input.role, status: input.status, phone: input.phone ?? null, commissionPercent: input.commissionPercent ?? 0 } });
     await tx.activityLog.create({ data: { userId: adminId, action: "CREATE", entityType: "User", entityId: user.id, description: `Tạo người dùng ${user.email}` } });
     return user;
   }
-  const before = await tx.user.findUnique({ where: { id: id! }, select: { name: true, email: true, role: true, status: true } });
-  const user = await tx.user.update({ where: { id: id! }, data: { name: input.name, email: input.email, role: input.role, status: input.status } });
-  const changes = diffChanges(before, user, { name: "Tên", email: "Email", role: "Vai trò", status: "Trạng thái" });
+  const before = await tx.user.findUnique({ where: { id: id! }, select: { name: true, email: true, role: true, status: true, phone: true, commissionPercent: true } });
+  const extra = { ...(input.phone !== undefined ? { phone: input.phone } : {}), ...(input.commissionPercent !== undefined ? { commissionPercent: input.commissionPercent } : {}) };
+  const user = await tx.user.update({ where: { id: id! }, data: { name: input.name, email: input.email, role: input.role, status: input.status, ...extra } });
+  const changes = diffChanges(before, user, { name: "Tên", email: "Email", role: "Vai trò", status: "Trạng thái", phone: "Điện thoại", commissionPercent: "% hoa hồng" });
   await tx.activityLog.create({ data: { userId: adminId, action: "UPDATE", entityType: "User", entityId: user.id, description: `Cập nhật người dùng ${user.email}`, changes: changes.length ? changes : undefined } });
   return user;
 }

@@ -23,6 +23,8 @@ export default async function UsersPage() {
         status: row.status,
         createdAt: row.createdAt.toISOString(),
         updatedAt: row.updatedAt.toISOString(),
+        phone: row.phone,
+        commissionPercent: Number(row.commissionPercent),
       }))}
     />
   );

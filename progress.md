@@ -1094,3 +1094,12 @@
 - Import (`/api/admin/products/import`): .xlsx or .csv up to 5MB / 2.000 rows, read by `src/lib/spreadsheet.ts` without new dependencies (zip central directory + inflate with an output cap). Preview first, commit only when no row has errors; upsert by "Mã hàng", missing categories created, stock changes go through `adjustStock` ("Import Excel"). The file travels as base64 in JSON to keep the JSON-only CSRF guard. Template CSV at GET of the same route.
 - `slugify` now maps đ/Đ to d (new slugs only).
 - Verified locally on Postgres 16: unit duplicate/SKU clash rejection, variant generation and re-run, price book date validation and group restriction, POS sale 2 Ly @ price book + 1 Thùng (stock 49 → 35), stock limit by unit, printed order lines, import preview/commit with errors, VN thousand separators, invalid and oversized files, lint, tsc, build, full smoke suite (18 scripts, new page added).
+
+## 2026-12-08 KiotViet-style Cashier Shifts, Staff Commission and Staff Report
+
+- Schema (migration `20261208000009_staff_shifts`): `CashierShift` (OPEN/CLOSED, opening cash, expected/counted cash, frozen summary), `Order.sellerId` + `Order.shiftId`, `User.phone` + `User.commissionPercent`. Existing orders get their seller from the `CREATE_ORDER` activity log.
+- `src/server/services/staff-service.ts`: open shift (one open shift per user, advisory lock), live shift summary (orders in shift, payments by method, cash vouchers and cash refunds by the cashier), close shift (expected vs counted, difference, ActivityLog), staff sales report (completed orders' goods value minus discount, minus refunds, × commission %).
+- POS: "Chưa mở ca · Mở ca" / "Ca từ … · Kết ca" button with open and close dialogs; POS and admin orders record the seller; POS sales are tied to the open shift (selling without a shift is still allowed).
+- `/admin/staff/shifts` (Ca làm việc, `finance:read`): range filter, stats, open/closed shifts with difference; accountants/managers can close a forgotten shift. `/admin/reports/staff` (Báo cáo nhân viên, `reports:read`): orders, sales, returns, net, commission per staff, CSV export. Shared GET `RangeFilter` component.
+- Users form: phone and commission % (0–100, validated).
+- Verified locally on Postgres 16: double open rejected, shift math 500.000 + 60.000 cash − 20.000 payment voucher = 540.000 (counted 550.000, +10.000), transfer excluded from cash, double close rejected, commission 2.5% of 2.747.000 = 68.675 matches SQL, invalid % rejected, lint, tsc, build, full smoke suite (18 scripts, 2 new pages added).
