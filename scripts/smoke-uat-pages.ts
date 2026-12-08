@@ -64,6 +64,8 @@ async function main() {
     ["/admin/tables", "Phòng bàn"],
     ["/admin/pos/tables", "Thu ngân phòng bàn"],
     ["/admin/kitchen", "Màn hình bếp"],
+    ["/admin/e-invoices", "Hóa đơn điện tử"],
+    ["/admin/settings/e-invoice", "Hóa đơn điện tử"],
     ["/admin/reports/staff", "Báo cáo nhân viên"],
     ["/admin/reports/sales", "Báo cáo bán hàng"],
     ["/admin/reports/products", "Báo cáo hàng hóa"],
