@@ -162,6 +162,25 @@ model User {
   commissionPercent Decimal              @default(0)
   shifts            CashierShift[]
   sales             Order[]              @relation("OrderSeller")
+  /// Chi nhánh được làm việc. Rỗng = tất cả chi nhánh.
+  branches          Branch[]             @relation("BranchUsers")
+}
+
+/// Chi nhánh / cửa hàng. Đơn hàng, ca thu ngân và phiếu thu chi được gắn chi nhánh để lọc báo cáo.
+model Branch {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  code      String?        @unique
+  address   String?
+  phone     String?
+  isDefault Boolean        @default(false)
+  status    RecordStatus   @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  users     User[]         @relation("BranchUsers")
+  orders    Order[]
+  shifts    CashierShift[]
+  vouchers  CashVoucher[]
 }
 
 enum ShiftStatus {
@@ -186,6 +205,8 @@ model CashierShift {
   summary      Json?
   note         String?
   closedById   String?
+  branchId     String?
+  branch       Branch?     @relation(fields: [branchId], references: [id])
   orders       Order[]
 
   @@index([userId, status])
@@ -381,6 +402,8 @@ model Order {
   /// Ca thu ngân lúc bán tại quầy.
   shiftId       String?
   shift         CashierShift?        @relation(fields: [shiftId], references: [id])
+  branchId      String?
+  branch        Branch?              @relation(fields: [branchId], references: [id])
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
   items         OrderItem[]
@@ -674,6 +697,8 @@ model CashVoucher {
   note        String?
   occurredAt  DateTime        @default(now())
   cancelledAt DateTime?
+  branchId    String?
+  branch      Branch?         @relation(fields: [branchId], references: [id])
   createdById String?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt

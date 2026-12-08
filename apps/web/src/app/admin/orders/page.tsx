@@ -1,13 +1,15 @@
 import { cookies } from "next/headers";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { SESSION_COOKIE } from "@/lib/session";
 import { OrdersClient } from "./OrdersClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
-  await requireAdminPageUser("orders:read", "/admin/orders");
+  const user = await requireAdminPageUser("orders:read", "/admin/orders");
+  const { branches } = await currentBranch(user);
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
@@ -16,6 +18,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       orderBy: [{ updatedAt: "desc" }],
       include: {
         customer: { select: { name: true } },
+        branch: { select: { name: true } },
         items: { select: { productId: true, productName: true, sku: true, quantity: true, salePrice: true, total: true } },
         payments: { select: { amount: true } },
         shipments: { select: { status: true, trackingCode: true, carrier: true, shippedAt: true, deliveredAt: true, createdAt: true }, orderBy: { createdAt: "desc" } },
@@ -39,10 +42,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       sessionToken={sessionToken}
       bank={setting}
       initialQuery={params.search || ""}
+      branches={branches.length > 1 ? branches.map((item) => ({ id: item.id, name: item.name })) : []}
       rows={orders.map((row) => ({
         id: row.id,
         orderCode: row.orderCode,
         channel: row.channel,
+        branchId: row.branchId,
+        branchName: row.branch?.name ?? null,
         customerName: row.customer?.name || "Khách lẻ",
         total: Number(row.total),
         paid: row.payments.reduce((sum, payment) => sum + Number(payment.amount), 0),

@@ -1103,3 +1103,13 @@
 - `/admin/staff/shifts` (Ca làm việc, `finance:read`): range filter, stats, open/closed shifts with difference; accountants/managers can close a forgotten shift. `/admin/reports/staff` (Báo cáo nhân viên, `reports:read`): orders, sales, returns, net, commission per staff, CSV export. Shared GET `RangeFilter` component.
 - Users form: phone and commission % (0–100, validated).
 - Verified locally on Postgres 16: double open rejected, shift math 500.000 + 60.000 cash − 20.000 payment voucher = 540.000 (counted 550.000, +10.000), transfer excluded from cash, double close rejected, commission 2.5% of 2.747.000 = 68.675 matches SQL, invalid % rejected, lint, tsc, build, full smoke suite (18 scripts, 2 new pages added).
+
+## 2026-12-08 KiotViet-style Branches (phase 1)
+
+- Schema (migration `20261208000010_branches`): `Branch` (name, code, address, phone, default flag, soft archive), user ↔ branch assignment (`_BranchUsers`), `branchId` on `Order`, `CashierShift`, `CashVoucher`. The migration creates the default branch (named after the store) and moves all existing orders, shifts and vouchers into it.
+- `src/server/services/branch-service.ts`: branches a user may use (assigned ones, all when none assigned, all for ADMIN), resolve current branch, save (with staff), set default, archive (not the default, not with an open shift). `src/lib/current-branch.ts` reads the `shoponline.branch` cookie.
+- Sidebar branch switcher (`POST /api/admin/branches/switch`, JSON, validates access). POS sales take the branch of the open shift (else the current branch); admin orders, new shifts and manual cash vouchers take the current branch.
+- `/admin/settings/branches` (Thiết lập > Chi nhánh): list with this month's sales and open shifts, editor with staff checklist, set default, archive. JSON API `/api/admin/branches` (`settings:write`, ActivityLog).
+- Branch filters: orders list, end-of-day report (sales only; cash and stock stay shop-wide, stated on the page), staff report, shifts page.
+- Not in this phase: per-branch stock and stock transfers between branches. Inventory is still one shared stock.
+- Verified locally on Postgres 16: create/duplicate branch, archive default rejected, archive with open shift rejected, switch to unknown branch rejected, POS sale tagged with the shift's branch then the new branch after opening a shift there, filtered pages render, lint, tsc, build, full smoke suite (18 scripts, new page added).

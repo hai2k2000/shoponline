@@ -4,6 +4,7 @@ import { hasPermission } from "@/lib/admin-api";
 import { AdminFormError } from "@/lib/admin-form";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { vnDateFromIso } from "@/lib/store-settings";
 import { cancelCashVoucher, createCashVoucher } from "@/server/services/cash-book-service";
 
@@ -36,12 +37,13 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Dữ liệu phiếu không hợp lệ." }, { status: 400 });
   const input = parsed.data;
 
+  const branch = await currentBranch(user);
   try {
     const voucher = await prisma.$transaction((tx) => {
       if (input.action === "cancel") return cancelCashVoucher(tx, input.id, user.id);
       // A past date is recorded at noon Vietnam time of that day; today keeps the current time.
       const occurredAt = input.occurredOn ? pastDay(input.occurredOn) : null;
-      return createCashVoucher(tx, { ...input, occurredAt }, user.id);
+      return createCashVoucher(tx, { ...input, occurredAt }, user.id, { branchId: branch.current?.id ?? null });
     });
     return NextResponse.json({ voucher: { id: voucher.id, code: voucher.code } });
   } catch (error) {

@@ -26,6 +26,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/price-books", title: "Bảng giá", table: true, createText: "Tạo bảng giá" },
   { path: "/admin/staff/shifts", title: "Ca làm việc", table: true },
   { path: "/admin/reports/staff", title: "Báo cáo nhân viên", table: true },
+  { path: "/admin/settings/branches", title: "Chi nhánh", table: true, createText: "Thêm chi nhánh" },
   { path: "/admin/customers/timeline", title: "CSKH", requireText: ["Tạo ghi chú", "Tìm kiếm"] },
   { path: "/admin/suppliers", title: "Quản lý nhà cung cấp", table: true, createText: "Tạo nhà cung cấp" },
   { path: "/admin/finance/expenses", title: "Quản lý chi phí", table: true, createText: "Tạo chi phí" },

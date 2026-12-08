@@ -19,6 +19,8 @@ export type PosSaleInput = {
   items: Array<{ productId: string; quantity: number; unitId?: string | null }>;
   /** Bảng giá áp dụng; empty = giá bán chung. */
   priceBookId?: string | null;
+  /** Chi nhánh đang làm việc (dùng khi chưa mở ca; có ca thì theo chi nhánh của ca). */
+  branchId?: string | null;
   customerId: string | null;
   discount: number;
   /** Loyalty points the customer spends on this order. */
@@ -135,6 +137,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       orderCode: code,
       sellerId: userId,
       shiftId: shift?.id ?? null,
+      branchId: shift?.branchId ?? input.branchId ?? null,
       customerId: customer?.id ?? null,
       subtotal,
       shippingFee: 0,

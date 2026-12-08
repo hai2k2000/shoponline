@@ -10,7 +10,7 @@ import type { BankInfo } from "@/lib/store-settings";
 
 type OrderItemRow = { productId: string | null; productName: string; sku: string | null; quantity: number; salePrice: number; total: number };
 type ShipmentSummaryRow = { status: string; trackingCode: string | null; carrier: string; shippedAt: string | null; deliveredAt: string | null; createdAt: string };
-type OrderRow = { id: string; orderCode: string; channel?: string; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
+type OrderRow = { id: string; orderCode: string; channel?: string; branchId?: string | null; branchName?: string | null; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type ProductOption = { id: string; name: string; sku: string; salePrice: number; available: number };
 type ModalState = { mode: "create" } | { mode: "detail"; row: OrderRow } | null;
@@ -19,10 +19,11 @@ type SortKey = "createdAt" | "total" | "customerName" | "orderStatus";
 const orderStatuses = ["NEW", "CONFIRMED", "PACKING", "SHIPPING", "COMPLETED", "CANCELLED", "RETURNED"];
 const pageSize = 12;
 
-export function OrdersClient({ rows, customers, products, sessionToken, bank = null, initialQuery = "" }: { rows: OrderRow[]; customers: CustomerOption[]; products: ProductOption[]; sessionToken: string; bank?: BankInfo | null; initialQuery?: string }) {
+export function OrdersClient({ rows, customers, products, sessionToken, bank = null, initialQuery = "", branches = [] }: { rows: OrderRow[]; customers: CustomerOption[]; products: ProductOption[]; sessionToken: string; bank?: BankInfo | null; initialQuery?: string; branches?: Array<{ id: string; name: string }> }) {
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
   const [payment, setPayment] = useState("");
+  const [branchId, setBranchId] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -34,10 +35,10 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
       .filter((row) => {
         const productsText = row.items.map((item) => item.productName).join(" ");
         const matchesTerm = !term || [row.orderCode, row.customerName, row.note || "", productsText].some((value) => value.toLowerCase().includes(term));
-        return matchesTerm && (!status || row.orderStatus === status) && (!payment || row.paymentStatus === payment);
+        return matchesTerm && (!status || row.orderStatus === status) && (!payment || row.paymentStatus === payment) && (!branchId || row.branchId === branchId);
       })
       .sort((left, right) => compareOrders(left, right, sortKey, sortDirection));
-  }, [payment, query, rows, sortDirection, sortKey, status]);
+  }, [branchId, payment, query, rows, sortDirection, sortKey, status]);
 
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -63,6 +64,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
         <SearchField value={query} onChange={(value) => { setQuery(value); setPage(1); }} placeholder="Mã đơn, khách hàng, sản phẩm, ghi chú" />
         <SelectField label="Trạng thái đơn" value={status} onChange={(value) => { setStatus(value); setPage(1); }}><option value="">Tất cả</option>{orderStatuses.map((item) => <option key={item} value={item}>{viOrderStatus(item)}</option>)}</SelectField>
         <SelectField label="Thanh toán" value={payment} onChange={(value) => { setPayment(value); setPage(1); }}><option value="">Tất cả</option><option value="UNPAID">Chưa thanh toán</option><option value="PARTIAL">Một phần</option><option value="PAID">Đã thanh toán</option><option value="REFUNDED">Đã hoàn tiền</option></SelectField>
+        {branches.length ? <SelectField label="Chi nhánh" value={branchId} onChange={(value) => { setBranchId(value); setPage(1); }}><option value="">Tất cả</option>{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField> : null}
       </FilterBar>
 
       {initialQuery ? (
@@ -92,7 +94,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.id} className="border-t border-slate-100 align-top hover:bg-slate-50/70">
-                <td className="px-4 py-3"><strong>{row.orderCode}</strong>{row.channel && row.channel !== "ADMIN" ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{channelLabel(row.channel)}</span> : null}<p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}</p></td>
+                <td className="px-4 py-3"><strong>{row.orderCode}</strong>{row.channel && row.channel !== "ADMIN" ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{channelLabel(row.channel)}</span> : null}<p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}{branches.length && row.branchName ? ` · ${row.branchName}` : ""}</p></td>
                 <td className="px-4 py-3"><span className="font-semibold">{row.customerName}</span><p className="mt-1 max-w-56 truncate text-xs text-slate-500">{row.note || "Chưa có ghi chú"}</p></td>
                 <td className="px-4 py-3"><div className="grid gap-1">{row.items.slice(0, 2).map((item) => <span key={`${row.id}-${item.productName}-${item.sku}`} className="text-slate-700">{item.productName} <span className="font-semibold">x{item.quantity}</span></span>)}{row.items.length > 2 ? <span className="text-xs text-slate-500">+{row.items.length - 2} sản phẩm khác</span> : null}</div></td>
                 <td className="px-4 py-3 font-semibold">{money(row.total)}</td>

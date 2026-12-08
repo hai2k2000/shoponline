@@ -7,7 +7,7 @@ import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-const tabs: SettingsTab[] = ["store", "sales", "payment", "loyalty", "print", "users", "period-lock", "audit"];
+const tabs: SettingsTab[] = ["store", "branches", "sales", "payment", "loyalty", "print", "users", "period-lock", "audit"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPageUser("settings:read", "/admin/settings");
@@ -17,11 +17,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [setting, activeUsers, todayLogs, printTemplates] = await Promise.all([
+  const [setting, activeUsers, todayLogs, printTemplates, branches] = await Promise.all([
     prisma.storeSetting.upsert({ where: { id: "default" }, create: { id: "default", storeName: "ShopOnline" }, update: {} }),
     prisma.user.count({ where: { status: "ACTIVE" } }),
     prisma.activityLog.count({ where: { createdAt: { gte: hoursAgo(24) } } }),
     prisma.printTemplate.count(),
+    prisma.branch.count({ where: { status: "ACTIVE" } }),
   ]);
 
   return (
@@ -30,7 +31,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       today={vnTodayIso()}
       sessionToken={sessionToken}
       notice={first(params.saved) ? { tone: "success", text: "Đã lưu thiết lập." } : first(params.message) ? { tone: "error", text: first(params.message) } : null}
-      stats={{ activeUsers, todayLogs, printTemplates }}
+      stats={{ activeUsers, todayLogs, printTemplates, branches }}
       setting={{
         storeName: setting.storeName,
         logo: setting.logo,

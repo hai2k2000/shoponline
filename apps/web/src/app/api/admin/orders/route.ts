@@ -4,6 +4,7 @@ import { moneyValue, optionalText, parseAdminForm, positiveIntValue, requiredTex
 import { prisma } from "@/lib/prisma";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { createAdminOrder } from "@/server/services/order-service";
+import { currentBranch } from "@/lib/current-branch";
 
 const orderFormSchema = z.object({
   productId: requiredText,
@@ -20,7 +21,8 @@ export async function POST(request: NextRequest) {
   if (!user) return response;
   try {
     const input = parseAdminForm(orderFormSchema, formData);
-    await prisma.$transaction((tx) => createAdminOrder(tx, input, user.id));
+    const branch = await currentBranch(user);
+    await prisma.$transaction((tx) => createAdminOrder(tx, input, user.id, branch.current?.id ?? null));
   } catch (error) {
     return redirectWithAdminError(request, "/admin/orders", error);
   }
