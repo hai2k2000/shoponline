@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards } from "lucide-react";
+import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -55,6 +55,7 @@ const navGroups: NavGroup[] = [
       { label: "Thanh toán", href: "/admin/finance/payments", icon: WalletCards, permission: "finance:read" },
       { label: "Chi phí", href: "/admin/finance/expenses", icon: ReceiptText, permission: "finance:read" },
       { label: "Công nợ", href: "/admin/finance/debts", icon: BarChart3, permission: "finance:read" },
+      { label: "Hóa đơn điện tử", href: "/admin/e-invoices", icon: FileCheck2, permission: "finance:read" },
       { label: "Báo cáo", href: "/admin/reports", icon: BarChart3, permission: "reports:read" },
       { label: "Báo cáo cuối ngày", href: "/admin/reports/end-of-day", icon: CalendarCheck, permission: "reports:read" },
       { label: "Báo cáo bán hàng", href: "/admin/reports/sales", icon: BarChart3, permission: "reports:read" },

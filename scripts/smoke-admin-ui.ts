@@ -33,6 +33,8 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/tables", title: "Phòng bàn", table: true, createText: "Thêm phòng/bàn" },
   { path: "/admin/pos/tables", title: "Thu ngân phòng bàn", requireText: ["Phòng bàn", "Thực đơn"] },
   { path: "/admin/kitchen", title: "Màn hình bếp", requireText: ["Chờ chế biến", "chờ cung ứng"] },
+  { path: "/admin/e-invoices", title: "Hóa đơn điện tử", table: true },
+  { path: "/admin/settings/e-invoice", title: "Hóa đơn điện tử", requireText: ["Nhà cung cấp", "Ký hiệu"] },
   { path: "/admin/reports/staff", title: "Báo cáo nhân viên", table: true },
   { path: "/admin/reports/sales", title: "Báo cáo bán hàng", requireText: ["Doanh thu thuần", "Xuất file"] },
   { path: "/admin/reports/products", title: "Báo cáo hàng hóa", requireText: ["Mối quan tâm", "Xuất file"] },

@@ -172,6 +172,7 @@ function OrderDetail({ row, bank, onClose }: { row: OrderRow; bank: BankInfo | n
       <div className="grid gap-4">
         <div className="flex flex-wrap gap-2">
           <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={printHref("ORDER", row.id)} target="_blank" rel="noopener">In hóa đơn</a>
+          {row.orderStatus === "COMPLETED" ? <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={`/admin/e-invoices?order=${encodeURIComponent(row.orderCode)}`}>Hóa đơn điện tử</a> : null}
           <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={paymentHref}>Mở thanh toán</a>
           <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={shipmentHref}>Mở vận đơn</a>
         </div>

@@ -46,6 +46,8 @@ const featureLabels: Record<string, string> = {
   DiningArea: "Khu vực phòng bàn",
   DiningTable: "Phòng bàn",
   TableOrder: "Gọi món tại bàn",
+  EInvoice: "Hóa đơn điện tử",
+  IntegrationSetting: "Kết nối dịch vụ",
   SupplierReturn: "Trả hàng nhập",
   RefundTransaction: "Hoàn tiền",
   Report: "Báo cáo",

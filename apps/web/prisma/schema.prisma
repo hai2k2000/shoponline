@@ -1014,3 +1014,59 @@ model TableOrderItem {
 
   @@index([kitchenStatus])
 }
+
+/// Kết nối dịch vụ bên ngoài (hóa đơn điện tử, tin nhắn Zalo/SMS). Thông tin bí mật được mã hóa (AES-256-GCM).
+model IntegrationSetting {
+  /// EINVOICE hoặc MESSAGING.
+  key         String   @id
+  provider    String   @default("NONE")
+  enabled     Boolean  @default(false)
+  /// Dùng môi trường thử nghiệm của nhà cung cấp.
+  sandbox     Boolean  @default(true)
+  /// Cấu hình không bí mật (mã số thuế, mẫu số, ký hiệu...).
+  config      Json?
+  /// Tài khoản, mật khẩu, khóa API: chuỗi đã mã hóa, không bao giờ gửi ra trình duyệt.
+  secrets     String?
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+enum EInvoiceStatus {
+  PENDING
+  ISSUED
+  FAILED
+  CANCELLED
+}
+
+/// Hóa đơn điện tử phát hành từ một đơn bán.
+model EInvoice {
+  id           String         @id @default(cuid())
+  orderId      String
+  status       EInvoiceStatus @default(PENDING)
+  provider     String
+  sandbox      Boolean        @default(true)
+  buyerName    String?
+  buyerTaxCode String?
+  buyerAddress String?
+  buyerEmail   String?
+  buyerPhone   String?
+  templateCode String?
+  series       String?
+  invoiceNo    String?
+  lookupCode   String?
+  vatRate      Int?
+  amount       Decimal        @default(0)
+  vatAmount    Decimal        @default(0)
+  totalAmount  Decimal        @default(0)
+  error        String?
+  providerRef  String?
+  issuedAt     DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+  createdById  String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([orderId])
+  @@index([status, createdAt])
+}
