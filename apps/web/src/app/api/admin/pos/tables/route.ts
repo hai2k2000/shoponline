@@ -1,8 +1,9 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
+import { dispatchQueuedMessages } from "@/server/services/messaging-service";
 import { addTabItems, cancelTab, moveTab, openTab, payTab, sendTabToKitchen, updateTabItem } from "@/server/services/table-service";
 
 const id = z.string().min(1).max(64);
@@ -44,7 +45,11 @@ export async function POST(request: NextRequest) {
           case "sendKitchen": return sendTabToKitchen(tx, input.tabId, user.id);
           case "move": return moveTab(tx, input.tabId, input.toTableId, user.id);
           case "cancel": return cancelTab(tx, input.tabId, input.reason || null, user.id).then(() => ({ ok: true }));
-          default: return { sale: await payTab(tx, input.tabId, { ...input, branchId }, user.id) };
+          default: {
+            const sale = await payTab(tx, input.tabId, { ...input, branchId }, user.id);
+            if (sale.customerName) after(() => dispatchQueuedMessages(prisma).catch((error) => console.error("Message dispatch failed", error)));
+            return { sale };
+          }
         }
       }, { timeout: 30_000 });
     },

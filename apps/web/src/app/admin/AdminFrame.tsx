@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards } from "lucide-react";
+import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -45,6 +45,7 @@ const navGroups: NavGroup[] = [
       { label: "Khách hàng", href: "/admin/customers", icon: Users, permission: "customers:read" },
       { label: "Nhóm khách hàng", href: "/admin/customers/groups", icon: Users, permission: "customers:read" },
       { label: "CSKH", href: "/admin/customers/timeline", icon: Bell, permission: "customers:read" },
+      { label: "Tin nhắn Zalo, SMS", href: "/admin/messages", icon: MessageSquareText, permission: "customers:read" },
       { label: "Nhà cung cấp", href: "/admin/suppliers", icon: Truck, permission: "suppliers:read" },
     ],
   },

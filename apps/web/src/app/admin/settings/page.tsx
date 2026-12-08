@@ -7,7 +7,7 @@ import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-const tabs: SettingsTab[] = ["store", "branches", "sales", "payment", "loyalty", "print", "einvoice", "users", "period-lock", "audit"];
+const tabs: SettingsTab[] = ["store", "branches", "sales", "payment", "loyalty", "print", "einvoice", "messaging", "users", "period-lock", "audit"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPageUser("settings:read", "/admin/settings");
@@ -17,13 +17,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
 
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [setting, activeUsers, todayLogs, printTemplates, branches, einvoice] = await Promise.all([
+  const [setting, activeUsers, todayLogs, printTemplates, branches, einvoice, messaging] = await Promise.all([
     prisma.storeSetting.upsert({ where: { id: "default" }, create: { id: "default", storeName: "ShopOnline" }, update: {} }),
     prisma.user.count({ where: { status: "ACTIVE" } }),
     prisma.activityLog.count({ where: { createdAt: { gte: hoursAgo(24) } } }),
     prisma.printTemplate.count(),
     prisma.branch.count({ where: { status: "ACTIVE" } }),
     prisma.integrationSetting.findUnique({ where: { key: "EINVOICE" }, select: { enabled: true, provider: true } }),
+    prisma.integrationSetting.findUnique({ where: { key: "MESSAGING" }, select: { enabled: true, provider: true } }),
   ]);
 
   return (
@@ -32,7 +33,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       today={vnTodayIso()}
       sessionToken={sessionToken}
       notice={first(params.saved) ? { tone: "success", text: "Đã lưu thiết lập." } : first(params.message) ? { tone: "error", text: first(params.message) } : null}
-      stats={{ activeUsers, todayLogs, printTemplates, branches, einvoice: einvoice?.enabled ? `Đang bật (${einvoice.provider === "MOCK" ? "thử nghiệm nội bộ" : einvoice.provider})` : "Chưa bật" }}
+      stats={{ activeUsers, todayLogs, printTemplates, branches, einvoice: einvoice?.enabled ? `Đang bật (${einvoice.provider === "MOCK" ? "thử nghiệm nội bộ" : einvoice.provider})` : "Chưa bật", messaging: messaging?.enabled ? `Đang bật (${messaging.provider === "MOCK" ? "hộp thư thử nghiệm" : messaging.provider})` : "Chưa bật" }}
       setting={{
         storeName: setting.storeName,
         logo: setting.logo,

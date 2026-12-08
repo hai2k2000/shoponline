@@ -39,7 +39,7 @@ export async function getIntegration(db: Prisma.TransactionClient, key: Integrat
 export async function saveIntegration(
   tx: Prisma.TransactionClient,
   key: IntegrationKey,
-  input: { provider: string; enabled: boolean; sandbox: boolean; config: Record<string, string | number | boolean | null>; secrets: Record<string, string | null> },
+  input: { provider: string; enabled: boolean; sandbox: boolean; config: Record<string, unknown>; secrets: Record<string, string | null> },
   options: { providers: string[]; secretFields: (provider: string) => SecretField[]; label: string },
   userId: string,
 ) {
@@ -59,8 +59,8 @@ export async function saveIntegration(
   for (const name of Object.keys(secrets)) if (!allowed.has(name)) delete secrets[name];
   await tx.integrationSetting.upsert({
     where: { key },
-    update: { provider: input.provider, enabled: input.enabled, sandbox: input.sandbox, config: input.config, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null, updatedById: userId },
-    create: { key, provider: input.provider, enabled: input.enabled, sandbox: input.sandbox, config: input.config, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null, updatedById: userId },
+    update: { provider: input.provider, enabled: input.enabled, sandbox: input.sandbox, config: input.config as Prisma.InputJsonObject, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null, updatedById: userId },
+    create: { key, provider: input.provider, enabled: input.enabled, sandbox: input.sandbox, config: input.config as Prisma.InputJsonObject, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null, updatedById: userId },
   });
   const parts = [
     current.provider !== input.provider ? `nhà cung cấp ${current.provider} → ${input.provider}` : "",

@@ -1070,3 +1070,40 @@ model EInvoice {
   @@index([orderId])
   @@index([status, createdAt])
 }
+
+enum MessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+/// Tin nhắn Zalo ZNS / SMS gửi cho khách (hàng đợi và nhật ký gửi).
+model MessageLog {
+  id          String        @id @default(cuid())
+  /// ZNS, SMS hoặc TEST (hộp thư thử nghiệm).
+  channel     String
+  provider    String
+  /// ORDER_COMPLETED, BIRTHDAY, MANUAL.
+  event       String
+  customerId  String?
+  orderId     String?
+  phone       String
+  content     String?
+  templateId  String?
+  params      Json?
+  status      MessageStatus @default(QUEUED)
+  attempts    Int           @default(0)
+  error       String?
+  providerRef String?
+  /// Chống gửi trùng, ví dụ "BIRTHDAY:<khách>:2026" hoặc "ORDER_COMPLETED:<đơn>".
+  dedupeKey   String?       @unique
+  createdById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  sentAt      DateTime?
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
