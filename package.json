@@ -48,5 +48,9 @@
     "smoke:business-uat": "tsx scripts/smoke-business-uat.ts",
     "smoke:vietnamese-data": "tsx scripts/smoke-vietnamese-data.ts",
     "smoke:product-flow": "tsx scripts/smoke-product-flow.ts"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "deepmerge-ts": "8.0.2"
   }
 }
