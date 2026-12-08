@@ -33,7 +33,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/promotions", title: "Khuyến mãi", table: true, createText: "Tạo mã" },
   { path: "/admin/reports", title: "Báo cáo", requireText: ["Doanh thu", "Lợi nhuận"] },
   { path: "/admin/users", title: "Quản lý người dùng", table: true, createText: "Tạo người dùng" },
-  { path: "/admin/settings", title: "Cài đặt cửa hàng", requireText: ["Lưu cài đặt", "Chính sách tồn kho"] },
+  { path: "/admin/settings", title: "Thiết lập", requireText: ["Thông tin cửa hàng", "Thanh toán mã QR", "Khóa sổ"] },
   { path: "/admin/audit", title: "Lịch sử thao tác", table: true, requireText: ["Bộ lọc", "Chức năng", "Xuất file CSV"] },
   { path: "/admin/automation", title: "Tự động hóa vận hành", requireText: ["Lịch sử chạy automation", "Tổng lần chạy"] },
   { path: "/admin/system", title: "System status", requireText: ["release:readiness", "Business data snapshot", "Operator UAT checklist"] },

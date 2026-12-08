@@ -49,12 +49,12 @@ const navGroups: NavGroup[] = [
   {
     label: "Hệ thống",
     items: [
-      { label: "Nhật ký", href: "/admin/audit", icon: ShieldCheck, permission: "system:read" },
+      { label: "Lịch sử thao tác", href: "/admin/audit", icon: ShieldCheck, permission: "system:read" },
       { label: "Thông báo", href: "/admin/notifications", icon: Bell, permission: "notifications:read" },
       { label: "Automation", href: "/admin/automation", icon: Settings, permission: "system:read" },
       { label: "System", href: "/admin/system", icon: ShieldCheck, permission: "system:read" },
       { label: "Người dùng", href: "/admin/users", icon: Users, permission: "users:read" },
-      { label: "Cài đặt", href: "/admin/settings", icon: Settings, permission: "settings:read" },
+      { label: "Thiết lập", href: "/admin/settings", icon: Settings, permission: "settings:read" },
     ],
   },
 ];

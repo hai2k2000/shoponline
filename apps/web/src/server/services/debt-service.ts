@@ -1,5 +1,6 @@
 import type { DebtStatus, DebtType, Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { assertPeriodOpen } from "@/server/services/period-lock";
 
 export type DebtCreateInput = {
   type: DebtType;
@@ -59,6 +60,9 @@ export async function createDebt(tx: Prisma.TransactionClient, input: DebtCreate
 
 export async function updateDebt(tx: Prisma.TransactionClient, input: DebtUpdateInput, userId: string) {
   await lockDebtForUpdate(tx, input.id);
+  const existing = await tx.debt.findUnique({ where: { id: input.id }, select: { createdAt: true } });
+  if (!existing) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
+  await assertPeriodOpen(tx, existing.createdAt, "công nợ");
   validatePaidAmount(input.amount, input.paidAmount);
   const paidAmount = input.paidAmount;
   const debt = await tx.debt.update({
@@ -87,6 +91,7 @@ export async function closeDebt(tx: Prisma.TransactionClient, id: string, userId
   await lockDebtForUpdate(tx, id);
   const current = await tx.debt.findUnique({ where: { id } });
   if (!current) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
+  await assertPeriodOpen(tx, current.createdAt, "công nợ");
   const debt = await tx.debt.update({ where: { id }, data: { status: "CLOSED" } });
   await tx.activityLog.create({ data: { userId, action: "CLOSE", entityType: "Debt", entityId: debt.id, description: `Đóng công nợ ${debt.id}` } });
   return debt;

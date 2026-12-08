@@ -104,6 +104,11 @@ export function parseChanges(value: unknown): ActivityChange[] {
 
 export function formatChangeValue(value: string | null) {
   if (value === null) return "(trống)";
+  if (value === "true") return "Bật";
+  if (value === "false") return "Tắt";
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value)) {
+    return new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
+  }
   if (/^-?\d+(\.\d+)?$/.test(value) && value.length < 16) return new Intl.NumberFormat("vi-VN").format(Number(value));
   return value;
 }

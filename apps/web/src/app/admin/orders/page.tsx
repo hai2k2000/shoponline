@@ -11,7 +11,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [orders, customers, products] = await Promise.all([
+  const [orders, customers, products, setting] = await Promise.all([
     prisma.order.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
@@ -31,11 +31,13 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       orderBy: { name: "asc" },
       include: { inventory: true },
     }),
+    prisma.storeSetting.findUnique({ where: { id: "default" }, select: { bankBin: true, bankAccountNumber: true, bankAccountName: true } }),
   ]);
 
   return (
     <OrdersClient
       sessionToken={sessionToken}
+      bank={setting}
       initialQuery={params.search || ""}
       rows={orders.map((row) => ({
         id: row.id,

@@ -1023,3 +1023,14 @@
 - `/admin/audit` rebuilt KiotViet-style: left filter panel (keyword, staff, feature, action kind, time range presets or custom dates), server-side filtering + pagination (`src/server/services/audit-service.ts`), columns Nhân viên / Tính năng / Thời gian / Chi tiết with optional Thao tác / IP / Mã columns, click a row to expand details and before/after values. Defaults to today; `?search=` without range searches all time.
 - `/api/admin/audit/export` uses the same filters (defaults to all time) and adds feature, action kind, changes and IP columns; legacy `entityType` param still works.
 - Verified locally against Postgres 16: migrate deploy, `prisma migrate diff` clean, lint, tsc, build, login/logout/export/settings logging with IP, all filters, CSV export.
+
+## 2026-12-08 KiotViet-style Settings Hub
+
+- `/admin/settings` is now "Thiết lập": left menu grouped Quản lý / Tiện ích / Cửa hàng / Dữ liệu, settings search, one card per tab (`?tab=`), each section saved on its own (`section` form field). Posts without `section` keep the old all-fields behaviour.
+- Tabs: Bán hàng & kho (shipping fee; negative stock is always blocked), Thanh toán mã QR, Thông tin cửa hàng, Quản lý người dùng (link), Khóa sổ, Lịch sử thao tác (link).
+- `StoreSetting` gained `bankBin`, `bankAccountNumber`, `bankAccountName`, `periodLockEnabled`, `periodLockDate` (migration `20261208000002_store_setting_qr_period_lock`).
+- VietQR: `src/lib/store-settings.ts` builds img.vietqr.io Quick Link images; `VietQrBox` shows a transfer QR with amount + order code on the admin order detail and `/tracking` when money is still owed.
+- Khóa sổ: `assertPeriodOpen` blocks updating/archiving expenses, receiving/cancelling purchase orders, updating/closing debts created on or before the lock date (Vietnam time). Sales orders are not covered, like KiotViet.
+- Settings changes are logged per section with before/after values.
+- Smoke page checks updated for the new titles.
+- Verified locally on Postgres 16: migrations, lint, tsc, build, section saves + validation, period lock blocks an old expense and allows a new one, QR on tracking.

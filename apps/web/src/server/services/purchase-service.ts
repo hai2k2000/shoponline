@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { importStock } from "@/server/services/inventory-service";
+import { assertPeriodOpen } from "@/server/services/period-lock";
 
 export type CreatePurchaseInput = {
   productId: string;
@@ -51,6 +52,7 @@ export async function updatePurchaseOrderStatus(tx: Prisma.TransactionClient, id
   const purchase = await tx.purchaseOrder.findUnique({ where: { id }, include: { items: true } });
   if (!purchase) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn nhập.");
   if (["RECEIVED", "CANCELLED"].includes(purchase.status)) return purchase;
+  await assertPeriodOpen(tx, purchase.createdAt, "đơn nhập hàng");
 
   if (status === "RECEIVED") {
     for (const item of purchase.items) {

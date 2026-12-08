@@ -1,6 +1,7 @@
 import { EmptyPanel, Field, inputClass, money, PageIntro, StatusPill, StoreButton, StoreShell } from "@/components/public/ui";
 import { requireActivePageSession } from "@/lib/page-session";
 import { prisma } from "@/lib/prisma";
+import { VietQrBox } from "@/components/VietQrBox";
 import { findTrackingOrder } from "@/server/services/tracking-service";
 
 export const dynamic = "force-dynamic";
@@ -56,6 +57,8 @@ export default async function TrackingPage({ searchParams }: { searchParams: Pro
             <SummaryBox label="Còn phải thu" value={money(order.remaining)} tone="amber" />
             <SummaryBox label="Vận đơn" value={order.latestShipment ? viShipmentStatus(order.latestShipment.status) : "Chưa có"} tone="slate" />
           </div>
+
+          {!["CANCELLED", "RETURNED"].includes(order.orderStatus) ? <VietQrBox bank={setting} amount={order.remaining} orderCode={order.orderCode} /> : null}
 
           {order.latestShipment ? (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
