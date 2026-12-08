@@ -1144,3 +1144,13 @@
 
 - New stock document type `INTERNAL_USE` (migration `20261208000013_internal_use`), page `/admin/internal-uses` (Kho và hàng hóa > Xuất dùng nội bộ) on the shared stock-doc screen: draft, complete (exports stock at cost from the current branch), cancel (puts stock back), purpose list (dùng cho cửa hàng, pha chế/thử món, quà tặng/hàng mẫu, đào tạo, khác), print title "PHIẾU XUẤT DÙNG NỘI BỘ", ActivityLog entity "Xuất dùng nội bộ", end-of-day stock row. "Dùng nội bộ" removed from write-off reasons.
 - Verified locally: complete 30 → 28 with EXPORT transaction "Xuất dùng nội bộ XDNB…", cancel back to 30, print, lint, tsc, build, full smoke suite (new page added to both page lists).
+
+## 2026-12-08 KiotViet-style reports
+
+- `src/server/services/kv-report-service.ts` with shared rules: sales invoices are COMPLETED or RETURNED orders by creation date (VN time); revenue = goods − order discount (no shipping); returns = refunds by refund date; cost of goods = cost at sale of COMPLETED orders (RETURNED orders were restocked).
+- Pages (Báo cáo group, `reports:read`, range + branch filters, CSV export through the shared `ReportTable`):
+  - `/admin/reports/sales` Báo cáo bán hàng: by day, hour of day or weekday; invoices, revenue, returns, net revenue, cost, gross profit.
+  - `/admin/reports/products` Báo cáo hàng hóa: "Bán hàng" (per product sold/returned quantity, revenue with the order discount spread, cost, profit) and "Xuất nhập tồn" (opening, in, out, closing from inventory transactions; branch view counts transfers; values at current cost).
+  - `/admin/reports/channels` Báo cáo kênh bán hàng: POS / website / admin orders with share of net revenue.
+  - `/admin/reports/finance` Báo cáo tài chính: monthly business result (revenue, deductions, net revenue, cost, gross profit, expenses incl. write-offs / internal use / stocktake shortage at cost and other payment vouchers, other income incl. shipping fees / other receipt vouchers / stocktake surplus, net profit). Supplier payments, owner withdrawals, customer debt collection and capital are not P&L.
+- Verified locally against SQL: invoices 89, revenue 6.767.000, cost 2.131.000; stock movement closing equals current stock (1.133) and opening = closing − in + out; finance net profit 4.636.000 − 245.000 + 564.000 = 4.955.000; lint, tsc, build, full smoke suite (5 new report views added).
