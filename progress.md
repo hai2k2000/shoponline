@@ -1132,3 +1132,8 @@
 - Prisma 7 changes to remember: `migrate dev` no longer runs `generate` or the seed (run `npm run prisma:generate` / `npx prisma db seed`); `migrate diff` uses `--to-schema prisma/schema.prisma` and takes the shadow DB from `SHADOW_DATABASE_URL`.
 - Lockfile regenerated from scratch so the `effect` override reaches Prisma 7's `@prisma/config` (npm kept the vulnerable pinned copy otherwise). npm audit: 0 vulnerabilities.
 - Verified: fresh database `migrate deploy` (25 migrations) + seed, `migrate diff` empty, `npm ci` + `check:ci` (generate, lint, build, audit), standalone server health check, full smoke suite (18 scripts) against the Prisma 7 build, P2002 and row-lock flows (stock transfer) unchanged.
+
+## 2026-12-08 KiotViet-style internal use (Xuất dùng nội bộ)
+
+- New stock document type `INTERNAL_USE` (migration `20261208000013_internal_use`), page `/admin/internal-uses` (Kho và hàng hóa > Xuất dùng nội bộ) on the shared stock-doc screen: draft, complete (exports stock at cost from the current branch), cancel (puts stock back), purpose list (dùng cho cửa hàng, pha chế/thử món, quà tặng/hàng mẫu, đào tạo, khác), print title "PHIẾU XUẤT DÙNG NỘI BỘ", ActivityLog entity "Xuất dùng nội bộ", end-of-day stock row. "Dùng nội bộ" removed from write-off reasons.
+- Verified locally: complete 30 → 28 with EXPORT transaction "Xuất dùng nội bộ XDNB…", cancel back to 30, print, lint, tsc, build, full smoke suite (new page added to both page lists).

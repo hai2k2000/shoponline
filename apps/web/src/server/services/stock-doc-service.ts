@@ -8,6 +8,7 @@ import { assertPeriodOpen } from "@/server/services/period-lock";
  * - Kiểm kho (STOCKTAKE): đếm tồn thực tế, "Hoàn thành" cân bằng kho về số thực tế.
  * - Xuất hủy (WRITE_OFF): hàng hỏng/hết hạn, trừ kho theo giá vốn.
  * - Trả hàng nhập (SUPPLIER_RETURN): trả lại nhà cung cấp, trừ kho, ghi tiền NCC hoàn lại.
+ * - Xuất dùng nội bộ (INTERNAL_USE): hàng dùng cho cửa hàng (pha chế thử, quà tặng...), trừ kho theo giá vốn.
  * Phiếu tạm (DRAFT) chưa đụng tới kho; mọi thay đổi tồn đều qua inventory-service nên luôn có InventoryTransaction và không bao giờ âm.
  */
 
@@ -15,7 +16,10 @@ export const STOCK_DOC_META: Record<StockDocType, { prefix: string; label: strin
   STOCKTAKE: { prefix: "KK", label: "phiếu kiểm kho", entityType: "Stocktake", path: "/admin/stocktakes" },
   WRITE_OFF: { prefix: "XH", label: "phiếu xuất hủy", entityType: "WriteOff", path: "/admin/write-offs" },
   SUPPLIER_RETURN: { prefix: "THN", label: "phiếu trả hàng nhập", entityType: "SupplierReturn", path: "/admin/supplier-returns" },
+  INTERNAL_USE: { prefix: "XDNB", label: "phiếu xuất dùng nội bộ", entityType: "InternalUse", path: "/admin/internal-uses" },
 };
+
+const EXPORT_NOTES: Record<StockDocType, string> = { STOCKTAKE: "Cân bằng kho", WRITE_OFF: "Xuất hủy", SUPPLIER_RETURN: "Trả hàng nhập", INTERNAL_USE: "Xuất dùng nội bộ" };
 
 export type StockDocItemInput = { productId: string; quantity?: number | null; actualQuantity?: number | null; unitCost?: number | null };
 
@@ -164,7 +168,7 @@ export async function completeStockDocument(tx: Prisma.TransactionClient, id: st
       await tx.stockDocumentItem.update({ where: { id: item.id }, data: { systemQuantity: result.beforeQuantity, quantity: diff, total: diff * unitCost } });
       updated.push({ quantity: diff, total: diff * unitCost });
     } else {
-      const note = doc.type === "WRITE_OFF" ? `Xuất hủy ${doc.code}` : `Trả hàng nhập ${doc.code}`;
+      const note = `${EXPORT_NOTES[doc.type]} ${doc.code}`;
       const result = await exportAvailableStock(tx, { productId: item.productId, quantity: item.quantity, type: "EXPORT", note, branchId: doc.branchId });
       await tx.stockDocumentItem.update({ where: { id: item.id }, data: { systemQuantity: result.beforeQuantity } });
       updated.push({ quantity: item.quantity, total: Number(item.total) });

@@ -16,7 +16,7 @@ const text = (max: number) => z.string().trim().max(max).nullable().default(null
 const saveSchema = z.object({
   action: z.literal("save"),
   id: id.nullable().default(null),
-  type: z.enum(["STOCKTAKE", "WRITE_OFF", "SUPPLIER_RETURN"]),
+  type: z.enum(["STOCKTAKE", "WRITE_OFF", "SUPPLIER_RETURN", "INTERNAL_USE"]),
   supplierId: id.nullable().default(null),
   purchaseOrderId: id.nullable().default(null),
   reason: text(120),

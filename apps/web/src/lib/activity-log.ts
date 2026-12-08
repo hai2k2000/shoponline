@@ -39,6 +39,7 @@ const featureLabels: Record<string, string> = {
   Stocktake: "Kiểm kho",
   StockTransfer: "Chuyển hàng",
   WriteOff: "Xuất hủy",
+  InternalUse: "Xuất dùng nội bộ",
   SupplierReturn: "Trả hàng nhập",
   RefundTransaction: "Hoàn tiền",
   Report: "Báo cáo",

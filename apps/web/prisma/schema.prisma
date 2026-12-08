@@ -42,6 +42,8 @@ enum StockDocType {
   STOCKTAKE
   WRITE_OFF
   SUPPLIER_RETURN
+  /// Xuất dùng nội bộ: hàng lấy ra dùng cho cửa hàng, tính vào chi phí theo giá vốn.
+  INTERNAL_USE
 }
 
 enum StockDocStatus {

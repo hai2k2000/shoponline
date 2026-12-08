@@ -25,6 +25,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/customers/groups", title: "Nhóm khách hàng", table: true, createText: "Tạo nhóm" },
   { path: "/admin/price-books", title: "Bảng giá", table: true, createText: "Tạo bảng giá" },
   { path: "/admin/stock-transfers", title: "Chuyển hàng", table: true },
+  { path: "/admin/internal-uses", title: "Xuất dùng nội bộ", table: true, createText: "Xuất dùng nội bộ" },
   { path: "/admin/staff/shifts", title: "Ca làm việc", table: true },
   { path: "/admin/reports/staff", title: "Báo cáo nhân viên", table: true },
   { path: "/admin/settings/branches", title: "Chi nhánh", table: true, createText: "Thêm chi nhánh" },
