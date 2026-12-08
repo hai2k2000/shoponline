@@ -1,77 +1,261 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { AdminPage, Button, DataPanel, EmptyState, FilterBar, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge } from "@/components/admin/ui";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Columns3, Download, Filter, Search } from "lucide-react";
+import { AdminPage, EmptyState, PageHeader } from "@/components/admin/ui";
+import { formatChangeValue, type ActivityChange } from "@/lib/activity-log";
 
-type AuditRow = { id: string; user: string | null; action: string; entityType: string; entityId: string | null; description: string | null; createdAt: string };
-type SortKey = "createdAt" | "user" | "action" | "entityType" | "entityId";
+type Option = { value: string; label: string };
+type AuditRow = {
+  id: string;
+  user: string;
+  feature: string;
+  kind: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  description: string | null;
+  ipAddress: string | null;
+  changes: ActivityChange[];
+  createdAt: string;
+};
+type Filters = { search: string; userId: string; feature: string; kind: string; range: string; from: string; to: string };
+type OptionalColumn = "kind" | "ipAddress" | "entityId";
 
-const pageSize = 15;
+const optionalColumns: { key: OptionalColumn; label: string }[] = [
+  { key: "kind", label: "Thao tác" },
+  { key: "ipAddress", label: "Địa chỉ IP" },
+  { key: "entityId", label: "Mã đối tượng" },
+];
+const columnStorageKey = "shoponline.audit.columns";
 
-export function AuditClient({ rows }: { rows: AuditRow[] }) {
-  const [query, setQuery] = useState("");
-  const [entityType, setEntityType] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("createdAt");
-  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<AuditRow | null>(null);
-  const [todayKey] = useState(() => new Date().toDateString());
+const fieldClass = "h-9 w-full rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
-  const entityTypes = useMemo(() => Array.from(new Set(rows.map((row) => row.entityType))).sort((a, b) => a.localeCompare(b, "vi")), [rows]);
-  const filtered = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    return rows
-      .filter((row) => {
-        const matchesTerm = !term || [row.user || "", row.action, row.entityType, row.entityId || "", row.description || ""].some((value) => value.toLowerCase().includes(term));
-        return matchesTerm && (!entityType || row.entityType === entityType);
-      })
-      .sort((left, right) => compareAudit(left, right, sortKey, sortDirection));
-  }, [entityType, query, rows, sortDirection, sortKey]);
+export function AuditClient({ rows, filters, total, page, pageCount, baseQuery, allTimeQuery, users, features, kinds, ranges }: {
+  rows: AuditRow[];
+  filters: Filters;
+  total: number;
+  page: number;
+  pageCount: number;
+  baseQuery: string;
+  allTimeQuery: string;
+  users: Option[];
+  features: Option[];
+  kinds: Option[];
+  ranges: Option[];
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [rangeMode, setRangeMode] = useState<"preset" | "custom">(filters.range === "custom" ? "custom" : "preset");
+  const [columns, setColumns] = useState<OptionalColumn[]>(["kind"]);
+  const [columnMenu, setColumnMenu] = useState(false);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visibleRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
-  const today = rows.filter((row) => new Date(row.createdAt).toDateString() === todayKey).length;
-  const actorCount = new Set(rows.map((row) => row.user).filter(Boolean)).size;
-  const mutationCount = rows.filter((row) => !["READ", "VIEW"].includes(row.action.toUpperCase())).length;
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(columnStorageKey) || "null");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate a saved preference once after mount
+      if (Array.isArray(saved)) setColumns(saved.filter((key): key is OptionalColumn => optionalColumns.some((column) => column.key === key)));
+    } catch {
+      // ignore broken preference
+    }
+  }, []);
 
-  function resetPage() { setPage(1); }
+  function toggleColumn(key: OptionalColumn) {
+    const next = columns.includes(key) ? columns.filter((item) => item !== key) : [...columns, key];
+    setColumns(next);
+    window.localStorage.setItem(columnStorageKey, JSON.stringify(next));
+  }
+
+  function submit() {
+    formRef.current?.requestSubmit();
+  }
+
+  const shown = (key: OptionalColumn) => columns.includes(key);
+  const columnCount = 4 + columns.length;
+  const rangeLabel = filters.range === "custom" ? customRangeLabel(filters.from, filters.to) : ranges.find((range) => range.value === filters.range)?.label || "";
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Hệ thống / Nhật ký" title="Nhật ký hệ thống" description="Theo dõi thao tác quan trọng: đăng nhập, tạo đơn, nhập kho, thanh toán, hoàn tiền và thay đổi trạng thái." action={<a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold transition hover:bg-slate-50" href={`/api/admin/audit/export?${exportParams(query, entityType)}`}>Tải CSV</a>} />
+      <PageHeader eyebrow="Admin / Thiết lập / Dữ liệu" title="Lịch sử thao tác" description="Theo dõi tất cả thao tác của nhân viên trên ShopOnline: đăng nhập, thêm mới, cập nhật, xóa, xuất file." />
 
-      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Tổng log" value={rows.length} hint={`${filtered.length} đang hiển thị`} />
-        <StatCard label="Hôm nay" value={today} tone={today ? "blue" : "slate"} hint="Phát sinh trong ngày" />
-        <StatCard label="Người dùng" value={actorCount} tone="emerald" hint="Có thao tác ghi nhận" />
-        <StatCard label="Loại nghiệp vụ" value={entityTypes.length} tone="amber" hint={`${mutationCount} thao tác thay đổi`} />
-      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
+        <form ref={formRef} method="get" action="/admin/audit" className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-4">
+          <div className="flex items-center gap-2 text-sm font-semibold text-slate-900"><Filter className="size-4" />Bộ lọc</div>
 
-      <FilterBar resultText={`${filtered.length} / ${rows.length} log`}>
-        <SearchField value={query} onChange={(value) => { setQuery(value); resetPage(); }} placeholder="Người dùng, hành động, mô tả" />
-        <SelectField label="Nghiệp vụ" value={entityType} onChange={(value) => { setEntityType(value); resetPage(); }}><option value="">Tất cả</option>{entityTypes.map((item) => <option key={item} value={item}>{item}</option>)}</SelectField>
-        <SelectField label="Sắp xếp" value={`${sortKey}:${sortDirection}`} onChange={(value) => { const [key, direction] = value.split(":") as [SortKey, "asc" | "desc"]; setSortKey(key); setSortDirection(direction); resetPage(); }}><option value="createdAt:desc">Mới nhất</option><option value="createdAt:asc">Cũ nhất</option><option value="user:asc">Người dùng A-Z</option><option value="action:asc">Hành động A-Z</option><option value="entityType:asc">Nghiệp vụ A-Z</option></SelectField>
-      </FilterBar>
+          <FilterField label="Nội dung">
+            <span className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input name="search" defaultValue={filters.search} placeholder="Nhập từ khóa" aria-label="Tìm kiếm nội dung thao tác" className={`${fieldClass} pl-9`} />
+            </span>
+          </FilterField>
 
-      <DataPanel>
-        <table className="w-full min-w-[1120px] text-left text-sm">
-          <thead className="bg-slate-100 text-slate-600"><tr><SortableTh label="Thời gian" active={sortKey === "createdAt"} direction={sortDirection} onClick={() => toggleSort("createdAt", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} /><SortableTh label="Người dùng" active={sortKey === "user"} direction={sortDirection} onClick={() => toggleSort("user", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} /><SortableTh label="Hành động" active={sortKey === "action"} direction={sortDirection} onClick={() => toggleSort("action", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} /><SortableTh label="Nghiệp vụ" active={sortKey === "entityType"} direction={sortDirection} onClick={() => toggleSort("entityType", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} /><th className="px-4 py-3 font-semibold">Mô tả</th><SortableTh label="ID" active={sortKey === "entityId"} direction={sortDirection} onClick={() => toggleSort("entityId", sortKey, sortDirection, setSortKey, setSortDirection, resetPage)} /><th className="px-4 py-3 text-right font-semibold">Thao tác</th></tr></thead>
-          <tbody>{visibleRows.map((row) => <tr key={row.id} className="border-t border-slate-100 align-top hover:bg-slate-50/70"><td className="px-4 py-3 whitespace-nowrap">{dateText(row.createdAt)}</td><td className="px-4 py-3">{row.user || "Hệ thống"}</td><td className="px-4 py-3"><StatusBadge>{row.action}</StatusBadge></td><td className="px-4 py-3 font-semibold">{row.entityType}</td><td className="px-4 py-3"><span className="line-clamp-2 max-w-lg">{row.description || "-"}</span></td><td className="px-4 py-3 font-mono text-xs text-slate-500">{row.entityId || "-"}</td><td className="px-4 py-3 text-right"><Button variant="outline" onClick={() => setSelected(row)}>Xem</Button></td></tr>)}</tbody>
-        </table>
-        {!visibleRows.length ? <EmptyState title="Chưa có log phù hợp" description="Thử đổi bộ lọc, từ khóa tìm kiếm hoặc chờ hệ thống phát sinh thêm hoạt động." /> : null}
-        <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
-      </DataPanel>
-      {selected ? <AuditDetail row={selected} onClose={() => setSelected(null)} /> : null}
+          <FilterField label="Nhân viên">
+            <select name="user" defaultValue={filters.userId} onChange={submit} className={fieldClass}>
+              <option value="">Tất cả nhân viên</option>
+              {users.map((user) => <option key={user.value} value={user.value}>{user.label}</option>)}
+            </select>
+          </FilterField>
+
+          <FilterField label="Chức năng">
+            <select name="feature" defaultValue={filters.feature} onChange={submit} className={fieldClass}>
+              <option value="">Tất cả chức năng</option>
+              {features.map((feature) => <option key={feature.value} value={feature.value}>{feature.label}</option>)}
+            </select>
+          </FilterField>
+
+          <FilterField label="Thao tác">
+            <select name="kind" defaultValue={filters.kind} onChange={submit} className={fieldClass}>
+              <option value="">Tất cả thao tác</option>
+              {kinds.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+            </select>
+          </FilterField>
+
+          <fieldset className="grid gap-2">
+            <legend className="mb-1 text-xs font-semibold text-slate-700">Thời gian</legend>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={rangeMode === "preset"} onChange={() => setRangeMode("preset")} className="size-4 accent-teal-700" aria-label="Chọn nhanh" />
+              <select name={rangeMode === "preset" ? "range" : undefined} defaultValue={filters.range === "custom" ? "today" : filters.range} disabled={rangeMode !== "preset"} onChange={submit} className={fieldClass}>
+                {ranges.map((range) => <option key={range.value} value={range.value}>{range.label}</option>)}
+              </select>
+            </label>
+            <label className="flex items-start gap-2">
+              <input type="radio" checked={rangeMode === "custom"} onChange={() => setRangeMode("custom")} className="mt-2.5 size-4 accent-teal-700" aria-label="Lựa chọn khác" />
+              <span className="grid w-full gap-2">
+                {rangeMode === "custom" ? <input type="hidden" name="range" value="custom" /> : null}
+                <input type="date" name="from" defaultValue={filters.from} disabled={rangeMode !== "custom"} className={fieldClass} aria-label="Từ ngày" />
+                <input type="date" name="to" defaultValue={filters.to} disabled={rangeMode !== "custom"} className={fieldClass} aria-label="Đến ngày" />
+              </span>
+            </label>
+          </fieldset>
+
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+            <a href="/admin/audit" className="text-sm font-semibold text-teal-700 hover:underline">Đặt lại</a>
+            <button type="submit" className="inline-flex min-h-9 items-center rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 px-4 text-sm font-semibold text-white shadow-sm">Lọc</button>
+          </div>
+        </form>
+
+        <section className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+            <p className="text-sm text-slate-600"><strong className="text-slate-900">{total.toLocaleString("vi-VN")}</strong> thao tác · {rangeLabel}</p>
+            <div className="relative flex items-center gap-2">
+              <a href={`/api/admin/audit/export?${baseQuery}`} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"><Download className="size-4" />Xuất file CSV</a>
+              <button type="button" onClick={() => setColumnMenu((open) => !open)} className="inline-flex size-9 items-center justify-center rounded-md border border-slate-300 bg-white hover:bg-slate-50" aria-label="Chọn cột hiển thị" aria-expanded={columnMenu}><Columns3 className="size-4" /></button>
+              {columnMenu ? (
+                <div className="absolute right-0 top-11 z-20 grid w-52 gap-1 rounded-lg border border-slate-200 bg-white p-2 text-sm shadow-lg">
+                  {["Nhân viên", "Tính năng", "Thời gian", "Chi tiết"].map((label) => <label key={label} className="flex items-center gap-2 rounded px-2 py-1.5 text-slate-400"><input type="checkbox" checked disabled className="size-4" />{label}</label>)}
+                  {optionalColumns.map((column) => <label key={column.key} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-slate-50"><input type="checkbox" checked={shown(column.key)} onChange={() => toggleColumn(column.key)} className="size-4 accent-teal-700" />{column.label}</label>)}
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="bg-slate-100 text-xs text-slate-600">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Nhân viên</th>
+                  <th className="px-4 py-3 font-semibold">Tính năng</th>
+                  {shown("kind") ? <th className="px-4 py-3 font-semibold">Thao tác</th> : null}
+                  <th className="px-4 py-3 font-semibold">Thời gian</th>
+                  <th className="px-4 py-3 font-semibold">Chi tiết</th>
+                  {shown("ipAddress") ? <th className="px-4 py-3 font-semibold">Địa chỉ IP</th> : null}
+                  {shown("entityId") ? <th className="px-4 py-3 font-semibold">Mã đối tượng</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => {
+                  const open = expanded === row.id;
+                  return (
+                    <Fragment key={row.id}>
+                      <tr onClick={() => setExpanded(open ? null : row.id)} className={`cursor-pointer border-t border-slate-100 align-top ${open ? "bg-blue-50/60" : "hover:bg-slate-50"}`} aria-expanded={open}>
+                        <td className="px-4 py-3 font-medium">{row.user}</td>
+                        <td className="px-4 py-3">{row.feature}</td>
+                        {shown("kind") ? <td className="px-4 py-3 whitespace-nowrap">{row.kind}</td> : null}
+                        <td className="px-4 py-3 whitespace-nowrap">{dateText(row.createdAt)}</td>
+                        <td className="px-4 py-3"><span className="line-clamp-2">{row.description || row.action}</span>{row.changes.length ? <span className="mt-0.5 block text-xs text-slate-500">{row.changes.length} trường thay đổi</span> : null}</td>
+                        {shown("ipAddress") ? <td className="px-4 py-3 font-mono text-xs text-slate-500">{row.ipAddress || "-"}</td> : null}
+                        {shown("entityId") ? <td className="px-4 py-3 font-mono text-xs text-slate-500">{row.entityId || "-"}</td> : null}
+                      </tr>
+                      {open ? (
+                        <tr className="border-t border-blue-100 bg-white">
+                          <td colSpan={columnCount} className="px-4 pb-4 pt-2">
+                            <AuditDetail row={row} />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {!rows.length ? (
+            <div>
+              <EmptyState title={`Không có thao tác phù hợp${filters.range === "all" ? "" : ` trong ${rangeLabel.toLowerCase()}`}`} description="Thử đổi bộ lọc hoặc từ khóa tìm kiếm." />
+              {filters.range !== "all" ? <div className="-mt-6 pb-10 text-center"><a href={`/admin/audit?${allTimeQuery}`} className="inline-flex min-h-9 items-center rounded-md bg-teal-700 px-4 text-sm font-semibold text-white">Lọc toàn thời gian</a></div> : null}
+            </div>
+          ) : null}
+
+          {pageCount > 1 ? (
+            <nav className="flex items-center justify-between gap-3 border-t border-slate-100 px-4 py-3 text-sm" aria-label="Phân trang">
+              <span className="font-semibold text-slate-600">Trang {page} / {pageCount}</span>
+              <div className="flex gap-2">
+                <PageLink href={page > 1 ? `/admin/audit?${baseQuery}&page=${page - 1}` : null} label="Trang trước"><ChevronLeft className="size-4" /></PageLink>
+                <PageLink href={page < pageCount ? `/admin/audit?${baseQuery}&page=${page + 1}` : null} label="Trang sau"><ChevronRight className="size-4" /></PageLink>
+              </div>
+            </nav>
+          ) : null}
+        </section>
+      </div>
     </AdminPage>
   );
 }
 
-function AuditDetail({ row, onClose }: { row: AuditRow; onClose: () => void }) { return <ModalShell title="Chi tiết nhật ký" onClose={onClose} width="max-w-2xl"><div className="grid gap-3 md:grid-cols-2"><Info label="Thời gian" value={dateText(row.createdAt)} /><Info label="Người dùng" value={row.user || "Hệ thống"} /><Info label="Hành động" value={row.action} /><Info label="Nghiệp vụ" value={row.entityType} /><Info label="Entity ID" value={row.entityId || "-"} wide /><Info label="Mô tả" value={row.description || "-"} wide /></div></ModalShell>; }
-function Info({ label, value, wide }: { label: string; value: string; wide?: boolean }) { return <div className={`rounded-lg bg-slate-50 p-3 ${wide ? "md:col-span-2" : ""}`}><span className="text-xs font-semibold text-slate-500">{label}</span><strong className="mt-1 block break-words text-sm text-slate-900">{value}</strong></div>; }
-function SortableTh({ label, active, direction, onClick }: { label: string; active: boolean; direction: "asc" | "desc"; onClick: () => void }) { return <th className="px-4 py-3"><button className="inline-flex items-center gap-1 font-semibold" onClick={onClick}>{label}{active ? direction === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" /> : null}</button></th>; }
-function toggleSort(nextKey: SortKey, sortKey: SortKey, sortDirection: "asc" | "desc", setSortKey: (key: SortKey) => void, setSortDirection: (direction: "asc" | "desc") => void, resetPage: () => void) { resetPage(); if (nextKey === sortKey) setSortDirection(sortDirection === "asc" ? "desc" : "asc"); else { setSortKey(nextKey); setSortDirection(nextKey === "createdAt" ? "desc" : "asc"); } }
-function compareAudit(left: AuditRow, right: AuditRow, key: SortKey, direction: "asc" | "desc") { const modifier = direction === "asc" ? 1 : -1; if (key === "createdAt") return (new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()) * modifier; return String(left[key] || "").localeCompare(String(right[key] || ""), "vi") * modifier; }
-function dateText(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "medium" }).format(new Date(value)); }
-function exportParams(query: string, entityType: string) { const params = new URLSearchParams(); if (query.trim()) params.set("search", query.trim()); if (entityType) params.set("entityType", entityType); return params.toString(); }
+function AuditDetail({ row }: { row: AuditRow }) {
+  return (
+    <div className="grid gap-3 rounded-lg border border-blue-200 bg-white p-4">
+      <h3 className="text-sm font-semibold text-slate-900">Chi tiết</h3>
+      <p className="text-sm text-slate-700">{row.description || row.action}</p>
+      {row.changes.length ? (
+        <ul className="grid gap-1 text-sm">
+          {row.changes.map((change) => (
+            <li key={change.field} className="flex flex-wrap gap-x-2">
+              <span className="font-semibold text-slate-700">{change.label}:</span>
+              <span className="text-slate-500 line-through decoration-slate-300">{formatChangeValue(change.from)}</span>
+              <span aria-hidden className="text-slate-400">→</span>
+              <span className="font-medium text-slate-900">{formatChangeValue(change.to)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <dl className="grid gap-x-6 gap-y-1 text-xs text-slate-500 sm:grid-cols-2">
+        <div><dt className="inline font-semibold">Thao tác: </dt><dd className="inline">{row.kind} ({row.action})</dd></div>
+        <div><dt className="inline font-semibold">Địa chỉ IP: </dt><dd className="inline font-mono">{row.ipAddress || "-"}</dd></div>
+        <div><dt className="inline font-semibold">Đối tượng: </dt><dd className="inline">{row.entityType}</dd></div>
+        <div><dt className="inline font-semibold">Mã: </dt><dd className="inline break-all font-mono">{row.entityId || "-"}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+  return <label className="grid gap-1 text-xs font-semibold text-slate-700"><span>{label}</span>{children}</label>;
+}
+
+function PageLink({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
+  const className = "inline-flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white";
+  return href ? <a href={href} className={`${className} hover:bg-slate-50`} aria-label={label}>{children}</a> : <span className={`${className} opacity-50`} aria-label={label} aria-disabled>{children}</span>;
+}
+
+function dateText(value: string) {
+  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(value));
+}
+
+function customRangeLabel(from: string, to: string) {
+  const format = (value: string) => value.split("-").reverse().join("/");
+  if (from && to) return `${format(from)} - ${format(to)}`;
+  if (from) return `Từ ${format(from)}`;
+  if (to) return `Đến ${format(to)}`;
+  return "Toàn thời gian";
+}

@@ -409,7 +409,13 @@ model ActivityLog {
   entityType  String
   entityId    String?
   description String?
+  ipAddress   String?
+  changes     Json?
   createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, createdAt])
 }
 
 model Notification {

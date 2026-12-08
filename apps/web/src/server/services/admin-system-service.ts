@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import type { Prisma, RecordStatus, UserRole } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { diffChanges } from "@/lib/activity-log";
 
 const blockedPasswords = new Set(["123456", "shoponline@2026", "password", "admin123", "admin123456"]);
 
@@ -24,9 +25,21 @@ export async function createCustomerTimeline(tx: Prisma.TransactionClient, input
   return tx.customerTimeline.create({ data: { ...input, createdById: userId } });
 }
 
+const storeSettingChangeFields: Record<string, string> = {
+  storeName: "Tên cửa hàng",
+  logo: "Logo",
+  phone: "Số điện thoại",
+  email: "Email",
+  address: "Địa chỉ",
+  shippingFee: "Phí giao hàng mặc định",
+  inventoryStrategy: "Chính sách tồn kho",
+};
+
 export async function updateStoreSetting(tx: Prisma.TransactionClient, input: { storeName: string; logo: string | null; phone: string | null; email: string | null; address: string | null; shippingFee: number; inventoryStrategy: string }, userId: string) {
+  const before = await tx.storeSetting.findUnique({ where: { id: "default" } });
   const setting = await tx.storeSetting.upsert({ where: { id: "default" }, create: { id: "default", ...input }, update: input });
-  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "StoreSetting", entityId: setting.id, description: "Cập nhật cấu hình cửa hàng" } });
+  const changes = diffChanges(before, setting, storeSettingChangeFields);
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "StoreSetting", entityId: setting.id, description: "Cập nhật thông tin cửa hàng", changes: changes.length ? changes : undefined } });
   return setting;
 }
 
@@ -43,8 +56,10 @@ export async function upsertAdminUser(tx: Prisma.TransactionClient, mode: "creat
     await tx.activityLog.create({ data: { userId: adminId, action: "CREATE", entityType: "User", entityId: user.id, description: `Tạo người dùng ${user.email}` } });
     return user;
   }
+  const before = await tx.user.findUnique({ where: { id: id! }, select: { name: true, email: true, role: true, status: true } });
   const user = await tx.user.update({ where: { id: id! }, data: { name: input.name, email: input.email, role: input.role, status: input.status } });
-  await tx.activityLog.create({ data: { userId: adminId, action: "UPDATE", entityType: "User", entityId: user.id, description: `Cập nhật người dùng ${user.email}` } });
+  const changes = diffChanges(before, user, { name: "Tên", email: "Email", role: "Vai trò", status: "Trạng thái" });
+  await tx.activityLog.create({ data: { userId: adminId, action: "UPDATE", entityType: "User", entityId: user.id, description: `Cập nhật người dùng ${user.email}`, changes: changes.length ? changes : undefined } });
   return user;
 }
 

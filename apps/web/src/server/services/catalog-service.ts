@@ -1,3 +1,4 @@
+import { diffChanges } from "@/lib/activity-log";
 import type { Prisma, RecordStatus } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
@@ -83,6 +84,19 @@ export type ProductInput = {
   tags: string | null;
 };
 
+const productChangeFields: Record<string, string> = {
+  name: "Tên hàng",
+  sku: "Mã hàng",
+  categoryId: "Danh mục",
+  costPrice: "Giá vốn",
+  salePrice: "Giá bán",
+  promotionPrice: "Giá khuyến mãi",
+  status: "Trạng thái",
+  minStock: "Tồn tối thiểu",
+  thumbnail: "Ảnh đại diện",
+  shortDescription: "Mô tả ngắn",
+};
+
 export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create" | "update", input: ProductInput, userId: string, id?: string | null) {
   if (mode === "update" && !id) throw new AdminFormError("VALIDATION_ERROR", "Thiếu sản phẩm cần cập nhật.");
   const sku = await uniqueSku(tx, input.sku, id || undefined);
@@ -104,6 +118,7 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     metaDescription: input.metaDescription,
     tags: input.tags,
   };
+  const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;
   const product = mode === "create"
     ? await tx.product.create({
         data: {
@@ -113,7 +128,8 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
         },
       })
     : await tx.product.update({ where: { id: id! }, data });
-  await tx.activityLog.create({ data: { userId, action: mode === "create" ? "CREATE" : "UPDATE", entityType: "Product", entityId: product.id, description: `${mode === "create" ? "Tạo" : "Cập nhật"} sản phẩm ${product.name}` } });
+  const changes = diffChanges(before, product, productChangeFields);
+  await tx.activityLog.create({ data: { userId, action: mode === "create" ? "CREATE" : "UPDATE", entityType: "Product", entityId: product.id, description: `${mode === "create" ? "Tạo" : "Cập nhật"} sản phẩm ${product.name}`, changes: changes.length ? changes : undefined } });
   return product;
 }
 

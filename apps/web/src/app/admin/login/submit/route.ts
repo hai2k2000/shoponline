@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
   if (!valid) return NextResponse.redirect(loginUrl(request, next, "invalid"), 303);
 
   await prisma.activityLog.create({
-    data: { userId: user.id, action: "LOGIN", entityType: "User", entityId: user.id, description: "Đăng nhập quản trị" },
+    data: { userId: user.id, action: "LOGIN", entityType: "User", entityId: user.id, description: "Đăng nhập vào hệ thống" },
   });
 
   const response = NextResponse.redirect(new URL(next, originForRequest(request)), 303);

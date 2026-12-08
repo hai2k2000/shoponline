@@ -1012,3 +1012,14 @@
 - Updated `DEPLOYMENT.md` to link the operator handoff, document public route locking, readiness smoke, and smoke/UAT data cleanup.
 - Verified `npm run smoke:readiness`, `npm run smoke:prod`, and `npm run smoke:cleanup` dry-run on VPS.
 - Latest dry-run matched 97 smoke/UAT rows/actions after recent UAT/tracking smoke runs; no destructive cleanup was run.
+
+## 2026-12-08 KiotViet-style Activity Log
+
+- Reference: KiotViet FnB "Thiết lập > Lịch sử thao tác".
+- `ActivityLog` gained `ipAddress`, `changes` (JSON field diff) and createdAt/user/entityType indexes (migration `20261208000001_activity_log_ip_changes`).
+- `src/lib/prisma.ts` fills `ipAddress` for every `activityLog.create` from the request headers (`x-forwarded-for` / `x-real-ip`); scripts outside a request keep `null`.
+- New log events: `LOGOUT` on `/admin/logout`, `EXPORT_FILE` for every CSV export (via `csvExportResponse`, now async).
+- Field diffs recorded for product updates, store settings and admin user updates.
+- `/admin/audit` rebuilt KiotViet-style: left filter panel (keyword, staff, feature, action kind, time range presets or custom dates), server-side filtering + pagination (`src/server/services/audit-service.ts`), columns Nhân viên / Tính năng / Thời gian / Chi tiết with optional Thao tác / IP / Mã columns, click a row to expand details and before/after values. Defaults to today; `?search=` without range searches all time.
+- `/api/admin/audit/export` uses the same filters (defaults to all time) and adds feature, action kind, changes and IP columns; legacy `entityType` param still works.
+- Verified locally against Postgres 16: migrate deploy, `prisma migrate diff` clean, lint, tsc, build, login/logout/export/settings logging with IP, all filters, CSV export.

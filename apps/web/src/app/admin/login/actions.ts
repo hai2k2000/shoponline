@@ -36,7 +36,7 @@ export async function loginAction(_prevState: { error: string }, formData: FormD
 
   await setSessionCookie({ userId: user.id, email: user.email, role: user.role });
   await prisma.activityLog.create({
-    data: { userId: user.id, action: "LOGIN", entityType: "User", entityId: user.id, description: "Đăng nhập quản trị" },
+    data: { userId: user.id, action: "LOGIN", entityType: "User", entityId: user.id, description: "Đăng nhập vào hệ thống" },
   });
   redirect(safeRedirectPath(formData.get("next")));
 }
