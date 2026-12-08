@@ -73,7 +73,7 @@ export function StatusBadge({ children, tone = "slate" }: { children: ReactNode;
 }
 
 export function ModalShell({ title, children, footer, onClose, width = "max-w-3xl" }: { title: string; children: ReactNode; footer?: ReactNode; onClose: () => void; width?: string }) {
-  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"><section className={`grid max-h-[calc(100vh-2rem)] w-full ${width} overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl`}><div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="min-w-0 text-lg font-semibold text-slate-950">{title}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div><div className="overflow-y-auto p-5">{children}</div>{footer ? <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">{footer}</div> : null}</section></div>;
+  return <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4"><section className={`grid max-h-[calc(100vh-2rem)] w-full ${width} grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl`}><div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="min-w-0 text-lg font-semibold text-slate-950">{title}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div><div className="overflow-y-auto p-5">{children}</div>{footer ? <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">{footer}</div> : null}</section></div>;
 }
 
 export function Pagination({ page, pageCount, onPageChange }: { page: number; pageCount: number; onPageChange: (page: number) => void }) {
