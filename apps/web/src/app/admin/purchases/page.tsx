@@ -20,8 +20,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       },
     }),
     prisma.supplier.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true } }),
+    prisma.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, inventory: { select: { quantity: true } } } }),
   ]);
+  const debtIds = purchases.map((row) => row.debtId).filter((id): id is string => Boolean(id));
+  const debts = debtIds.length ? await prisma.debt.findMany({ where: { id: { in: debtIds } }, select: { id: true, amount: true, paidAmount: true } }) : [];
+  const debtById = new Map(debts.map((debt) => [debt.id, Number(debt.amount) - Number(debt.paidAmount)]));
 
   return (
     <PurchasesClient
@@ -31,14 +34,19 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         supplierId: row.supplier?.id || null,
         supplier: row.supplier?.name || "Chưa chọn",
         status: row.status,
+        subtotal: Number(row.subtotal),
+        discount: Number(row.discount),
+        shippingFee: Number(row.shippingFee),
         total: Number(row.total),
+        paidAmount: Number(row.paidAmount),
+        debtRemaining: row.debtId ? debtById.get(row.debtId) ?? 0 : 0,
         expectedAt: row.expectedAt?.toISOString() || null,
         receivedAt: row.receivedAt?.toISOString() || null,
         note: row.note,
         items: row.items.map((item) => ({ productId: item.productId, productName: item.productName, sku: item.sku, quantity: item.quantity, costPrice: Number(item.costPrice), total: Number(item.total) })),
       }))}
       suppliers={suppliers}
-      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice) }))}
+      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice), stock: row.inventory?.quantity || 0 }))}
       sessionToken={sessionToken}
       initialProductId={params.productId || ""}
       initialQuery={params.search || ""}

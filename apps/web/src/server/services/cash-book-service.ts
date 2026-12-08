@@ -143,8 +143,8 @@ export async function listCashEntries(db: Db, bounds: Bounds): Promise<CashEntry
       note: row.note,
       createdBy: userName(row.createdById),
       cancelled: Boolean(row.cancelledAt),
-      cancellable: !row.cancelledAt && !row.debtId,
-      link: row.debtId ? "/admin/finance/debts" : null,
+      cancellable: !row.cancelledAt && !row.debtId && !row.purchaseOrderId,
+      link: row.debtId ? "/admin/finance/debts" : row.purchaseOrderId ? `/admin/purchases?search=${encodeURIComponent(row.note?.split(" ").pop() || "")}` : null,
     })),
   ];
   return entries.sort((left, right) => right.occurredAt.localeCompare(left.occurredAt));
@@ -240,6 +240,7 @@ export async function cancelCashVoucher(tx: Prisma.TransactionClient, id: string
   if (!voucher) throw new AdminFormError("NOT_FOUND", "Không tìm thấy phiếu.");
   if (voucher.cancelledAt) return voucher;
   if (voucher.debtId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu sinh từ thanh toán công nợ, hãy điều chỉnh trong màn hình Công nợ.");
+  if (voucher.purchaseOrderId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu chi trả tiền đơn nhập hàng không hủy được ở Sổ quỹ.");
   await assertPeriodOpen(tx, voucher.occurredAt, "sổ quỹ");
   const cancelled = await tx.cashVoucher.update({ where: { id }, data: { cancelledAt: new Date() } });
   await tx.activityLog.create({ data: { userId, action: "CANCEL_CASH_VOUCHER", entityType: "CashVoucher", entityId: id, description: `Hủy phiếu ${voucher.code}` } });
