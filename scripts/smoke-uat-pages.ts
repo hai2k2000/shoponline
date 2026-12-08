@@ -53,6 +53,7 @@ async function main() {
     ["/admin/inventory", "Kho hàng"],
     ["/admin/orders", "Đơn hàng"],
     ["/admin/customers", "Khách hàng"],
+    ["/admin/customers/groups", "Nhóm khách hàng"],
     ["/admin/customers/timeline", "CSKH"],
     ["/admin/suppliers", "Nhà cung cấp"],
     ["/admin/finance/expenses", "Chi phí"],

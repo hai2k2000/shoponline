@@ -1,4 +1,5 @@
 import type { OrderStatus, Prisma } from "@prisma/client";
+import { earnOrderPoints, reverseOrderPoints } from "@/server/services/loyalty-service";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportReservedStock, importStock, releaseReservedStock, reserveStock } from "@/server/services/inventory-service";
 
@@ -84,6 +85,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
     }
     if (order.customerId) {
       await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: order.total } } });
+      await earnOrderPoints(tx, order, userId);
     }
   }
 
@@ -99,6 +101,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
       }
       if (order.customerId) {
         await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { decrement: 1 }, totalSpent: { decrement: order.total } } });
+        await reverseOrderPoints(tx, order, userId);
       }
     } else {
       await releaseOrderReservedStock(tx, order);

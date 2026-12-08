@@ -7,7 +7,7 @@ import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-const tabs: SettingsTab[] = ["store", "sales", "payment", "print", "users", "period-lock", "audit"];
+const tabs: SettingsTab[] = ["store", "sales", "payment", "loyalty", "print", "users", "period-lock", "audit"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPageUser("settings:read", "/admin/settings");
@@ -43,6 +43,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         bankAccountName: setting.bankAccountName,
         periodLockEnabled: setting.periodLockEnabled,
         periodLockDate: isoFromVnDate(setting.periodLockDate),
+        loyaltyEnabled: setting.loyaltyEnabled,
+        loyaltyEarnAmount: setting.loyaltyEarnAmount,
+        loyaltyPointValue: setting.loyaltyPointValue,
       }}
     />
   );

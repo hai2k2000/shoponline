@@ -3,12 +3,13 @@
 import { printHref } from "@/lib/print-templates";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Banknote, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
+import { Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number };
-type Customer = { id: string; name: string; phone: string | null };
+type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupName: string | null; groupDiscount: number };
+type Loyalty = { enabled: boolean; pointValue: number };
 type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type Sale = {
   orderId: string;
@@ -18,6 +19,10 @@ type Sale = {
   items: Array<{ name: string; sku: string; quantity: number; price: number; total: number }>;
   subtotal: number;
   discount: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  pointsEarned: number;
+  customerPoints: number | null;
   total: number;
   paid: number;
   debt: number;
@@ -39,7 +44,8 @@ function transferReference() {
   return `POS${now.slice(2, 4)}${now.slice(5, 7)}${now.slice(8, 10)}${now.slice(11, 13)}${now.slice(14, 16)}${now.slice(17, 19)}`;
 }
 
-export function PosClient({ products: initialProducts, customers, store, bank, cashier }: { products: Product[]; customers: Customer[]; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, loyalty, store, bank, cashier }: { products: Product[]; customers: Customer[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
+  const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
   const [cart, setCart] = useState<Array<{ productId: string; quantity: number }>>([]);
   const [query, setQuery] = useState("");
@@ -48,6 +54,8 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [discount, setDiscount] = useState(0);
+  const [groupDiscountOn, setGroupDiscountOn] = useState(false);
+  const [pointsToUse, setPointsToUse] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [cashReceived, setCashReceived] = useState<number | null>(null);
   const [payPartial, setPayPartial] = useState(false);
@@ -80,8 +88,13 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
   const lines = cart.map((line) => ({ ...line, product: productById.get(line.productId)! })).filter((line) => line.product);
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
   const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
-  const appliedDiscount = Math.min(Math.max(0, discount), subtotal);
-  const total = subtotal - appliedDiscount;
+  const groupDiscount = groupDiscountOn && customer?.groupDiscount ? Math.round((subtotal * customer.groupDiscount) / 100) : 0;
+  const appliedDiscount = Math.min(Math.max(0, groupDiscountOn ? groupDiscount : discount), subtotal);
+  const canUsePoints = loyalty.enabled && !!customer && customer.points > 0;
+  const maxPoints = canUsePoints ? Math.min(customer!.points, Math.floor((subtotal - appliedDiscount) / loyalty.pointValue)) : 0;
+  const pointsUsed = Math.min(pointsToUse, maxPoints);
+  const pointsDiscount = pointsUsed * loyalty.pointValue;
+  const total = subtotal - appliedDiscount - pointsDiscount;
   const payNow = payPartial && customer ? Math.min(Math.max(0, amountPaid), total) : total;
   const received = method === "CASH" ? cashReceived ?? payNow : payNow;
   const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
@@ -117,6 +130,8 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
     setCustomerId(null);
     setCustomerQuery("");
     setDiscount(0);
+    setGroupDiscountOn(false);
+    setPointsToUse(0);
     setMethod("CASH");
     setCashReceived(null);
     setPayPartial(false);
@@ -140,6 +155,7 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
           items: lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
           customerId,
           discount: appliedDiscount,
+          pointsUsed,
           paymentMethod: method,
           amountPaid: payNow,
           cashReceived: method === "CASH" ? received : null,
@@ -155,6 +171,8 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
       const sold = new Map(lines.map((line) => [line.productId, line.quantity]));
       setProducts((current) => current.map((product) => (sold.has(product.id) ? { ...product, available: product.available - sold.get(product.id)! } : product)));
       setSale(data.sale);
+      const soldTo = data.sale;
+      if (customerId && soldTo.customerPoints != null) setCustomers((current) => current.map((item) => (item.id === customerId ? { ...item, points: soldTo.customerPoints! } : item)));
     } catch {
       setError("Mất kết nối, đơn chưa được tạo. Vui lòng thử lại.");
     } finally {
@@ -226,8 +244,8 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
           <div className="relative border-b border-slate-100 p-3">
             {customer ? (
               <div className="flex items-center justify-between gap-2 rounded-md bg-teal-50 px-3 py-2 text-sm">
-                <span className="flex items-center gap-2"><User className="size-4 text-teal-700" /><strong>{customer.name}</strong>{customer.phone ? <span className="text-slate-500">{customer.phone}</span> : null}</span>
-                <button type="button" onClick={() => { setCustomerId(null); setPayPartial(false); }} aria-label="Bỏ chọn khách hàng" className="rounded p-1 hover:bg-teal-100"><X className="size-4" /></button>
+                <span className="flex flex-wrap items-center gap-2"><User className="size-4 text-teal-700" /><strong>{customer.name}</strong>{customer.phone ? <span className="text-slate-500">{customer.phone}</span> : null}{customer.groupName ? <span className="rounded-full bg-white px-2 text-xs text-teal-800">{customer.groupName}</span> : null}{loyalty.enabled ? <span className="text-xs text-slate-600">{customer.points} điểm</span> : null}{customer.birthdayToday ? <span className="flex items-center gap-1 text-xs font-semibold text-amber-700"><Cake className="size-3.5" />Sinh nhật hôm nay</span> : null}</span>
+                <button type="button" onClick={() => { setCustomerId(null); setPayPartial(false); setGroupDiscountOn(false); setPointsToUse(0); }} aria-label="Bỏ chọn khách hàng" className="rounded p-1 hover:bg-teal-100"><X className="size-4" /></button>
               </div>
             ) : (
               <label className="relative block">
@@ -237,7 +255,7 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
             )}
             {customerOpen && !customer ? (
               <ul className="absolute inset-x-3 top-14 z-20 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
-                {customerResults.map((item) => <li key={item.id}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setCustomerId(item.id); setCustomerOpen(false); setCustomerQuery(""); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"><span>{item.name}</span><span className="text-slate-500">{item.phone || ""}</span></button></li>)}
+                {customerResults.map((item) => <li key={item.id}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setCustomerId(item.id); setCustomerOpen(false); setCustomerQuery(""); setPointsToUse(0); setGroupDiscountOn(item.groupDiscount > 0); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"><span>{item.name}</span><span className="text-slate-500">{item.phone || ""}</span></button></li>)}
                 {!customerResults.length ? <li className="px-3 py-2 text-slate-500">Không tìm thấy khách hàng. Đơn sẽ bán cho khách lẻ.</li> : null}
               </ul>
             ) : null}
@@ -270,7 +288,11 @@ export function PosClient({ products: initialProducts, customers, store, bank, c
 
           <div className="grid gap-2 border-t border-slate-100 p-3 text-sm">
             <Row label={`Tổng tiền hàng (${itemCount})`} value={money(subtotal)} />
-            <label className="flex items-center justify-between gap-2"><span>Giảm giá</span><input value={discount || ""} onChange={(event) => setDiscount(Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Giảm giá" /></label>
+            <label className="flex items-center justify-between gap-2"><span>Giảm giá{groupDiscountOn && customer?.groupDiscount ? <span className="ml-1 text-xs text-teal-700">(nhóm {customer.groupName} {customer.groupDiscount}%)</span> : null}</span><input value={(groupDiscountOn ? groupDiscount : discount) || ""} onChange={(event) => { setGroupDiscountOn(false); setDiscount(Number(event.target.value.replace(/\D/g, "")) || 0); }} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Giảm giá" /></label>
+            {canUsePoints ? (
+              <label className="flex items-center justify-between gap-2"><span>Dùng điểm <span className="text-xs text-slate-500">(có {customer!.points}, tối đa {maxPoints})</span></span><input value={pointsToUse || ""} onChange={(event) => setPointsToUse(Math.min(maxPoints, Number(event.target.value.replace(/\D/g, "")) || 0))} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Dùng điểm" /></label>
+            ) : null}
+            {pointsDiscount ? <Row label={`Trừ tiền từ ${pointsUsed} điểm`} value={`-${money(pointsDiscount)}`} /> : null}
             <Row label="Khách cần trả" value={money(total)} strong />
             <div className="grid grid-cols-3 gap-1">
               {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
@@ -323,11 +345,13 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         </table>
         <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
           <Row label="Tổng tiền hàng" value={money(sale.subtotal)} />
-          {sale.discount ? <Row label="Giảm giá" value={`-${money(sale.discount)}`} /> : null}
+          {sale.discount - sale.pointsDiscount ? <Row label="Giảm giá" value={`-${money(sale.discount - sale.pointsDiscount)}`} /> : null}
+          {sale.pointsDiscount ? <Row label={`Dùng ${sale.pointsUsed} điểm`} value={`-${money(sale.pointsDiscount)}`} /> : null}
           <Row label="Khách cần trả" value={money(sale.total)} strong />
           <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />
           {sale.change ? <Row label="Tiền thừa" value={money(sale.change)} /> : null}
           {sale.debt ? <Row label="Ghi nợ" value={money(sale.debt)} /> : null}
+          {sale.customerPoints != null && (sale.pointsEarned || sale.pointsUsed) ? <Row label={`Điểm: +${sale.pointsEarned}, còn`} value={String(sale.customerPoints)} /> : null}
         </div>
         <p className="mt-3 text-center text-xs text-slate-500">Cảm ơn quý khách và hẹn gặp lại!</p>
         <div className="pos-no-print mt-4 grid grid-cols-2 gap-2">

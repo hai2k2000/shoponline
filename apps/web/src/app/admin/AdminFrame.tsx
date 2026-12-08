@@ -37,6 +37,7 @@ const navGroups: NavGroup[] = [
     label: "Quan hệ",
     items: [
       { label: "Khách hàng", href: "/admin/customers", icon: Users, permission: "customers:read" },
+      { label: "Nhóm khách hàng", href: "/admin/customers/groups", icon: Users, permission: "customers:read" },
       { label: "CSKH", href: "/admin/customers/timeline", icon: Bell, permission: "customers:read" },
       { label: "Nhà cung cấp", href: "/admin/suppliers", icon: Truck, permission: "suppliers:read" },
     ],

@@ -1073,3 +1073,13 @@
 - `/admin/settings/print-templates` (Thiết lập > Mẫu in): list, editor with clickable variables, live preview in a sandboxed iframe with sample data, set default, delete, restore built-in content. `POST /api/admin/print-templates` (`settings:write`, ActivityLog).
 - Print buttons: order detail and POS receipt ("In hóa đơn"), purchase detail, stock documents, manual cash vouchers.
 - Verified locally on Postgres 16: all four document types print, 401/400/404 cases, CSP header, script/event-handler stripping, default switching on delete, type change rejected, lint, tsc, build, full smoke suite (18 scripts, new page added).
+
+## 2026-12-08 KiotViet-style Customer Groups, Birthdays and Loyalty Points
+
+- New `CustomerGroup` (name, default discount %, soft archive) and `PointTransaction` (EARN/REDEEM/ADJUST/REVERSE with balance) models; `Customer` gained `groupId`, `birthday`, `gender`, `points`; `Order` gained `pointsUsed`, `pointsEarned`; `StoreSetting` gained `loyaltyEnabled`, `loyaltyEarnAmount`, `loyaltyPointValue`. Migration `20261208000007_customer_loyalty` turns existing free-text groups into `CustomerGroup` rows.
+- `src/server/services/loyalty-service.ts`: earn on order completion (admin orders and POS, shipping excluded), redeem at POS, reverse on return (refund used points, take back earned points as far as the balance allows), manual adjust. Points never go negative; every change has a PointTransaction.
+- `/admin/customers/groups` ("Nhóm khách hàng") with JSON API `/api/admin/customer-groups` (`customers:write`). Customer form uses a group select, birthday and gender; the legacy `group` text mirrors the group name (old form posts with only `group` still link by name).
+- Customers list: points column, birthday filter (today / this month), birthday stat card; detail shows point history and manual adjustment (`/api/admin/customers/points`).
+- Thiết lập > Tích điểm: enable, amount per point, value per point, with a worked example.
+- POS: shows group, points and a birthday badge; group discount applied automatically (editable); "Dùng điểm" field capped by balance and order value; receipt shows points used/earned and the new balance.
+- Verified locally on Postgres 16: group create/duplicate, settings validation, earn 12 points on 128.000đ, redeem 3 points (3.000đ), reversal on return (+1 net), adjustments and negative-balance rejection, lint, tsc, build, full smoke suite (18 scripts).
