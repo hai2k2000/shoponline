@@ -25,6 +25,8 @@ export default async function UsersPage() {
         updatedAt: row.updatedAt.toISOString(),
         phone: row.phone,
         commissionPercent: Number(row.commissionPercent),
+        salaryType: row.salaryType,
+        salaryRate: Number(row.salaryRate),
       }))}
     />
   );

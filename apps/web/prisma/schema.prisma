@@ -174,6 +174,100 @@ model User {
   sales             Order[]              @relation("OrderSeller")
   /// Chi nhánh được làm việc. Rỗng = tất cả chi nhánh.
   branches          Branch[]             @relation("BranchUsers")
+  /// Kiểu lương: NONE, SHIFT (theo ca), HOUR (theo giờ), MONTH (cố định tháng).
+  salaryType        String               @default("NONE")
+  /// Mức lương theo kiểu lương (mỗi ca, mỗi giờ hoặc mỗi tháng).
+  salaryRate        Decimal              @default(0)
+  workSchedules     WorkSchedule[]
+}
+
+/// Ca làm việc mẫu (giờ Việt Nam, "HH:MM"); ca qua đêm khi endTime <= startTime.
+model WorkShift {
+  id        String         @id @default(cuid())
+  name      String
+  startTime String
+  endTime   String
+  status    RecordStatus   @default(ACTIVE)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  schedules WorkSchedule[]
+}
+
+enum AttendanceStatus {
+  SCHEDULED
+  PRESENT
+  LATE
+  EARLY_LEAVE
+  LEAVE
+  ABSENT
+}
+
+/// Lịch làm việc của một nhân viên trong một ca, một ngày (date = 00:00 giờ Việt Nam), kèm chấm công.
+model WorkSchedule {
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id])
+  workShiftId   String
+  workShift     WorkShift        @relation(fields: [workShiftId], references: [id])
+  date          DateTime
+  branchId      String?
+  status        AttendanceStatus @default(SCHEDULED)
+  checkIn       DateTime?
+  checkOut      DateTime?
+  /// Phút làm việc dùng để tính lương theo giờ.
+  workedMinutes Int              @default(0)
+  note          String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  @@unique([userId, workShiftId, date])
+  @@index([date])
+}
+
+enum PayrollStatus {
+  DRAFT
+  FINALIZED
+  CANCELLED
+}
+
+/// Bảng lương theo tháng ("YYYY-MM").
+model Payroll {
+  id          String        @id @default(cuid())
+  code        String        @unique
+  month       String
+  status      PayrollStatus @default(DRAFT)
+  totalAmount Decimal       @default(0)
+  paidAmount  Decimal       @default(0)
+  note        String?
+  createdById String?
+  finalizedAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  items       PayrollItem[]
+
+  @@index([month])
+}
+
+model PayrollItem {
+  id              String  @id @default(cuid())
+  payrollId       String
+  payroll         Payroll @relation(fields: [payrollId], references: [id], onDelete: Cascade)
+  userId          String
+  userName        String
+  salaryType      String
+  salaryRate      Decimal @default(0)
+  scheduledShifts Int     @default(0)
+  workedShifts    Int     @default(0)
+  workedMinutes   Int     @default(0)
+  baseSalary      Decimal @default(0)
+  commission      Decimal @default(0)
+  bonus           Decimal @default(0)
+  deduction       Decimal @default(0)
+  total           Decimal @default(0)
+  paidAmount      Decimal @default(0)
+  note            String?
+
+  @@unique([payrollId, userId])
 }
 
 /// Chi nhánh / cửa hàng. Đơn hàng, ca thu ngân và phiếu thu chi được gắn chi nhánh để lọc báo cáo.
@@ -772,6 +866,8 @@ model CashVoucher {
   debtId          String?
   /// Phiếu chi trả nhà cung cấp lúc nhận hàng nhập.
   purchaseOrderId String?
+  /// Phiếu chi trả lương từ bảng lương.
+  payrollId       String?
   note            String?
   occurredAt      DateTime        @default(now())
   cancelledAt     DateTime?
