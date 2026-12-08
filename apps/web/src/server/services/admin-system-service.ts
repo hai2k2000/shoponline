@@ -38,6 +38,9 @@ const storeSettingChangeFields: Record<string, string> = {
   bankAccountName: "Tên chủ tài khoản",
   periodLockEnabled: "Khóa sổ",
   periodLockDate: "Ngày khóa sổ",
+  loyaltyEnabled: "Tích điểm",
+  loyaltyEarnAmount: "Số tiền cho 1 điểm",
+  loyaltyPointValue: "Giá trị 1 điểm",
 };
 
 export type StoreSettingInput = Partial<{
@@ -53,6 +56,9 @@ export type StoreSettingInput = Partial<{
   bankAccountName: string | null;
   periodLockEnabled: boolean;
   periodLockDate: Date | null;
+  loyaltyEnabled: boolean;
+  loyaltyEarnAmount: number;
+  loyaltyPointValue: number;
 }>;
 
 /** Updates only the fields given, so each settings section can be saved on its own. */

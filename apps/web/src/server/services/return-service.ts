@@ -1,6 +1,7 @@
 import type { Prisma, ReturnStatus } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { importStock, releaseReservedStock } from "@/server/services/inventory-service";
+import { reverseOrderPoints } from "@/server/services/loyalty-service";
 
 export type CreateReturnInput = {
   orderId: string;
@@ -81,6 +82,7 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
     await tx.order.update({ where: { id: row.orderId }, data: { orderStatus: "RETURNED", paymentStatus: "REFUNDED" } });
     if (row.order.orderStatus === "COMPLETED" && row.order.customerId) {
       await tx.customer.update({ where: { id: row.order.customerId }, data: { totalOrders: { decrement: 1 }, totalSpent: { decrement: row.order.total } } });
+      await reverseOrderPoints(tx, row.order, userId);
     }
     if (row.order.customerId) {
       await tx.customerTimeline.create({ data: { customerId: row.order.customerId, type: "SUPPORT", title: `Hoàn tiền ${row.code}`, note: `Đã hoàn ${amount}`, createdById: userId } });

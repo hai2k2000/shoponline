@@ -59,6 +59,13 @@ enum PrintTemplateType {
   CASH_VOUCHER
 }
 
+enum PointTransactionType {
+  EARN
+  REDEEM
+  ADJUST
+  REVERSE
+}
+
 enum OrderStatus {
   NEW
   CONFIRMED
@@ -247,6 +254,11 @@ model Customer {
   address     String?
   source      String?
   group       String?
+  groupId     String?
+  customerGroup CustomerGroup? @relation(fields: [groupId], references: [id])
+  birthday    DateTime?
+  gender      String?
+  points      Int          @default(0)
   notes       String?
   status      RecordStatus @default(ACTIVE)
   totalOrders Int          @default(0)
@@ -256,6 +268,7 @@ model Customer {
   orders      Order[]
   debts       Debt[]
   timelines   CustomerTimeline[]
+  pointTransactions PointTransaction[]
 }
 
 model Order {
@@ -271,6 +284,8 @@ model Order {
   orderStatus   OrderStatus   @default(NEW)
   note          String?
   channel       String        @default("ADMIN")
+  pointsUsed    Int           @default(0)
+  pointsEarned  Int           @default(0)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
   items         OrderItem[]
@@ -499,6 +514,9 @@ model StoreSetting {
   bankAccountName   String?
   periodLockEnabled Boolean   @default(false)
   periodLockDate    DateTime?
+  loyaltyEnabled    Boolean @default(false)
+  loyaltyEarnAmount Int     @default(10000)
+  loyaltyPointValue Int     @default(100)
 }
 
 /// Phiếu kho: kiểm kho, xuất hủy, trả hàng nhập (KiotViet style).
@@ -575,4 +593,32 @@ model PrintTemplate {
   updatedAt DateTime          @updatedAt
 
   @@index([type])
+}
+
+/// Nhóm khách hàng (KiotViet): giảm giá mặc định theo nhóm khi bán tại quầy.
+model CustomerGroup {
+  id              String       @id @default(cuid())
+  name            String       @unique
+  discountPercent Decimal      @default(0)
+  note            String?
+  status          RecordStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  customers       Customer[]
+}
+
+/// Lịch sử tích điểm / đổi điểm. points có dấu: + cộng, - trừ.
+model PointTransaction {
+  id           String               @id @default(cuid())
+  customerId   String
+  customer     Customer             @relation(fields: [customerId], references: [id])
+  orderId      String?
+  type         PointTransactionType
+  points       Int
+  balanceAfter Int
+  note         String?
+  createdById  String?
+  createdAt    DateTime             @default(now())
+
+  @@index([customerId, createdAt])
 }

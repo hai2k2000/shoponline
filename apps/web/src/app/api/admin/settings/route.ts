@@ -8,13 +8,14 @@ import { updateStoreSetting, type StoreSettingInput } from "@/server/services/ad
 function text(formData: FormData, key: string) { return String(formData.get(key) || "").trim(); }
 function money(formData: FormData, key: string) { return Math.max(0, Number(formData.get(key) || 0) || 0); }
 
-const sections = ["store", "sales", "payment", "period-lock"] as const;
+const sections = ["store", "sales", "payment", "loyalty", "period-lock"] as const;
 type Section = (typeof sections)[number];
 
 const sectionDescriptions: Record<Section, string> = {
   store: "Cập nhật thông tin cửa hàng",
   sales: "Cập nhật thiết lập bán hàng",
   payment: "Cập nhật thiết lập thanh toán mã QR",
+  loyalty: "Cập nhật thiết lập tích điểm",
   "period-lock": "Cập nhật khóa sổ",
 };
 
@@ -54,6 +55,14 @@ function sectionData(section: Section, formData: FormData): StoreSettingInput {
       if (bankAccountNumber && !/^[0-9A-Za-z]{4,30}$/.test(bankAccountNumber)) throw new AdminFormError("VALIDATION_ERROR", "Số tài khoản chỉ gồm chữ và số, 4-30 ký tự.");
       if (!!bankBin !== !!bankAccountNumber) throw new AdminFormError("VALIDATION_ERROR", "Cần chọn ngân hàng và nhập số tài khoản cùng lúc.");
       return { bankBin, bankAccountNumber, bankAccountName };
+    }
+    case "loyalty": {
+      const loyaltyEarnAmount = Math.round(money(formData, "loyaltyEarnAmount"));
+      const loyaltyPointValue = Math.round(money(formData, "loyaltyPointValue"));
+      if (loyaltyEarnAmount < 1000) throw new AdminFormError("VALIDATION_ERROR", "Số tiền để được 1 điểm tối thiểu 1.000đ.");
+      if (loyaltyPointValue < 1) throw new AdminFormError("VALIDATION_ERROR", "Giá trị 1 điểm phải lớn hơn 0.");
+      if (loyaltyPointValue > loyaltyEarnAmount) throw new AdminFormError("VALIDATION_ERROR", "Giá trị 1 điểm không được lớn hơn số tiền để được 1 điểm.");
+      return { loyaltyEnabled: formData.get("loyaltyEnabled") === "on", loyaltyEarnAmount, loyaltyPointValue };
     }
     case "period-lock": {
       const enabled = formData.get("periodLockEnabled") === "on";

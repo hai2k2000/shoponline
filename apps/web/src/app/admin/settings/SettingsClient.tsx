@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users } from "lucide-react";
+import { Gift, History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users } from "lucide-react";
 import { VIETQR_BANKS, bankName, vietQrImageUrl, vnDateText } from "@/lib/store-settings";
 
-export type SettingsTab = "store" | "sales" | "payment" | "print" | "users" | "period-lock" | "audit";
+export type SettingsTab = "store" | "sales" | "payment" | "loyalty" | "print" | "users" | "period-lock" | "audit";
 
 type Setting = {
   storeName: string;
@@ -18,6 +18,9 @@ type Setting = {
   bankAccountName: string | null;
   periodLockEnabled: boolean;
   periodLockDate: string;
+  loyaltyEnabled: boolean;
+  loyaltyEarnAmount: number;
+  loyaltyPointValue: number;
 };
 
 type MenuItem = { tab: SettingsTab; label: string; hint: string; keywords: string; icon: ComponentType<{ className?: string }> };
@@ -28,6 +31,7 @@ const menu: { group: string; items: MenuItem[] }[] = [
     group: "Tiện ích",
     items: [
       { tab: "payment", label: "Thanh toán mã QR", hint: "VietQR chuyển khoản", keywords: "vietqr ngân hàng chuyển khoản số tài khoản qr thanh toán", icon: QrCode },
+      { tab: "loyalty", label: "Tích điểm", hint: "Điểm thưởng khách hàng", keywords: "tích điểm đổi điểm khách hàng thân thiết loyalty điểm thưởng", icon: Gift },
       { tab: "print", label: "Mẫu in", hint: "Hóa đơn, phiếu, khổ giấy", keywords: "mẫu in hóa đơn phiếu nhập phiếu thu chi khổ giấy k80 a4 in", icon: Printer },
     ],
   },
@@ -107,6 +111,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
             {tab === "store" ? <StoreSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "sales" ? <SalesSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "payment" ? <PaymentSection setting={setting} sessionToken={sessionToken} /> : null}
+            {tab === "loyalty" ? <LoyaltySection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "print" ? <LinkSection title={current.label} description="Soạn mẫu in cho hóa đơn bán hàng, đơn nhập, phiếu kho và phiếu thu chi: chọn khổ giấy (K80, K58, A5, A4), chèn thông tin bằng biến và xem trước trước khi lưu." stat={`${stats.printTemplates} mẫu in đã tạo`} href="/admin/settings/print-templates" action="Mở mẫu in" /> : null}
             {tab === "users" ? <LinkSection title={current.label} description="Tạo tài khoản nhân viên, phân vai trò (quản lý, bán hàng, kho, kế toán, marketing), khóa tài khoản và đặt lại mật khẩu." stat={`${stats.activeUsers} tài khoản đang hoạt động`} href="/admin/users" action="Mở quản lý người dùng" /> : null}
             {tab === "period-lock" ? <PeriodLockSection setting={setting} sessionToken={sessionToken} today={today} /> : null}
@@ -166,6 +171,23 @@ function SalesSection({ setting, sessionToken }: { setting: Setting; sessionToke
         <Field label="Phí giao hàng mặc định (đ)" hint="Tự cộng vào đơn đặt từ website."><input name="shippingFee" type="number" min={0} step={1000} defaultValue={setting.shippingFee} className={inputClass} /></Field>
       </div>
       <SettingRow title="Bán hàng khi hết tồn kho" description="Hệ thống luôn chặn bán, xuất kho khi số lượng tồn không đủ để tồn kho không bị âm." status="Không cho phép" />
+    </SettingsCard>
+  );
+}
+
+function LoyaltySection({ setting, sessionToken }: { setting: Setting; sessionToken: string }) {
+  const [earn, setEarn] = useState(setting.loyaltyEarnAmount);
+  const [value, setValue] = useState(setting.loyaltyPointValue);
+  const example = 500000;
+  const examplePoints = Math.floor(example / Math.max(1, earn));
+  return (
+    <SettingsCard title="Tích điểm" description="Khách có hồ sơ được cộng điểm khi đơn hoàn thành và dùng điểm để trừ tiền khi mua tại quầy. Đơn bị trả thì điểm được hoàn lại." sessionToken={sessionToken} section="loyalty">
+      <label className="flex items-center gap-2 text-sm font-semibold text-slate-800"><input type="checkbox" name="loyaltyEnabled" defaultChecked={setting.loyaltyEnabled} />Bật tích điểm cho khách hàng</label>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field label="Số tiền để được 1 điểm (đ)" hint="Tính trên giá trị đơn, không gồm phí giao hàng."><input name="loyaltyEarnAmount" type="number" min={1000} step={1000} value={earn} onChange={(event) => setEarn(Number(event.target.value) || 0)} className={inputClass} /></Field>
+        <Field label="Giá trị 1 điểm khi thanh toán (đ)"><input name="loyaltyPointValue" type="number" min={1} step={1} value={value} onChange={(event) => setValue(Number(event.target.value) || 0)} className={inputClass} /></Field>
+      </div>
+      <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">Ví dụ: đơn {example.toLocaleString("vi-VN")}đ được {examplePoints} điểm, đổi được {(examplePoints * value).toLocaleString("vi-VN")}đ ở lần mua sau ({earn ? ((value / earn) * 100).toFixed(1) : 0}% giá trị đơn).</p>
     </SettingsCard>
   );
 }

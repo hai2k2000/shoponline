@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportAvailableStock } from "@/server/services/inventory-service";
+import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/services/loyalty-service";
 import { orderCode } from "@/server/services/order-service";
 
 export const POS_PAYMENT_METHODS = [
@@ -15,6 +16,8 @@ export type PosSaleInput = {
   items: Array<{ productId: string; quantity: number }>;
   customerId: string | null;
   discount: number;
+  /** Loyalty points the customer spends on this order. */
+  pointsUsed?: number;
   paymentMethod: PosPaymentMethod;
   /** Amount the customer pays now. Defaults to the order total. Less than total = the rest goes to customer debt. */
   amountPaid: number | null;
@@ -32,6 +35,10 @@ export type PosSaleResult = {
   items: Array<{ name: string; sku: string; quantity: number; price: number; total: number }>;
   subtotal: number;
   discount: number;
+  pointsUsed: number;
+  pointsDiscount: number;
+  pointsEarned: number;
+  customerPoints: number | null;
   total: number;
   paid: number;
   debt: number;
@@ -68,7 +75,18 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     return { product, quantity, salePrice, costPrice: Number(product.costPrice), total: salePrice * quantity };
   });
   const subtotal = lines.reduce((sum, line) => sum + line.total, 0);
-  const discount = Math.min(Math.max(0, Math.round(input.discount || 0)), subtotal);
+  const manualDiscount = Math.min(Math.max(0, Math.round(input.discount || 0)), subtotal);
+  const pointsUsed = Math.max(0, Math.floor(input.pointsUsed || 0));
+  const settings = await loyaltySettings(tx);
+  if (pointsUsed > 0) {
+    if (!customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chọn khách hàng để dùng điểm.");
+    if (!settings.enabled) throw new AdminFormError("BUSINESS_RULE_ERROR", "Cửa hàng chưa bật tích điểm.");
+    if (pointsUsed > customer.points) throw new AdminFormError("BUSINESS_RULE_ERROR", `Khách chỉ còn ${customer.points} điểm.`);
+    const maxPoints = Math.floor((subtotal - manualDiscount) / settings.pointValue);
+    if (pointsUsed > maxPoints) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn này dùng tối đa ${maxPoints} điểm.`);
+  }
+  const pointsDiscount = pointsUsed * settings.pointValue;
+  const discount = manualDiscount + pointsDiscount;
   const total = subtotal - discount;
 
   const paid = Math.round(input.amountPaid ?? total);
@@ -79,6 +97,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (input.paymentMethod === "CASH" && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
 
   const code = orderCode();
+  if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
   for (const line of lines) {
     await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}` });
   }
@@ -94,6 +113,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       paymentStatus: paid >= total ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID",
       orderStatus: "COMPLETED",
       channel: "POS",
+      pointsUsed,
       note: input.note,
       items: {
         create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total })),
@@ -107,8 +127,10 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     });
   }
 
+  let pointsEarned = 0;
   if (customer) {
     await tx.customer.update({ where: { id: customer.id }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: total } } });
+    pointsEarned = await earnOrderPoints(tx, { ...order, pointsEarned: 0 }, userId);
     await tx.customerTimeline.create({ data: { customerId: customer.id, type: "ORDER", title: `Mua tại quầy ${code}`, note: `Giá trị đơn ${total}`, createdById: userId } });
     if (debt > 0) {
       const created = await tx.debt.create({ data: { type: "CUSTOMER", amount: debt, paidAmount: 0, status: "OPEN", note: `Ghi nợ đơn ${code}`, customerId: customer.id } });
@@ -126,6 +148,10 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     items: lines.map((line) => ({ name: line.product.name, sku: line.product.sku, quantity: line.quantity, price: line.salePrice, total: line.total })),
     subtotal,
     discount,
+    pointsUsed,
+    pointsDiscount,
+    pointsEarned,
+    customerPoints: customer ? (await tx.customer.findUnique({ where: { id: customer.id }, select: { points: true } }))?.points ?? null : null,
     total,
     paid,
     debt,
