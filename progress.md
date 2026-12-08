@@ -1041,3 +1041,16 @@
 - `POST /api/admin/pos` (JSON, `orders:write`) → `createPosSale` in `src/server/services/pos-service.ts`: one transaction creates a COMPLETED order, exports stock via `exportAvailableStock` (InventoryTransaction per line, never negative), records the payment, updates customer stats, writes `CREATE_ORDER` ActivityLog. Partial payment requires a customer and creates a CUSTOMER debt for the remainder.
 - `Order.channel` (`ADMIN` / `WEB` / `POS`, migration `20261208000003_order_channel`, backfills WEB from PUBLIC_CHECKOUT logs). Website checkout sets `WEB`; order list shows a channel badge.
 - Verified locally on Postgres 16: cash/transfer/partial-debt sales, out-of-stock and short-cash rejections, 403/415 guards, lint, build, full smoke suite (18 scripts) passed.
+
+## 2026-12-08 KiotViet-style Stock Documents (Kiểm kho, Xuất hủy, Trả hàng nhập)
+
+- New `StockDocument` / `StockDocumentItem` models (types `STOCKTAKE`, `WRITE_OFF`, `SUPPLIER_RETURN`; status `DRAFT`, `COMPLETED`, `CANCELLED`), migration `20261208000004_stock_documents`.
+- `src/server/services/stock-doc-service.ts`: save draft (no stock change), complete, cancel.
+  - Kiểm kho: completing balances stock to the counted quantity via `adjustStock`, recomputing the difference against current stock. A balanced stocktake cannot be cancelled.
+  - Xuất hủy / Trả hàng nhập: completing exports available stock (never negative, reserved stock protected); cancelling a completed one imports the stock back (period lock applies).
+  - Trả hàng nhập requires a supplier, can follow a received purchase order, and records the refund the supplier owes.
+  - Every step writes ActivityLog (features "Kiểm kho", "Xuất hủy", "Trả hàng nhập").
+- `POST /api/admin/stock-docs` (JSON): `inventory:write` for stocktake/write-off, `purchases:write` for supplier returns.
+- Pages `/admin/stocktakes`, `/admin/write-offs`, `/admin/supplier-returns` share `src/components/admin/stock-docs/`: list-first with search, status filter, detail modal, editor modal (product search, "Thêm tất cả hàng hóa" for stocktakes, live difference totals).
+- `ModalShell` now keeps its footer visible when the body scrolls.
+- Verified locally on Postgres 16: all flows and error cases via API, lint, tsc, build, full smoke suite (18 scripts, new pages added to smoke-admin-ui and smoke-uat-pages).

@@ -30,6 +30,18 @@ enum InventoryTransactionType {
   RETURN
 }
 
+enum StockDocType {
+  STOCKTAKE
+  WRITE_OFF
+  SUPPLIER_RETURN
+}
+
+enum StockDocStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+}
+
 enum OrderStatus {
   NEW
   CONFIRMED
@@ -162,6 +174,7 @@ model Product {
   transactions     InventoryTransaction[]
   orderItems       OrderItem[]
   purchaseItems    PurchaseOrderItem[]
+  stockDocItems    StockDocumentItem[]
 }
 
 model ProductImage {
@@ -206,6 +219,7 @@ model Supplier {
   updatedAt DateTime     @updatedAt
   debts     Debt[]
   purchases PurchaseOrder[]
+  stockDocs StockDocument[]
 }
 
 model Customer {
@@ -328,6 +342,7 @@ model PurchaseOrder {
   createdAt  DateTime            @default(now())
   updatedAt  DateTime            @updatedAt
   items      PurchaseOrderItem[]
+  stockDocs  StockDocument[]
 }
 
 model PurchaseOrderItem {
@@ -467,4 +482,43 @@ model StoreSetting {
   bankAccountName   String?
   periodLockEnabled Boolean   @default(false)
   periodLockDate    DateTime?
+}
+
+/// Phiếu kho: kiểm kho, xuất hủy, trả hàng nhập (KiotViet style).
+model StockDocument {
+  id              String         @id @default(cuid())
+  code            String         @unique
+  type            StockDocType
+  status          StockDocStatus @default(DRAFT)
+  supplierId      String?
+  supplier        Supplier?      @relation(fields: [supplierId], references: [id])
+  purchaseOrderId String?
+  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  reason          String?
+  note            String?
+  totalQuantity   Int            @default(0)
+  totalValue      Decimal        @default(0)
+  refundAmount    Decimal        @default(0)
+  createdById     String?
+  completedAt     DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  items           StockDocumentItem[]
+
+  @@index([type, status, createdAt])
+}
+
+model StockDocumentItem {
+  id             String        @id @default(cuid())
+  documentId     String
+  document       StockDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product       @relation(fields: [productId], references: [id])
+  productName    String
+  sku            String?
+  systemQuantity Int           @default(0)
+  actualQuantity Int?
+  quantity       Int           @default(0)
+  unitCost       Decimal       @default(0)
+  total          Decimal       @default(0)
 }
