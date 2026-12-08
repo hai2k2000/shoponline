@@ -1,0 +1,347 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Banknote, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
+import { VietQrBox } from "@/components/VietQrBox";
+import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
+
+type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number };
+type Customer = { id: string; name: string; phone: string | null };
+type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
+type Sale = {
+  orderId: string;
+  orderCode: string;
+  createdAt: string;
+  customerName: string | null;
+  items: Array<{ name: string; sku: string; quantity: number; price: number; total: number }>;
+  subtotal: number;
+  discount: number;
+  total: number;
+  paid: number;
+  debt: number;
+  change: number;
+  paymentMethod: PaymentMethod;
+};
+
+const methods: { value: PaymentMethod; label: string; icon: typeof Banknote }[] = [
+  { value: "CASH", label: "Tiền mặt", icon: Banknote },
+  { value: "TRANSFER", label: "Chuyển khoản", icon: QrCode },
+  { value: "CARD", label: "Thẻ", icon: CreditCard },
+];
+const methodLabel = (method: PaymentMethod) => methods.find((item) => item.value === method)?.label || method;
+const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value));
+const fieldClass = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
+
+function transferReference() {
+  const now = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString();
+  return `POS${now.slice(2, 4)}${now.slice(5, 7)}${now.slice(8, 10)}${now.slice(11, 13)}${now.slice(14, 16)}${now.slice(17, 19)}`;
+}
+
+export function PosClient({ products: initialProducts, customers, store, bank, cashier }: { products: Product[]; customers: Customer[]; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
+  const [products, setProducts] = useState(initialProducts);
+  const [cart, setCart] = useState<Array<{ productId: string; quantity: number }>>([]);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerId, setCustomerId] = useState<string | null>(null);
+  const [customerOpen, setCustomerOpen] = useState(false);
+  const [discount, setDiscount] = useState(0);
+  const [method, setMethod] = useState<PaymentMethod>("CASH");
+  const [cashReceived, setCashReceived] = useState<number | null>(null);
+  const [payPartial, setPayPartial] = useState(false);
+  const [amountPaid, setAmountPaid] = useState(0);
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [sale, setSale] = useState<Sale | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const customerRef = useRef<HTMLInputElement>(null);
+
+  const productById = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
+  const categories = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const product of products) if (product.categoryId && product.categoryName) map.set(product.categoryId, product.categoryName);
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1], "vi"));
+  }, [products]);
+  const results = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return products.filter((product) => (!category || product.categoryId === category) && (!term || product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term)));
+  }, [category, products, query]);
+  const customer = customers.find((item) => item.id === customerId) || null;
+  const customerResults = useMemo(() => {
+    const term = customerQuery.trim().toLowerCase();
+    if (!term) return customers.slice(0, 8);
+    return customers.filter((item) => item.name.toLowerCase().includes(term) || (item.phone || "").includes(term)).slice(0, 8);
+  }, [customerQuery, customers]);
+
+  const lines = cart.map((line) => ({ ...line, product: productById.get(line.productId)! })).filter((line) => line.product);
+  const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
+  const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+  const appliedDiscount = Math.min(Math.max(0, discount), subtotal);
+  const total = subtotal - appliedDiscount;
+  const payNow = payPartial && customer ? Math.min(Math.max(0, amountPaid), total) : total;
+  const received = method === "CASH" ? cashReceived ?? payNow : payNow;
+  const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
+  const shortCash = method === "CASH" && received < payNow;
+
+  function addProduct(product: Product) {
+    setError("");
+    const existing = cart.find((line) => line.productId === product.id);
+    const nextQty = (existing?.quantity || 0) + 1;
+    if (nextQty > product.available) {
+      setError(`${product.name} chỉ còn ${product.available} sản phẩm khả dụng.`);
+      return;
+    }
+    setCart(existing ? cart.map((line) => (line.productId === product.id ? { ...line, quantity: nextQty } : line)) : [...cart, { productId: product.id, quantity: 1 }]);
+  }
+
+  function setQuantity(productId: string, quantity: number) {
+    const product = productById.get(productId);
+    if (!product) return;
+    if (quantity <= 0) return setCart((current) => current.filter((line) => line.productId !== productId));
+    if (quantity > product.available) setError(`${product.name} chỉ còn ${product.available} sản phẩm khả dụng.`);
+    const clamped = Math.min(quantity, product.available);
+    setCart((current) => current.map((line) => (line.productId === productId ? { ...line, quantity: clamped } : line)));
+  }
+
+  function chooseMethod(next: PaymentMethod) {
+    setMethod(next);
+    if (next === "TRANSFER" && !reference) setReference(transferReference());
+  }
+
+  function resetSale() {
+    setCart([]);
+    setCustomerId(null);
+    setCustomerQuery("");
+    setDiscount(0);
+    setMethod("CASH");
+    setCashReceived(null);
+    setPayPartial(false);
+    setAmountPaid(0);
+    setReference("");
+    setNote("");
+    setError("");
+    setSale(null);
+    searchRef.current?.focus();
+  }
+
+  async function checkout() {
+    if (submitting || !lines.length || shortCash) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/pos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          items: lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
+          customerId,
+          discount: appliedDiscount,
+          paymentMethod: method,
+          amountPaid: payNow,
+          cashReceived: method === "CASH" ? received : null,
+          reference: method === "TRANSFER" ? reference || null : null,
+          note: note.trim() || null,
+        }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { sale?: Sale; error?: string };
+      if (!response.ok || !data.sale) {
+        setError(data.error || "Không thể tạo đơn, vui lòng thử lại.");
+        return;
+      }
+      const sold = new Map(lines.map((line) => [line.productId, line.quantity]));
+      setProducts((current) => current.map((product) => (sold.has(product.id) ? { ...product, available: product.available - sold.get(product.id)! } : product)));
+      setSale(data.sale);
+    } catch {
+      setError("Mất kết nối, đơn chưa được tạo. Vui lòng thử lại.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "F3") { event.preventDefault(); searchRef.current?.focus(); }
+      if (event.key === "F4") { event.preventDefault(); setCustomerOpen(true); customerRef.current?.focus(); }
+      if (event.key === "F9") { event.preventDefault(); if (sale) resetSale(); else void checkout(); }
+      if (event.key === "Escape" && sale) resetSale();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function onSearchEnter() {
+    const term = query.trim().toLowerCase();
+    if (!term) return;
+    const exact = products.find((product) => product.sku.toLowerCase() === term);
+    const target = exact || results[0];
+    if (target) {
+      addProduct(target);
+      setQuery("");
+    }
+  }
+
+  const quickCash = [...new Set([payNow, Math.ceil(payNow / 10000) * 10000, Math.ceil(payNow / 50000) * 50000, Math.ceil(payNow / 100000) * 100000, 200000, 500000].filter((value) => value >= payNow && value > 0))].sort((a, b) => a - b).slice(0, 5);
+
+  return (
+    <main className="min-h-screen bg-slate-100 p-3 text-slate-950 lg:p-4">
+      <div className="grid gap-3 lg:h-[calc(100vh-2rem)] lg:grid-cols-[minmax(0,1fr)_26rem]">
+        <section className="flex min-h-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="mr-2 text-lg font-semibold">Thu ngân</h1>
+            <label className="relative min-w-64 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
+            </label>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            <CategoryChip active={!category} onClick={() => setCategory("")}>Tất cả</CategoryChip>
+            {categories.map(([id, name]) => <CategoryChip key={id} active={category === id} onClick={() => setCategory(id)}>{name}</CategoryChip>)}
+          </div>
+          <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            {results.map((product) => {
+              const out = product.available <= 0;
+              return (
+                <button key={product.id} type="button" disabled={out} onClick={() => addProduct(product)} className="grid gap-1 rounded-lg border border-slate-200 p-2 text-left transition hover:border-teal-400 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+                  <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded bg-slate-50">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnails are arbitrary URLs */}
+                    {product.thumbnail ? <img src={product.thumbnail} alt="" className="size-full object-cover" /> : <ShoppingBag className="size-7 text-slate-300" />}
+                  </div>
+                  <span className="line-clamp-2 text-sm font-medium leading-5">{product.name}</span>
+                  <span className="flex items-baseline justify-between gap-2 text-xs">
+                    <strong className="text-sm text-teal-700">{money(product.price)}</strong>
+                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : `Tồn ${product.available}`}</span>
+                  </span>
+                </button>
+              );
+            })}
+            {!results.length ? <p className="col-span-full py-10 text-center text-sm text-slate-500">Không tìm thấy hàng hóa phù hợp.</p> : null}
+          </div>
+        </section>
+
+        <section className="flex min-h-0 flex-col rounded-lg border border-slate-200 bg-white shadow-sm">
+          <div className="relative border-b border-slate-100 p-3">
+            {customer ? (
+              <div className="flex items-center justify-between gap-2 rounded-md bg-teal-50 px-3 py-2 text-sm">
+                <span className="flex items-center gap-2"><User className="size-4 text-teal-700" /><strong>{customer.name}</strong>{customer.phone ? <span className="text-slate-500">{customer.phone}</span> : null}</span>
+                <button type="button" onClick={() => { setCustomerId(null); setPayPartial(false); }} aria-label="Bỏ chọn khách hàng" className="rounded p-1 hover:bg-teal-100"><X className="size-4" /></button>
+              </div>
+            ) : (
+              <label className="relative block">
+                <User className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                <input ref={customerRef} value={customerQuery} onFocus={() => setCustomerOpen(true)} onBlur={() => setTimeout(() => setCustomerOpen(false), 150)} onChange={(event) => { setCustomerQuery(event.target.value); setCustomerOpen(true); }} placeholder="Tìm khách hàng theo tên, SĐT (F4)" className={`${fieldClass} pl-9`} aria-label="Tìm khách hàng" />
+              </label>
+            )}
+            {customerOpen && !customer ? (
+              <ul className="absolute inset-x-3 top-14 z-20 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
+                {customerResults.map((item) => <li key={item.id}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setCustomerId(item.id); setCustomerOpen(false); setCustomerQuery(""); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"><span>{item.name}</span><span className="text-slate-500">{item.phone || ""}</span></button></li>)}
+                {!customerResults.length ? <li className="px-3 py-2 text-slate-500">Không tìm thấy khách hàng. Đơn sẽ bán cho khách lẻ.</li> : null}
+              </ul>
+            ) : null}
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {lines.length ? (
+              <ul className="divide-y divide-slate-100">
+                {lines.map((line, index) => (
+                  <li key={line.productId} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-sm">
+                    <span className="text-xs text-slate-400">{index + 1}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{line.product.name}</span>
+                      <span className="text-xs text-slate-500">{line.product.sku} · {money(line.product.price)}</span>
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <button type="button" onClick={() => setQuantity(line.productId, line.quantity - 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Giảm ${line.product.name}`}><Minus className="size-3" /></button>
+                      <input value={line.quantity} onChange={(event) => setQuantity(line.productId, Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" className="h-7 w-11 rounded border border-slate-200 text-center text-sm" aria-label={`Số lượng ${line.product.name}`} />
+                      <button type="button" onClick={() => setQuantity(line.productId, line.quantity + 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Tăng ${line.product.name}`}><Plus className="size-3" /></button>
+                      <strong className="w-20 text-right">{money(line.product.price * line.quantity)}</strong>
+                      <button type="button" onClick={() => setQuantity(line.productId, 0)} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa ${line.product.name}`}><Trash2 className="size-4" /></button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="grid h-full place-items-center p-6 text-center text-sm text-slate-500"><div><ShoppingBag className="mx-auto mb-2 size-10 text-slate-300" />Chưa có hàng trong đơn.<br />Chọn hàng bên trái hoặc quét mã vạch.</div></div>
+            )}
+          </div>
+
+          <div className="grid gap-2 border-t border-slate-100 p-3 text-sm">
+            <Row label={`Tổng tiền hàng (${itemCount})`} value={money(subtotal)} />
+            <label className="flex items-center justify-between gap-2"><span>Giảm giá</span><input value={discount || ""} onChange={(event) => setDiscount(Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Giảm giá" /></label>
+            <Row label="Khách cần trả" value={money(total)} strong />
+            <div className="grid grid-cols-3 gap-1">
+              {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
+            </div>
+            {customer ? (
+              <label className="flex items-center justify-between gap-2 text-xs">
+                <span className="flex items-center gap-2"><input type="checkbox" checked={payPartial} onChange={(event) => { setPayPartial(event.target.checked); setAmountPaid(0); }} className="size-4 accent-teal-700" />Ghi nợ phần còn lại</span>
+                {payPartial ? <input value={amountPaid || ""} onChange={(event) => setAmountPaid(Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" placeholder="Khách trả" className="h-8 w-32 rounded border border-slate-200 px-2 text-right text-sm" aria-label="Khách trả trước" /> : null}
+              </label>
+            ) : null}
+            {payPartial && customer ? <Row label="Ghi nợ" value={money(total - payNow)} /> : null}
+            {method === "CASH" && total > 0 ? (
+              <>
+                <label className="flex items-center justify-between gap-2"><span>Khách đưa</span><input value={cashReceived ?? ""} onChange={(event) => setCashReceived(event.target.value ? Number(event.target.value.replace(/\D/g, "")) : null)} inputMode="numeric" placeholder={money(payNow)} className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Tiền khách đưa" /></label>
+                <div className="flex flex-wrap justify-end gap-1">{quickCash.map((value) => <button key={value} type="button" onClick={() => setCashReceived(value)} className="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50">{money(value)}</button>)}</div>
+                <Row label="Tiền thừa trả khách" value={money(change)} />
+              </>
+            ) : null}
+            {method === "TRANSFER" && payNow > 0 ? (hasBankInfo(bank) ? <VietQrBox bank={bank} amount={payNow} orderCode={reference} /> : <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa thiết lập tài khoản nhận tiền. Vào <a href="/admin/settings?tab=payment" className="font-semibold underline">Thiết lập &gt; Thanh toán mã QR</a> để hiện mã VietQR.</p>) : null}
+            <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú đơn hàng" className="h-8 rounded border border-slate-200 px-2" aria-label="Ghi chú đơn hàng" />
+            {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
+            <button type="button" onClick={() => void checkout()} disabled={!lines.length || submitting || shortCash} className="mt-1 h-12 rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-base font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+              {submitting ? "Đang tạo đơn..." : `Thanh toán (F9) · ${money(payNow)}`}
+            </button>
+          </div>
+        </section>
+      </div>
+
+      {sale ? <Receipt sale={sale} store={store} cashier={cashier} onNew={resetSale} /> : null}
+    </main>
+  );
+}
+
+function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: string; address: string | null; phone: string | null }; cashier: string; onNew: () => void }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4 print:static print:bg-white print:p-0">
+      <style>{`@media print { body * { visibility: hidden; } #pos-receipt, #pos-receipt * { visibility: visible; } #pos-receipt { position: absolute; left: 0; top: 0; width: 80mm; box-shadow: none; border: 0; } .pos-no-print { display: none !important; } }`}</style>
+      <section id="pos-receipt" className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-5 text-sm shadow-xl">
+        <div className="text-center">
+          <h2 className="text-base font-bold uppercase">{store.name}</h2>
+          {store.address ? <p className="text-xs text-slate-600">{store.address}</p> : null}
+          {store.phone ? <p className="text-xs text-slate-600">ĐT: {store.phone}</p> : null}
+          <p className="mt-3 font-semibold">HÓA ĐƠN BÁN HÀNG</p>
+          <p className="text-xs text-slate-600">{sale.orderCode} · {new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(sale.createdAt))}</p>
+          <p className="text-xs text-slate-600">Thu ngân: {cashier} · Khách: {sale.customerName || "Khách lẻ"}</p>
+        </div>
+        <table className="mt-3 w-full text-xs">
+          <thead><tr className="border-b border-dashed border-slate-300 text-left"><th className="py-1">Hàng</th><th className="py-1 text-right">SL</th><th className="py-1 text-right">Đ.giá</th><th className="py-1 text-right">T.tiền</th></tr></thead>
+          <tbody>{sale.items.map((item) => <tr key={item.sku}><td className="py-1 pr-1">{item.name}</td><td className="py-1 text-right">{item.quantity}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
+        </table>
+        <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
+          <Row label="Tổng tiền hàng" value={money(sale.subtotal)} />
+          {sale.discount ? <Row label="Giảm giá" value={`-${money(sale.discount)}`} /> : null}
+          <Row label="Khách cần trả" value={money(sale.total)} strong />
+          <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />
+          {sale.change ? <Row label="Tiền thừa" value={money(sale.change)} /> : null}
+          {sale.debt ? <Row label="Ghi nợ" value={money(sale.debt)} /> : null}
+        </div>
+        <p className="mt-3 text-center text-xs text-slate-500">Cảm ơn quý khách và hẹn gặp lại!</p>
+        <div className="pos-no-print mt-4 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => window.print()} className="flex items-center justify-center gap-2 rounded-md border border-slate-300 py-2 font-semibold hover:bg-slate-50"><Printer className="size-4" />In hóa đơn</button>
+          <button type="button" onClick={onNew} autoFocus className="rounded-md bg-teal-700 py-2 font-semibold text-white">Đơn mới (F9)</button>
+          <a href={`/admin/orders?search=${encodeURIComponent(sale.orderCode)}`} className="col-span-2 text-center text-xs font-semibold text-teal-700 hover:underline">Xem đơn trong Đơn hàng</a>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return <div className={`flex items-center justify-between gap-2 ${strong ? "text-base font-semibold" : ""}`}><span>{label}</span><span>{value}</span></div>;
+}
+
+function CategoryChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onClick} className={`shrink-0 rounded-full border px-3 py-1 text-xs font-semibold ${active ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{children}</button>;
+}
