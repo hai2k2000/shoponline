@@ -57,6 +57,8 @@ async function main() {
     ["/admin/suppliers", "Nhà cung cấp"],
     ["/admin/finance/expenses", "Chi phí"],
     ["/admin/finance/debts", "Công nợ"],
+    ["/admin/finance/cash-book", "Sổ quỹ"],
+    ["/admin/reports/end-of-day", "Báo cáo cuối ngày"],
     ["/admin/finance/payments", "Thanh toán"],
     ["/admin/shipments", "Vận chuyển"],
     ["/admin/purchases", "Nhập hàng"],

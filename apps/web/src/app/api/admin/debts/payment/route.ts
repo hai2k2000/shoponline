@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { recordDebtPayment } from "@/server/services/debt-service";
 
-const debtPaymentSchema = z.object({ id: requiredText, payment: positiveMoneyValue });
+const debtPaymentSchema = z.object({ id: requiredText, payment: positiveMoneyValue, fund: z.preprocess((value) => (value ? String(value) : "CASH"), z.enum(["CASH", "BANK"])) });
 
 export async function POST(request: NextRequest) {
   try {
@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     const { user, response } = await requireAdminFormUser(request, formData, "finance:write", "/admin/finance/debts");
     if (!user) return response;
     const input = parseAdminForm(debtPaymentSchema, formData);
-    await prisma.$transaction((tx) => recordDebtPayment(tx, input.id, input.payment, user.id));
+    await prisma.$transaction((tx) => recordDebtPayment(tx, input.id, input.payment, user.id, input.fund));
     return redirectTo(request, "/admin/finance/debts");
   } catch (error) {
     return redirectWithAdminError(request, "/admin/finance/debts", error);

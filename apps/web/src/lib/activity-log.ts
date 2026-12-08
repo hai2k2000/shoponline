@@ -33,6 +33,7 @@ const featureLabels: Record<string, string> = {
   ProductImage: "Ảnh hàng hóa",
   Promotion: "Khuyến mãi",
   PurchaseOrder: "Nhập hàng",
+  CashVoucher: "Sổ quỹ",
   Stocktake: "Kiểm kho",
   WriteOff: "Xuất hủy",
   SupplierReturn: "Trả hàng nhập",

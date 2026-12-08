@@ -1,5 +1,6 @@
-import type { DebtStatus, DebtType, Prisma } from "@prisma/client";
+import type { CashFund, DebtStatus, DebtType, Prisma } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { createCashVoucher } from "@/server/services/cash-book-service";
 import { assertPeriodOpen } from "@/server/services/period-lock";
 
 export type DebtCreateInput = {
@@ -73,7 +74,7 @@ export async function updateDebt(tx: Prisma.TransactionClient, input: DebtUpdate
   return debt;
 }
 
-export async function recordDebtPayment(tx: Prisma.TransactionClient, id: string, payment: number, userId: string) {
+export async function recordDebtPayment(tx: Prisma.TransactionClient, id: string, payment: number, userId: string, fund: CashFund = "CASH") {
   await lockDebtForUpdate(tx, id);
   const current = await tx.debt.findUnique({ where: { id } });
   if (!current) throw new AdminFormError("NOT_FOUND", "Không tìm thấy công nợ.");
@@ -83,6 +84,22 @@ export async function recordDebtPayment(tx: Prisma.TransactionClient, id: string
   if (payment > remaining) throw new AdminFormError("BUSINESS_RULE_ERROR", "Số tiền thanh toán vượt quá số còn lại.");
   const paidAmount = Number(current.paidAmount) + payment;
   const debt = await tx.debt.update({ where: { id }, data: { paidAmount, status: resolveStatus(amount, paidAmount) } });
+  // Every debt payment is real money: record it in the cash book (Sổ quỹ).
+  const party = await tx.debt.findUnique({ where: { id }, select: { customer: { select: { name: true } }, supplier: { select: { name: true } } } });
+  await createCashVoucher(
+    tx,
+    {
+      type: current.type === "CUSTOMER" ? "RECEIPT" : "PAYMENT",
+      fund,
+      category: current.type === "CUSTOMER" ? "Khách trả nợ" : "Trả nợ nhà cung cấp",
+      amount: payment,
+      partnerName: party?.customer?.name || party?.supplier?.name || null,
+      note: current.note,
+      occurredAt: null,
+    },
+    userId,
+    { customerId: current.customerId, supplierId: current.supplierId, debtId: id },
+  );
   await tx.activityLog.create({ data: { userId, action: "PAY_DEBT", entityType: "Debt", entityId: id, description: `Ghi nhận thanh toán công nợ ${payment}` } });
   return debt;
 }
