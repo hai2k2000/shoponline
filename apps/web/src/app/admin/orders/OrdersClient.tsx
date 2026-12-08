@@ -1,5 +1,7 @@
 "use client";
 
+import { printHref } from "@/lib/print-templates";
+
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, Plus } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
@@ -167,6 +169,7 @@ function OrderDetail({ row, bank, onClose }: { row: OrderRow; bank: BankInfo | n
     <ModalShell title={row.orderCode} onClose={onClose} width="max-w-3xl">
       <div className="grid gap-4">
         <div className="flex flex-wrap gap-2">
+          <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={printHref("ORDER", row.id)} target="_blank" rel="noopener">In hóa đơn</a>
           <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={paymentHref}>Mở thanh toán</a>
           <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={shipmentHref}>Mở vận đơn</a>
         </div>

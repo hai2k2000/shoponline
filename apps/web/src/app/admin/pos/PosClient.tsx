@@ -1,5 +1,7 @@
 "use client";
 
+import { printHref } from "@/lib/print-templates";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
@@ -329,7 +331,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         </div>
         <p className="mt-3 text-center text-xs text-slate-500">Cảm ơn quý khách và hẹn gặp lại!</p>
         <div className="pos-no-print mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => window.print()} className="flex items-center justify-center gap-2 rounded-md border border-slate-300 py-2 font-semibold hover:bg-slate-50"><Printer className="size-4" />In hóa đơn</button>
+          <button type="button" onClick={() => window.open(printHref("ORDER", sale.orderId), "_blank", "noopener")} className="flex items-center justify-center gap-2 rounded-md border border-slate-300 py-2 font-semibold hover:bg-slate-50"><Printer className="size-4" />In hóa đơn</button>
           <button type="button" onClick={onNew} autoFocus className="rounded-md bg-teal-700 py-2 font-semibold text-white">Đơn mới (F9)</button>
           <a href={`/admin/orders?search=${encodeURIComponent(sale.orderCode)}`} className="col-span-2 text-center text-xs font-semibold text-teal-700 hover:underline">Xem đơn trong Đơn hàng</a>
         </div>

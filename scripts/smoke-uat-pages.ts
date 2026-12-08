@@ -70,6 +70,7 @@ async function main() {
     ["/admin/reports", "Báo cáo"],
     ["/admin/users", "Người dùng"],
     ["/admin/settings", "Thiết lập"],
+    ["/admin/settings/print-templates", "Mẫu in"],
     ["/admin/audit", "Lịch sử thao tác"],
     ["/admin/automation", "Tự động hóa"],
     ["/admin/notifications", "Thông báo"],
