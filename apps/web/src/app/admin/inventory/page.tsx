@@ -1,5 +1,7 @@
 import { cookies } from "next/headers";
 import { requireAdminPageUser } from "@/lib/admin-page";
+import { currentBranch } from "@/lib/current-branch";
+import { branchQuantityOf, defaultBranchId } from "@/server/services/inventory-service";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { InventoryClient } from "./InventoryClient";
@@ -7,7 +9,9 @@ import { InventoryClient } from "./InventoryClient";
 export const dynamic = "force-dynamic";
 
 export default async function InventoryPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
-  await requireAdminPageUser("inventory:read", "/admin/inventory");
+  const user = await requireAdminPageUser("inventory:read", "/admin/inventory");
+  const { current } = await currentBranch(user);
+  const [branchCount, defaultId] = await Promise.all([prisma.branch.count({ where: { status: "ACTIVE" } }), defaultBranchId(prisma)]);
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
@@ -18,13 +22,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       include: {
         category: { select: { name: true } },
         inventory: true,
+        branchStocks: { where: { branch: { status: "ACTIVE" } }, orderBy: { branch: { createdAt: "asc" } }, select: { branchId: true, quantity: true, branch: { select: { name: true } } } },
         transactions: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
       },
     }),
     prisma.inventoryTransaction.findMany({
       orderBy: { createdAt: "desc" },
       take: 30,
-      include: { product: { select: { id: true, name: true, sku: true } } },
+      include: { product: { select: { id: true, name: true, sku: true } }, branch: { select: { name: true } } },
     }),
   ]);
 
@@ -32,6 +37,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     <InventoryClient
       sessionToken={sessionToken}
       initialQuery={params.search || ""}
+      branch={{ name: current?.name || "", multi: branchCount > 1 }}
       rows={products.map((row) => ({
         productId: row.id,
         name: row.name,
@@ -43,6 +49,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         status: row.status,
         quantity: row.inventory?.quantity || 0,
         reservedQuantity: row.inventory?.reservedQuantity || 0,
+        branchQuantity: branchQuantityOf(row.branchStocks, current?.id, defaultId, row.inventory?.quantity || 0),
+        branchStocks: row.branchStocks.map((stock) => ({ name: stock.branch.name, quantity: branchQuantityOf(row.branchStocks, stock.branchId, defaultId, row.inventory?.quantity || 0) })),
         updatedAt: row.updatedAt.toISOString(),
         lastTransactionAt: row.transactions[0]?.createdAt.toISOString() || null,
       }))}
@@ -56,6 +64,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
         beforeQuantity: item.beforeQuantity,
         afterQuantity: item.afterQuantity,
         note: item.note,
+        branchName: item.branch?.name || null,
         createdAt: item.createdAt.toISOString(),
       }))}
     />

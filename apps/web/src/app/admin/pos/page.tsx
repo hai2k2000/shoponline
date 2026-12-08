@@ -1,7 +1,10 @@
 import { requireAdminPageUser } from "@/lib/admin-page";
+import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
 import { priceBookActiveWhere } from "@/server/services/catalog-advanced-service";
+import { branchQuantityOf, defaultBranchId } from "@/server/services/inventory-service";
+import { currentShift } from "@/server/services/staff-service";
 import { PosClient } from "./PosClient";
 
 export const dynamic = "force-dynamic";
@@ -9,11 +12,15 @@ export const dynamic = "force-dynamic";
 export default async function PosPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/pos");
   const today = vnTodayIso().slice(5);
+  // Stock shown to the cashier is the stock of the branch the sale will be taken from (open shift first, then the chosen branch).
+  const [shift, { current }] = await Promise.all([currentShift(prisma, user.id), currentBranch(user)]);
+  const defaultId = await defaultBranchId(prisma);
+  const saleBranchId = shift?.branchId ?? current?.id ?? defaultId;
   const [products, customers, setting, priceBooks] = await Promise.all([
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "HIDDEN"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } } },
+      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } } },
     }),
     prisma.customer.findMany({
       where: { status: { not: "ARCHIVED" } },
@@ -55,7 +62,7 @@ export default async function PosPage() {
         categoryName: product.category?.name || null,
         unit: product.unit,
         units: product.units.map((unit) => ({ id: unit.id, name: unit.name, conversion: unit.conversion, price: Number(unit.salePrice), sku: unit.sku })),
-        available: Math.max(0, (product.inventory?.quantity || 0) - (product.inventory?.reservedQuantity || 0)),
+        available: Math.max(0, Math.min((product.inventory?.quantity || 0) - (product.inventory?.reservedQuantity || 0), branchQuantityOf(product.branchStocks, saleBranchId, defaultId, product.inventory?.quantity || 0))),
       }))}
     />
   );

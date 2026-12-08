@@ -127,17 +127,18 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
 
   const code = orderCode();
   if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
+  const shift = await currentShift(tx, userId);
+  const saleBranchId = shift?.branchId ?? input.branchId ?? null;
   for (const line of lines) {
-    await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}` });
+    await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}`, branchId: saleBranchId });
   }
 
-  const shift = await currentShift(tx, userId);
   const order = await tx.order.create({
     data: {
       orderCode: code,
       sellerId: userId,
       shiftId: shift?.id ?? null,
-      branchId: shift?.branchId ?? input.branchId ?? null,
+      branchId: saleBranchId,
       customerId: customer?.id ?? null,
       subtotal,
       shippingFee: 0,

@@ -37,6 +37,7 @@ const featureLabels: Record<string, string> = {
   CustomerGroup: "Nhóm khách hàng",
   PrintTemplate: "Mẫu in",
   Stocktake: "Kiểm kho",
+  StockTransfer: "Chuyển hàng",
   WriteOff: "Xuất hủy",
   SupplierReturn: "Trả hàng nhập",
   RefundTransaction: "Hoàn tiền",

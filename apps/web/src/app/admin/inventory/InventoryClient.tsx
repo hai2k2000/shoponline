@@ -16,6 +16,9 @@ type InventoryRow = {
   status: string;
   quantity: number;
   reservedQuantity: number;
+  /** Stock of the current working branch. */
+  branchQuantity: number;
+  branchStocks: Array<{ name: string; quantity: number }>;
   updatedAt: string;
   lastTransactionAt: string | null;
 };
@@ -30,6 +33,7 @@ type TransactionRow = {
   beforeQuantity: number;
   afterQuantity: number;
   note: string | null;
+  branchName: string | null;
   createdAt: string;
 };
 
@@ -39,7 +43,9 @@ type SortKey = "updatedAt" | "name" | "sku" | "quantity" | "reservedQuantity" | 
 const inventoryTableViewportClass = "max-h-[620px] overflow-auto";
 const transactionTableViewportClass = "max-h-[560px] overflow-auto";
 
-export function InventoryClient({ rows, transactions, sessionToken, initialQuery = "" }: { rows: InventoryRow[]; transactions: TransactionRow[]; sessionToken: string; initialQuery?: string }) {
+type BranchView = { name: string; multi: boolean };
+
+export function InventoryClient({ rows, transactions, sessionToken, initialQuery = "", branch = { name: "", multi: false } }: { rows: InventoryRow[]; transactions: TransactionRow[]; sessionToken: string; initialQuery?: string; branch?: BranchView }) {
   const [query, setQuery] = useState(initialQuery);
   const [stockFilter, setStockFilter] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("updatedAt");
@@ -90,7 +96,7 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
       <PageHeader
         eyebrow="Admin / Kho và hàng hóa / Kho hàng"
         title="Quản lý kho"
-        description="Theo dõi tồn kho khả dụng, hàng đang giữ cho đơn, cảnh báo tồn thấp và lịch sử nhập xuất điều chỉnh."
+        description={branch.multi ? `Tồn tổng của cửa hàng và tồn tại chi nhánh ${branch.name}. Nhập, xuất, điều chỉnh áp dụng cho chi nhánh đang chọn.` : "Theo dõi tồn kho khả dụng, hàng đang giữ cho đơn, cảnh báo tồn thấp và lịch sử nhập xuất điều chỉnh."}
         action={
           <>
             <Button onClick={() => setModal({ mode: "import" })}><PackagePlus className="mr-2 size-4" />Nhập kho</Button>
@@ -153,7 +159,8 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
                 </th>
                 <SortableTh label="Sản phẩm" active={sortKey === "name"} direction={sortDirection} onClick={() => toggleSort("name", sortKey, sortDirection, setSortKey, setSortDirection)} />
                 <th className="px-4 py-3 font-semibold">Danh mục</th>
-                <SortableTh label="Tồn" active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                <SortableTh label={branch.multi ? "Tồn tổng" : "Tồn"} active={sortKey === "quantity"} direction={sortDirection} onClick={() => toggleSort("quantity", sortKey, sortDirection, setSortKey, setSortDirection)} />
+                {branch.multi ? <th className="px-4 py-3 font-semibold">Tồn {branch.name}</th> : null}
                 <SortableTh label="Đang giữ" active={sortKey === "reservedQuantity"} direction={sortDirection} onClick={() => toggleSort("reservedQuantity", sortKey, sortDirection, setSortKey, setSortDirection)} />
                 <SortableTh label="Khả dụng" active={sortKey === "available"} direction={sortDirection} onClick={() => toggleSort("available", sortKey, sortDirection, setSortKey, setSortDirection)} />
                 <th className="px-4 py-3 font-semibold">Min</th>
@@ -178,6 +185,7 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
                     <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 font-mono text-xs text-slate-500">{row.sku}</p></td>
                     <td className="px-4 py-3">{row.categoryName || "-"}</td>
                     <td className="px-4 py-3 font-semibold">{row.quantity}</td>
+                    {branch.multi ? <td className="px-4 py-3">{row.branchQuantity}</td> : null}
                     <td className="px-4 py-3">{row.reservedQuantity}</td>
                     <td className="px-4 py-3"><StatusBadge tone={stockTone(row)}>{available}</StatusBadge></td>
                     <td className="px-4 py-3">{row.minStock}</td>
@@ -194,12 +202,12 @@ export function InventoryClient({ rows, transactions, sessionToken, initialQuery
 
       <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3"><h2 className="font-semibold">Giao dịch gần đây</h2><span className="text-sm font-semibold text-slate-500">{transactions.length} dòng mới nhất</span></div>
-        <div className={transactionTableViewportClass}><table className="w-full min-w-[1020px] text-left text-sm"><thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
+        <div className={transactionTableViewportClass}><table className="w-full min-w-[1020px] text-left text-sm"><thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead><tbody>{transactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><strong>{item.productName}</strong><p className="font-mono text-xs text-slate-500">{item.sku}</p></td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.branchName && branch.multi ? <span className="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.branchName}</span> : null}{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "transaction", transaction: item })}>Xem</button></td></tr>)}</tbody></table></div>
       </section>
 
-      {modal?.mode === "detail" ? <InventoryDetail row={modal.row} transactions={transactions} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "detail" ? <InventoryDetail row={modal.row} transactions={transactions} branch={branch} onClose={() => setModal(null)} /> : null}
       {modal?.mode === "transaction" ? <TransactionDetail transaction={modal.transaction} onClose={() => setModal(null)} /> : null}
-      {modal && modal.mode !== "detail" && modal.mode !== "transaction" ? <InventoryModal modal={modal} products={rows} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal && modal.mode !== "detail" && modal.mode !== "transaction" ? <InventoryModal modal={modal} products={rows} sessionToken={sessionToken} branch={branch} onClose={() => setModal(null)} /> : null}
     </AdminPage>
   );
 }
@@ -241,7 +249,7 @@ function InventoryBulkBar({ filteredRows, query, selectedRows, stockFilter, onCl
   );
 }
 
-function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; transactions: TransactionRow[]; onClose: () => void }) {
+function InventoryDetail({ row, transactions, branch, onClose }: { row: InventoryRow; transactions: TransactionRow[]; branch: BranchView; onClose: () => void }) {
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionRow | null>(null);
   const available = availableOf(row);
   const relatedTransactions = transactions.filter((item) => item.sku === row.sku);
@@ -270,6 +278,7 @@ function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; tr
             <Info label="Đang giữ" value={row.reservedQuantity} />
             <Info label="Khả dụng" value={available} tone={stockTone(row)} />
             <Info label="Giá trị tồn" value={money(row.quantity * row.costPrice)} />
+            {row.branchStocks.length > 1 ? row.branchStocks.map((stock) => <Info key={stock.name} label={`Tồn ${stock.name}`} value={stock.quantity} />) : null}
             <Info label="Giá vốn" value={money(row.costPrice)} />
             <Info label="Giá bán" value={money(row.salePrice)} />
             <Info label="Lợi nhuận gộp/sp" value={money(row.salePrice - row.costPrice)} />
@@ -285,7 +294,7 @@ function InventoryDetail({ row, transactions, onClose }: { row: InventoryRow; tr
               <div className={transactionTableViewportClass}>
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
-                  <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
+                  <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.branchName && branch.multi ? <span className="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.branchName}</span> : null}{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
                 </table>
               </div>
             ) : <EmptyState title="Chưa có giao dịch gần đây" description="Các lần nhập, xuất, điều chỉnh của mã hàng này sẽ xuất hiện tại đây." />}
@@ -339,7 +348,7 @@ function Info({ label, value, tone }: { label: string; value: string | number; t
   return <div className="rounded-lg bg-slate-50 p-3"><span className="text-xs font-semibold text-slate-500">{label}</span><strong className={`mt-1 block break-words text-sm ${toneClass}`}>{value}</strong></div>;
 }
 
-function InventoryModal({ modal, products, sessionToken, onClose }: { modal: Exclude<ModalState, { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | null>; products: InventoryRow[]; sessionToken: string; onClose: () => void }) {
+function InventoryModal({ modal, products, sessionToken, branch, onClose }: { modal: Exclude<ModalState, { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | null>; products: InventoryRow[]; sessionToken: string; branch: BranchView; onClose: () => void }) {
   const title = modal.mode === "import" ? "Nhập kho" : modal.mode === "export" ? "Xuất kho" : "Điều chỉnh tồn";
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
@@ -348,9 +357,9 @@ function InventoryModal({ modal, products, sessionToken, onClose }: { modal: Exc
         <input type="hidden" name="mode" value={modal.mode} />
         <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{title}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
         <div className="grid gap-4 p-5">
-          {modal.row ? <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Mã hàng đang chọn</span><strong className="mt-1 block">{modal.row.sku} - {modal.row.name}</strong><p className="mt-1 text-xs text-slate-500">Tồn {modal.row.quantity} · Giữ {modal.row.reservedQuantity} · Khả dụng {availableOf(modal.row)}</p></div> : null}
+          {modal.row ? <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Mã hàng đang chọn</span><strong className="mt-1 block">{modal.row.sku} - {modal.row.name}</strong><p className="mt-1 text-xs text-slate-500">Tồn {modal.row.quantity}{branch.multi ? ` (${branch.name}: ${modal.row.branchQuantity})` : ""} · Giữ {modal.row.reservedQuantity} · Khả dụng {availableOf(modal.row)}</p></div> : null}
           <Field label="Sản phẩm"><select className={inputClass} name="productId" defaultValue={modal.row?.productId || ""} required><option value="">Chọn sản phẩm</option>{products.map((item) => <option key={item.productId} value={item.productId}>{item.sku} - {item.name}</option>)}</select></Field>
-          {modal.mode === "adjust" ? <Field label="Tồn thực tế"><input className={inputClass} name="actualQuantity" type="number" min="0" defaultValue={modal.row?.quantity || 0} required /></Field> : <Field label="Số lượng"><input className={inputClass} name="quantity" type="number" min="1" defaultValue={modal.suggestedQuantity || (modal.mode === "import" && modal.row ? suggestedImportQuantity(modal.row) : 1)} required /></Field>}
+          {modal.mode === "adjust" ? <Field label={branch.multi ? `Tồn thực tế tại ${branch.name}` : "Tồn thực tế"}><input className={inputClass} name="actualQuantity" type="number" min="0" defaultValue={modal.row?.branchQuantity || 0} required /></Field> : <Field label="Số lượng"><input className={inputClass} name="quantity" type="number" min="1" defaultValue={modal.suggestedQuantity || (modal.mode === "import" && modal.row ? suggestedImportQuantity(modal.row) : 1)} required /></Field>}
           <Field label="Ghi chú"><textarea className={textareaClass} name="note" rows={3} defaultValue={modal.suggestedNote || ""} placeholder={modal.mode === "export" ? "Lý do xuất kho" : "Ghi chú"} /></Field>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></div>
@@ -466,10 +475,10 @@ function stockTone(row: InventoryRow): Tone {
 }
 
 function transactionTone(type: string): Tone {
-  return ({ IMPORT: "emerald", EXPORT: "red", ADJUST: "blue", RETURN: "amber" } as Record<string, Tone>)[type] || "slate";
+  return ({ IMPORT: "emerald", EXPORT: "red", ADJUST: "blue", RETURN: "amber", TRANSFER_OUT: "slate", TRANSFER_IN: "blue" } as Record<string, Tone>)[type] || "slate";
 }
 
 function money(value: number) { return new Intl.NumberFormat("vi-VN").format(value || 0); }
 function dateText(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
-function viType(type: string) { return ({ IMPORT: "Nhập", EXPORT: "Xuất", ADJUST: "Điều chỉnh", RETURN: "Hoàn" } as Record<string, string>)[type] || type; }
+function viType(type: string) { return ({ IMPORT: "Nhập", EXPORT: "Xuất", ADJUST: "Điều chỉnh", RETURN: "Hoàn", TRANSFER_OUT: "Chuyển đi", TRANSFER_IN: "Nhận chuyển" } as Record<string, string>)[type] || type; }
 function viStatus(status: string) { return ({ ACTIVE: "Đang bán", DRAFT: "Nháp", HIDDEN: "Ẩn", ARCHIVED: "Lưu trữ" } as Record<string, string>)[status] || status; }

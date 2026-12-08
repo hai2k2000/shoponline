@@ -28,6 +28,14 @@ enum InventoryTransactionType {
   EXPORT
   ADJUST
   RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
+}
+
+enum StockTransferStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
 }
 
 enum StockDocType {
@@ -168,19 +176,69 @@ model User {
 
 /// Chi nhánh / cửa hàng. Đơn hàng, ca thu ngân và phiếu thu chi được gắn chi nhánh để lọc báo cáo.
 model Branch {
-  id        String         @id @default(cuid())
-  name      String         @unique
-  code      String?        @unique
-  address   String?
-  phone     String?
-  isDefault Boolean        @default(false)
-  status    RecordStatus   @default(ACTIVE)
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
-  users     User[]         @relation("BranchUsers")
-  orders    Order[]
-  shifts    CashierShift[]
-  vouchers  CashVoucher[]
+  id           String                 @id @default(cuid())
+  name         String                 @unique
+  code         String?                @unique
+  address      String?
+  phone        String?
+  isDefault    Boolean                @default(false)
+  status       RecordStatus           @default(ACTIVE)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  users        User[]                 @relation("BranchUsers")
+  orders       Order[]
+  shifts       CashierShift[]
+  vouchers     CashVoucher[]
+  stocks       BranchStock[]
+  stockTxns    InventoryTransaction[]
+  purchases    PurchaseOrder[]
+  stockDocs    StockDocument[]
+  transfersOut StockTransfer[]        @relation("TransferFrom")
+  transfersIn  StockTransfer[]        @relation("TransferTo")
+}
+
+/// Tồn kho theo chi nhánh. Tổng các chi nhánh = Inventory.quantity (tồn tổng của cửa hàng).
+model BranchStock {
+  id        String   @id @default(cuid())
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@unique([branchId, productId])
+  @@index([productId])
+}
+
+/// Phiếu chuyển hàng giữa hai chi nhánh. Tồn tổng không đổi.
+model StockTransfer {
+  id            String              @id @default(cuid())
+  code          String              @unique
+  fromBranchId  String
+  fromBranch    Branch              @relation("TransferFrom", fields: [fromBranchId], references: [id])
+  toBranchId    String
+  toBranch      Branch              @relation("TransferTo", fields: [toBranchId], references: [id])
+  status        StockTransferStatus @default(DRAFT)
+  note          String?
+  totalQuantity Int                 @default(0)
+  createdById   String?
+  completedAt   DateTime?
+  cancelledAt   DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  items         StockTransferItem[]
+
+  @@index([status, createdAt])
+}
+
+model StockTransferItem {
+  id         String        @id @default(cuid())
+  transferId String
+  transfer   StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product       @relation(fields: [productId], references: [id])
+  quantity   Int
 }
 
 enum ShiftStatus {
@@ -259,6 +317,8 @@ model Product {
   images           ProductImage[]
   units            ProductUnit[]
   priceBookItems   PriceBookItem[]
+  branchStocks     BranchStock[]
+  transferItems    StockTransferItem[]
   inventory        Inventory?
   transactions     InventoryTransaction[]
   orderItems       OrderItem[]
@@ -334,6 +394,9 @@ model InventoryTransaction {
   quantity       Int
   beforeQuantity Int
   afterQuantity  Int
+  /// Chi nhánh có tồn kho thay đổi.
+  branchId       String?
+  branch         Branch?                  @relation(fields: [branchId], references: [id])
   note           String?
   createdAt      DateTime                 @default(now())
 }
@@ -488,6 +551,8 @@ model PurchaseOrder {
   total       Decimal             @default(0)
   expectedAt  DateTime?
   receivedAt  DateTime?
+  branchId    String?
+  branch      Branch?             @relation(fields: [branchId], references: [id])
   note        String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
@@ -653,6 +718,8 @@ model StockDocument {
   purchaseOrderId String?
   purchaseOrder   PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id])
   reason          String?
+  branchId        String?
+  branch          Branch?             @relation(fields: [branchId], references: [id])
   note            String?
   totalQuantity   Int                 @default(0)
   totalValue      Decimal             @default(0)

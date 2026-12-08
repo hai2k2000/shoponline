@@ -250,7 +250,7 @@ export type ImportResult = { total: number; creates: number; updates: number; er
  * Stock changes go through adjustStock so each one leaves an InventoryTransaction.
  * Nothing is written if any row has an error: the user fixes the file and imports again.
  */
-export async function importProducts(tx: Prisma.TransactionClient, sheet: string[][], userId: string, commit: boolean): Promise<ImportResult> {
+export async function importProducts(tx: Prisma.TransactionClient, sheet: string[][], userId: string, commit: boolean, branchId: string | null = null): Promise<ImportResult> {
   if (sheet.length < 2) throw new AdminFormError("VALIDATION_ERROR", "File không có dòng dữ liệu nào.");
   const header = sheet[0].map(normalizeHeader);
   const columns = new Map<ImportField, number>();
@@ -341,10 +341,11 @@ export async function importProducts(tx: Prisma.TransactionClient, sheet: string
       metaDescription: current?.metaDescription ?? null,
       tags: current?.tags ?? null,
       unit,
+      branchId,
     }, userId, current?.id);
-    if (current && result.stock !== null && result.stock !== (current.inventory?.quantity ?? 0)) {
+    if (current && result.stock !== null) {
       if (!current.inventory) await tx.inventory.create({ data: { productId: current.id, quantity: 0, reservedQuantity: 0 } });
-      await adjustStock(tx, product.id, result.stock, "Import Excel");
+      await adjustStock(tx, product.id, result.stock, "Import Excel", branchId);
     }
     result.sku = product.sku;
   }

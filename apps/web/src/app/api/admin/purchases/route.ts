@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { moneyValue, optionalText, parseAdminForm, positiveIntValue, requiredText } from "@/lib/admin-form";
 import { prisma } from "@/lib/prisma";
+import { currentBranch } from "@/lib/current-branch";
 import { publicUrl, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { createPurchaseOrder } from "@/server/services/purchase-service";
 
@@ -30,7 +31,8 @@ export async function POST(request: NextRequest) {
   if (!user) return response;
   try {
     const input = parseAdminForm(purchaseFormSchema, formData);
-    await prisma.$transaction((tx) => createPurchaseOrder(tx, input, user.id));
+    const branch = await currentBranch(user);
+    await prisma.$transaction((tx) => createPurchaseOrder(tx, input, user.id, branch.current?.id ?? null));
   } catch (error) {
     return redirectWithAdminError(request, "/admin/purchases", error);
   }

@@ -69,7 +69,7 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
   if (status === "RECEIVED" && row.order.orderStatus === "COMPLETED") {
     for (const item of row.order.items) {
       if (!item.productId) continue;
-      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho ${row.code}` });
+      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho ${row.code}`, branchId: row.order.branchId });
     }
   } else if (status === "RECEIVED") {
     await releaseOrderReservedStock(tx, row.order.items);

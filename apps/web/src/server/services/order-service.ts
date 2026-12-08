@@ -83,7 +83,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
   if (nextStatus === "COMPLETED") {
     for (const item of order.items) {
       if (!item.productId) continue;
-      await exportReservedStock(tx, { productId: item.productId, quantity: item.quantity, type: "EXPORT", note: `Xuất kho đơn ${order.orderCode}` });
+      await exportReservedStock(tx, { productId: item.productId, quantity: item.quantity, type: "EXPORT", note: `Xuất kho đơn ${order.orderCode}`, branchId: order.branchId });
     }
     if (order.customerId) {
       await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: order.total } } });
@@ -98,7 +98,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
       if (!hasReturnRequest) {
         for (const item of order.items) {
           if (!item.productId) continue;
-          await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho đơn ${order.orderCode}` });
+          await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho đơn ${order.orderCode}`, branchId: order.branchId });
         }
       }
       if (order.customerId) {

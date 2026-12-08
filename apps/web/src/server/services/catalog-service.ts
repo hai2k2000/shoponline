@@ -1,6 +1,7 @@
 import { diffChanges } from "@/lib/activity-log";
 import type { Prisma, RecordStatus } from "@prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { defaultBranchId } from "@/server/services/inventory-service";
 
 export function slugify(value: string) {
   return value.replace(/đ/g, "d").replace(/Đ/g, "D").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
@@ -84,6 +85,8 @@ export type ProductInput = {
   tags: string | null;
   /** Đơn vị tính cơ bản. Bỏ trống = giữ nguyên (mặc định "Cái"). */
   unit?: string | null;
+  /** Chi nhánh nhận tồn kho ban đầu (mặc định: chi nhánh mặc định). */
+  branchId?: string | null;
 };
 
 const productChangeFields: Record<string, string> = {
@@ -123,12 +126,14 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     ...(input.unit ? { unit: input.unit } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;
+  const stockBranchId = mode === "create" && input.stockQuantity > 0 ? input.branchId || (await defaultBranchId(tx)) : null;
   const product = mode === "create"
     ? await tx.product.create({
         data: {
           ...data,
           inventory: { create: { quantity: input.stockQuantity, reservedQuantity: 0 } },
-          transactions: input.stockQuantity > 0 ? { create: { type: "IMPORT", quantity: input.stockQuantity, beforeQuantity: 0, afterQuantity: input.stockQuantity, note: "Tồn kho khởi tạo khi tạo sản phẩm" } } : undefined,
+          branchStocks: stockBranchId ? { create: { branchId: stockBranchId, quantity: input.stockQuantity } } : undefined,
+          transactions: input.stockQuantity > 0 ? { create: { branchId: stockBranchId, type: "IMPORT", quantity: input.stockQuantity, beforeQuantity: 0, afterQuantity: input.stockQuantity, note: "Tồn kho khởi tạo khi tạo sản phẩm" } } : undefined,
         },
       })
     : await tx.product.update({ where: { id: id! }, data });
