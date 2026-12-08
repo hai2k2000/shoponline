@@ -1,8 +1,8 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 import { CheckoutError, createPublicCheckoutOrder } from "../apps/web/src/server/services/checkout-service";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 
 function expectCheckoutError(error: unknown, messageIncludes: string, label: string) {
   if (!(error instanceof CheckoutError) || !error.message.includes(messageIncludes)) {

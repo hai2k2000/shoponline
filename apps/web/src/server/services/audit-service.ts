@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { ACTION_KINDS, SYSTEM_FEATURE, actionKind, type ActionKind } from "@/lib/activity-log";
 import { prisma } from "@/lib/prisma";
 

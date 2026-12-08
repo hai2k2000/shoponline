@@ -1,7 +1,7 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 const confirmed = process.env.CONFIRM_SMOKE_CLEANUP === "yes";
 
 const insensitive = { mode: "insensitive" as const };

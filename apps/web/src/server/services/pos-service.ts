@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportAvailableStock } from "@/server/services/inventory-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";

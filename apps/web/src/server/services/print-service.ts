@@ -1,4 +1,4 @@
-import type { PrintTemplateType, PrismaClient } from "@prisma/client";
+import type { PrintTemplateType, PrismaClient } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import type { AdminPagePermission } from "@/lib/admin-permissions";
 import { DEFAULT_TEMPLATES, imageTag, sanitizeTemplate, vndInWords, type PrintData, type PrintType, type PrintValues } from "@/lib/print-templates";

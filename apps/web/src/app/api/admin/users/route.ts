@@ -1,4 +1,4 @@
-import type { RecordStatus, UserRole } from "@prisma/client";
+import type { RecordStatus, UserRole } from "@/generated/prisma/client";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { AdminFormError } from "@/lib/admin-form";

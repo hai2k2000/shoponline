@@ -1,4 +1,4 @@
-import type { Prisma, StockDocType } from "@prisma/client";
+import type { Prisma, StockDocType } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { adjustStock, defaultBranchId, exportAvailableStock, importStock } from "@/server/services/inventory-service";
 import { assertPeriodOpen } from "@/server/services/period-lock";

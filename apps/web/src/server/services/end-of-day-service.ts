@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@/generated/prisma/client";
 import { vnDateFromIso } from "@/lib/store-settings";
 import { cashBalanceBefore, cashTotals, fundFromMethod, listCashEntries } from "@/server/services/cash-book-service";
 

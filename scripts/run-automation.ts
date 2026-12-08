@@ -1,6 +1,6 @@
-import { PrismaClient } from "@prisma/client";
+import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 
-const prisma = new PrismaClient();
+const prisma = newPrismaClient();
 
 type RunResult = {
   jobType: string;

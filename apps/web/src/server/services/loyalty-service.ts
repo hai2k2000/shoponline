@@ -1,4 +1,4 @@
-import type { PointTransactionType, Prisma } from "@prisma/client";
+import type { PointTransactionType, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 
 /**

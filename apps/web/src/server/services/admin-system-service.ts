@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import type { Prisma, RecordStatus, UserRole } from "@prisma/client";
+import type { Prisma, RecordStatus, UserRole } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { diffChanges } from "@/lib/activity-log";
 
