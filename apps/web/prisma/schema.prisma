@@ -52,6 +52,13 @@ enum CashFund {
   BANK
 }
 
+enum PrintTemplateType {
+  ORDER
+  PURCHASE
+  STOCK_DOC
+  CASH_VOUCHER
+}
+
 enum OrderStatus {
   NEW
   CONFIRMED
@@ -554,4 +561,18 @@ model CashVoucher {
   updatedAt   DateTime        @updatedAt
 
   @@index([occurredAt])
+}
+
+/// Mẫu in (KiotViet "Thiết lập > Mẫu in"): HTML có biến {Ten_Bien}, dòng hàng lặp trong {#items}...{/items}.
+model PrintTemplate {
+  id        String            @id @default(cuid())
+  type      PrintTemplateType
+  name      String
+  paperSize String            @default("K80")
+  content   String
+  isDefault Boolean           @default(false)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  @@index([type])
 }

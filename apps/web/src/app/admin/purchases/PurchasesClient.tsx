@@ -1,5 +1,7 @@
 "use client";
 
+import { printHref } from "@/lib/print-templates";
+
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
@@ -217,6 +219,7 @@ function PurchaseDetail({ row, sessionToken, onClose }: { row: PurchaseRow; sess
             <span>{row.status === "ORDERED" ? "Nhận hàng sẽ cộng tồn kho và ghi giao dịch kho cho các SKU trong đơn này." : "Đơn này không còn thao tác nhận hàng trực tiếp."}</span>
           </div>
           <div className="flex flex-wrap gap-2">
+            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={printHref("PURCHASE", row.id)} target="_blank" rel="noopener">In phiếu</a>
             {row.supplierId ? <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={`/admin/suppliers?search=${encodeURIComponent(row.supplier)}`}>Mở nhà cung cấp</a> : null}
             <PurchaseActions row={row} sessionToken={sessionToken} />
           </div>

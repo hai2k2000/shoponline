@@ -1,5 +1,7 @@
 "use client";
 
+import { printHref } from "@/lib/print-templates";
+
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search, Trash2 } from "lucide-react";
@@ -465,13 +467,16 @@ function DocDetail({ type, row, canWrite, onEdit, onClose }: { type: DocType; ro
       onClose={onClose}
       width="max-w-5xl"
       footer={
-        canWrite ? (
+        <>
+          <a className="inline-flex min-h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50" href={printHref("STOCK_DOC", row.id)} target="_blank" rel="noopener">In phiếu</a>
+          {canWrite ? (
           <>
             {canCancel ? <Button tone="red" disabled={busy} onClick={() => run("cancel")}>Hủy phiếu</Button> : null}
             {row.status === "DRAFT" ? <Button variant="outline" disabled={busy} onClick={onEdit}>Sửa phiếu</Button> : null}
             {row.status === "DRAFT" ? <Button disabled={busy} onClick={() => run("complete")}>{type === "STOCKTAKE" ? "Cân bằng kho" : "Hoàn thành"}</Button> : null}
           </>
-        ) : undefined
+          ) : null}
+        </>
       }
     >
       <div className="grid gap-4">

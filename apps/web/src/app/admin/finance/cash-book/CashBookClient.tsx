@@ -1,5 +1,7 @@
 "use client";
 
+import { printHref } from "@/lib/print-templates";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Minus, Plus, Search } from "lucide-react";
@@ -247,6 +249,7 @@ function EntryDetail({ entry, canWrite, onClose }: { entry: CashEntry; canWrite:
       width="max-w-2xl"
       footer={
         <>
+          {entry.source === "VOUCHER" ? <a className="inline-flex min-h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50" href={printHref("CASH_VOUCHER", entry.id)} target="_blank" rel="noopener">In phiếu</a> : null}
           {entry.link ? <a className="inline-flex min-h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50" href={entry.link}>Mở chứng từ gốc</a> : null}
           {canWrite && entry.cancellable ? <Button tone="red" disabled={busy} onClick={cancel}>Hủy phiếu</Button> : null}
         </>

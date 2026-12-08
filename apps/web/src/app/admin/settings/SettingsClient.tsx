@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { History, Lock, QrCode, Search, ShoppingCart, Store, Users } from "lucide-react";
+import { History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users } from "lucide-react";
 import { VIETQR_BANKS, bankName, vietQrImageUrl, vnDateText } from "@/lib/store-settings";
 
-export type SettingsTab = "store" | "sales" | "payment" | "users" | "period-lock" | "audit";
+export type SettingsTab = "store" | "sales" | "payment" | "print" | "users" | "period-lock" | "audit";
 
 type Setting = {
   storeName: string;
@@ -24,7 +24,13 @@ type MenuItem = { tab: SettingsTab; label: string; hint: string; keywords: strin
 
 const menu: { group: string; items: MenuItem[] }[] = [
   { group: "Quản lý", items: [{ tab: "sales", label: "Bán hàng & kho", hint: "Phí giao hàng, tồn kho", keywords: "đơn hàng giao hàng phí ship tồn kho âm kho bán hàng", icon: ShoppingCart }] },
-  { group: "Tiện ích", items: [{ tab: "payment", label: "Thanh toán mã QR", hint: "VietQR chuyển khoản", keywords: "vietqr ngân hàng chuyển khoản số tài khoản qr thanh toán", icon: QrCode }] },
+  {
+    group: "Tiện ích",
+    items: [
+      { tab: "payment", label: "Thanh toán mã QR", hint: "VietQR chuyển khoản", keywords: "vietqr ngân hàng chuyển khoản số tài khoản qr thanh toán", icon: QrCode },
+      { tab: "print", label: "Mẫu in", hint: "Hóa đơn, phiếu, khổ giấy", keywords: "mẫu in hóa đơn phiếu nhập phiếu thu chi khổ giấy k80 a4 in", icon: Printer },
+    ],
+  },
   {
     group: "Cửa hàng",
     items: [
@@ -49,7 +55,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
   setting: Setting;
   sessionToken: string;
   notice: { tone: "success" | "error"; text: string } | null;
-  stats: { activeUsers: number; todayLogs: number };
+  stats: { activeUsers: number; todayLogs: number; printTemplates: number };
 }) {
   const [query, setQuery] = useState("");
   const filteredMenu = useMemo(() => {
@@ -101,6 +107,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
             {tab === "store" ? <StoreSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "sales" ? <SalesSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "payment" ? <PaymentSection setting={setting} sessionToken={sessionToken} /> : null}
+            {tab === "print" ? <LinkSection title={current.label} description="Soạn mẫu in cho hóa đơn bán hàng, đơn nhập, phiếu kho và phiếu thu chi: chọn khổ giấy (K80, K58, A5, A4), chèn thông tin bằng biến và xem trước trước khi lưu." stat={`${stats.printTemplates} mẫu in đã tạo`} href="/admin/settings/print-templates" action="Mở mẫu in" /> : null}
             {tab === "users" ? <LinkSection title={current.label} description="Tạo tài khoản nhân viên, phân vai trò (quản lý, bán hàng, kho, kế toán, marketing), khóa tài khoản và đặt lại mật khẩu." stat={`${stats.activeUsers} tài khoản đang hoạt động`} href="/admin/users" action="Mở quản lý người dùng" /> : null}
             {tab === "period-lock" ? <PeriodLockSection setting={setting} sessionToken={sessionToken} today={today} /> : null}
             {tab === "audit" ? <LinkSection title={current.label} description="Rà soát thao tác của nhân viên theo từng tính năng: đăng nhập, thêm mới, cập nhật, xóa, xuất file, kèm địa chỉ IP và giá trị trước/sau khi sửa." stat={`${stats.todayLogs} thao tác trong 24 giờ qua`} href="/admin/audit" action="Mở lịch sử thao tác" /> : null}

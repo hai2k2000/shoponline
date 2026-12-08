@@ -1064,3 +1064,12 @@
 - `/admin/reports/end-of-day` ("Báo cáo cuối ngày"): sales (revenue, discount, unpaid, cancelled, refunds, by channel, by payment method), cash per fund and per category, products sold with cost and gross profit, stock documents; printable.
 - Sidebar highlights only the most specific matching item.
 - Verified locally on Postgres 16: voucher create/cancel/validation, debt payment voucher, balances match SQL totals, end-of-day numbers match SQL, lint, tsc, build, full smoke suite (18 scripts, new pages added).
+
+## 2026-12-08 KiotViet-style Print Templates (Mẫu in)
+
+- New `PrintTemplate` model (types `ORDER`, `PURCHASE`, `STOCK_DOC`, `CASH_VOUCHER`; paper `K80`/`K58`/`A5`/`A4`; one default per type), migration `20261208000006_print_templates`.
+- `src/lib/print-templates.ts` (shared server/browser): variables per type (`{Ten_Cua_Hang}`, `{Ma_Don_Hang}`…), item loop `{#items}…{/items}`, HTML escaping of every value, built-in default templates, amount in Vietnamese words (`vndInWords`), template sanitizer.
+- `GET /api/admin/print?type=&id=[&template=][&auto=0]` renders a standalone printable page with the default (or chosen) template, a template switcher and auto print. Served with a CSP that only allows the page's own nonce'd script, so template HTML cannot run scripts. Read permission is checked per document type.
+- `/admin/settings/print-templates` (Thiết lập > Mẫu in): list, editor with clickable variables, live preview in a sandboxed iframe with sample data, set default, delete, restore built-in content. `POST /api/admin/print-templates` (`settings:write`, ActivityLog).
+- Print buttons: order detail and POS receipt ("In hóa đơn"), purchase detail, stock documents, manual cash vouchers.
+- Verified locally on Postgres 16: all four document types print, 401/400/404 cases, CSP header, script/event-handler stripping, default switching on delete, type change rejected, lint, tsc, build, full smoke suite (18 scripts, new page added).
