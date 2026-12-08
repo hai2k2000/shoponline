@@ -141,21 +141,21 @@ enum DebtStatus {
 }
 
 model User {
-  id           String       @id @default(cuid())
-  name         String
-  email        String       @unique
-  passwordHash String
-  role         UserRole     @default(SALES)
-  status       RecordStatus @default(ACTIVE)
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
-  activityLogs ActivityLog[]
-  payments     PaymentTransaction[]
-  shipments    Shipment[]
-  notifications Notification[]
+  id                String               @id @default(cuid())
+  name              String
+  email             String               @unique
+  passwordHash      String
+  role              UserRole             @default(SALES)
+  status            RecordStatus         @default(ACTIVE)
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+  activityLogs      ActivityLog[]
+  payments          PaymentTransaction[]
+  shipments         Shipment[]
+  notifications     Notification[]
   customerTimelines CustomerTimeline[]
-  createdReturns ReturnRequest[]
-  refunds RefundTransaction[]
+  createdReturns    ReturnRequest[]
+  refunds           RefundTransaction[]
 }
 
 model Category {
@@ -174,31 +174,84 @@ model Category {
 }
 
 model Product {
-  id               String       @id @default(cuid())
+  id               String                 @id @default(cuid())
   categoryId       String?
-  category         Category?    @relation(fields: [categoryId], references: [id])
+  category         Category?              @relation(fields: [categoryId], references: [id])
   name             String
-  slug             String       @unique
-  sku              String       @unique
+  slug             String                 @unique
+  sku              String                 @unique
   shortDescription String?
   description      String?
-  costPrice        Decimal      @default(0)
-  salePrice        Decimal      @default(0)
+  costPrice        Decimal                @default(0)
+  salePrice        Decimal                @default(0)
   promotionPrice   Decimal?
   thumbnail        String?
-  status           RecordStatus @default(DRAFT)
-  minStock         Int          @default(0)
+  status           RecordStatus           @default(DRAFT)
+  minStock         Int                    @default(0)
   metaTitle        String?
   metaDescription  String?
   tags             String?
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  /// Đơn vị tính cơ bản (tồn kho luôn tính theo đơn vị này).
+  unit             String                 @default("Cái")
+  /// Hàng hóa cùng loại: biến thể trỏ về hàng cha. Mỗi biến thể có mã, giá và tồn kho riêng.
+  parentId         String?
+  parent           Product?               @relation("ProductVariants", fields: [parentId], references: [id])
+  variants         Product[]              @relation("ProductVariants")
+  /// Thuộc tính biến thể, ví dụ {"Màu": "Đỏ", "Size": "L"}.
+  attributes       Json?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
   images           ProductImage[]
+  units            ProductUnit[]
+  priceBookItems   PriceBookItem[]
   inventory        Inventory?
   transactions     InventoryTransaction[]
   orderItems       OrderItem[]
   purchaseItems    PurchaseOrderItem[]
   stockDocItems    StockDocumentItem[]
+
+  @@index([parentId])
+}
+
+/// Đơn vị quy đổi: 1 đơn vị này = conversion đơn vị cơ bản.
+model ProductUnit {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name       String
+  conversion Int
+  salePrice  Decimal  @default(0)
+  sku        String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([productId, name])
+}
+
+/// Bảng giá: giá riêng theo thời gian hoặc nhóm khách, dùng khi bán tại quầy.
+model PriceBook {
+  id              String          @id @default(cuid())
+  name            String          @unique
+  customerGroupId String?
+  customerGroup   CustomerGroup?  @relation(fields: [customerGroupId], references: [id])
+  startsAt        DateTime?
+  endsAt          DateTime?
+  status          RecordStatus    @default(ACTIVE)
+  note            String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  items           PriceBookItem[]
+}
+
+model PriceBookItem {
+  id          String    @id @default(cuid())
+  priceBookId String
+  priceBook   PriceBook @relation(fields: [priceBookId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id])
+  price       Decimal
+
+  @@unique([priceBookId, productId])
 }
 
 model ProductImage {
@@ -231,63 +284,65 @@ model InventoryTransaction {
 }
 
 model Supplier {
-  id        String       @id @default(cuid())
+  id        String          @id @default(cuid())
   name      String
   phone     String?
   email     String?
   address   String?
   taxCode   String?
   note      String?
-  status    RecordStatus @default(ACTIVE)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  status    RecordStatus    @default(ACTIVE)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
   debts     Debt[]
   purchases PurchaseOrder[]
   stockDocs StockDocument[]
 }
 
 model Customer {
-  id          String       @id @default(cuid())
-  name        String
-  phone       String?
-  email       String?
-  address     String?
-  source      String?
-  group       String?
-  groupId     String?
-  customerGroup CustomerGroup? @relation(fields: [groupId], references: [id])
-  birthday    DateTime?
-  gender      String?
-  points      Int          @default(0)
-  notes       String?
-  status      RecordStatus @default(ACTIVE)
-  totalOrders Int          @default(0)
-  totalSpent  Decimal      @default(0)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  orders      Order[]
-  debts       Debt[]
-  timelines   CustomerTimeline[]
+  id                String             @id @default(cuid())
+  name              String
+  phone             String?
+  email             String?
+  address           String?
+  source            String?
+  group             String?
+  groupId           String?
+  customerGroup     CustomerGroup?     @relation(fields: [groupId], references: [id])
+  birthday          DateTime?
+  gender            String?
+  points            Int                @default(0)
+  notes             String?
+  status            RecordStatus       @default(ACTIVE)
+  totalOrders       Int                @default(0)
+  totalSpent        Decimal            @default(0)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  orders            Order[]
+  debts             Debt[]
+  timelines         CustomerTimeline[]
   pointTransactions PointTransaction[]
 }
 
 model Order {
-  id            String        @id @default(cuid())
-  orderCode     String        @unique
+  id            String               @id @default(cuid())
+  orderCode     String               @unique
   customerId    String?
-  customer      Customer?     @relation(fields: [customerId], references: [id])
-  subtotal      Decimal       @default(0)
-  shippingFee   Decimal       @default(0)
-  discount      Decimal       @default(0)
-  total         Decimal       @default(0)
-  paymentStatus PaymentStatus @default(UNPAID)
-  orderStatus   OrderStatus   @default(NEW)
+  customer      Customer?            @relation(fields: [customerId], references: [id])
+  subtotal      Decimal              @default(0)
+  shippingFee   Decimal              @default(0)
+  discount      Decimal              @default(0)
+  total         Decimal              @default(0)
+  paymentStatus PaymentStatus        @default(UNPAID)
+  orderStatus   OrderStatus          @default(NEW)
   note          String?
-  channel       String        @default("ADMIN")
-  pointsUsed    Int           @default(0)
-  pointsEarned  Int           @default(0)
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
+  channel       String               @default("ADMIN")
+  pointsUsed    Int                  @default(0)
+  pointsEarned  Int                  @default(0)
+  /// Bảng giá áp dụng khi bán tại quầy.
+  priceBookId   String?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
   items         OrderItem[]
   payments      PaymentTransaction[]
   shipments     Shipment[]
@@ -327,54 +382,54 @@ model Shipment {
 }
 
 model ReturnRequest {
-  id          String       @id @default(cuid())
-  code        String       @unique
-  orderId     String
-  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  status      ReturnStatus @default(REQUESTED)
-  reason      String
-  refundAmount Decimal     @default(0)
-  receivedAt  DateTime?
-  refundedAt  DateTime?
-  note        String?
-  createdById String?
-  createdBy   User?        @relation(fields: [createdById], references: [id])
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  refunds     RefundTransaction[]
+  id           String              @id @default(cuid())
+  code         String              @unique
+  orderId      String
+  order        Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status       ReturnStatus        @default(REQUESTED)
+  reason       String
+  refundAmount Decimal             @default(0)
+  receivedAt   DateTime?
+  refundedAt   DateTime?
+  note         String?
+  createdById  String?
+  createdBy    User?               @relation(fields: [createdById], references: [id])
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  refunds      RefundTransaction[]
 }
 
 model RefundTransaction {
-  id             String        @id @default(cuid())
+  id              String         @id @default(cuid())
   returnRequestId String?
   returnRequest   ReturnRequest? @relation(fields: [returnRequestId], references: [id], onDelete: SetNull)
-  orderId        String
-  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  amount         Decimal       @default(0)
-  method         String        @default("BANK_TRANSFER")
-  reference      String?
-  note           String?
-  refundedById   String?
-  refundedBy     User?         @relation(fields: [refundedById], references: [id])
-  createdAt      DateTime      @default(now())
+  orderId         String
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount          Decimal        @default(0)
+  method          String         @default("BANK_TRANSFER")
+  reference       String?
+  note            String?
+  refundedById    String?
+  refundedBy      User?          @relation(fields: [refundedById], references: [id])
+  createdAt       DateTime       @default(now())
 }
 
 model PurchaseOrder {
-  id         String              @id @default(cuid())
-  code       String              @unique
-  supplierId String?
-  supplier   Supplier?           @relation(fields: [supplierId], references: [id])
-  status     PurchaseOrderStatus @default(DRAFT)
-  subtotal   Decimal             @default(0)
-  shippingFee Decimal            @default(0)
-  total      Decimal             @default(0)
-  expectedAt DateTime?
-  receivedAt DateTime?
-  note       String?
-  createdAt  DateTime            @default(now())
-  updatedAt  DateTime            @updatedAt
-  items      PurchaseOrderItem[]
-  stockDocs  StockDocument[]
+  id          String              @id @default(cuid())
+  code        String              @unique
+  supplierId  String?
+  supplier    Supplier?           @relation(fields: [supplierId], references: [id])
+  status      PurchaseOrderStatus @default(DRAFT)
+  subtotal    Decimal             @default(0)
+  shippingFee Decimal             @default(0)
+  total       Decimal             @default(0)
+  expectedAt  DateTime?
+  receivedAt  DateTime?
+  note        String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  items       PurchaseOrderItem[]
+  stockDocs   StockDocument[]
 }
 
 model PurchaseOrderItem {
@@ -391,17 +446,22 @@ model PurchaseOrderItem {
 }
 
 model OrderItem {
-  id          String   @id @default(cuid())
-  orderId     String
-  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId   String?
-  product     Product? @relation(fields: [productId], references: [id])
-  productName String
-  sku         String?
-  quantity    Int
-  costPrice   Decimal  @default(0)
-  salePrice   Decimal  @default(0)
-  total       Decimal  @default(0)
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product? @relation(fields: [productId], references: [id])
+  productName    String
+  sku            String?
+  /// Số lượng theo đơn vị cơ bản (dùng cho tồn kho, trả hàng).
+  quantity       Int
+  costPrice      Decimal  @default(0)
+  salePrice      Decimal  @default(0)
+  total          Decimal  @default(0)
+  /// Đơn vị bán thực tế, ví dụ "Thùng" x2 với unitConversion 24.
+  unitName       String?
+  unitQuantity   Int?
+  unitConversion Int      @default(1)
 }
 
 model Expense {
@@ -416,21 +476,21 @@ model Expense {
 }
 
 model Promotion {
-  id          String       @id @default(cuid())
-  code        String       @unique
-  name        String
-  description String?
-  discountType DiscountType @default(FIXED)
-  discountValue Decimal     @default(0)
-  minOrder    Decimal      @default(0)
-  maxDiscount Decimal?
-  usageLimit  Int?
-  usedCount   Int          @default(0)
-  startsAt    DateTime?
-  endsAt      DateTime?
-  status      RecordStatus @default(ACTIVE)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id            String       @id @default(cuid())
+  code          String       @unique
+  name          String
+  description   String?
+  discountType  DiscountType @default(FIXED)
+  discountValue Decimal      @default(0)
+  minOrder      Decimal      @default(0)
+  maxDiscount   Decimal?
+  usageLimit    Int?
+  usedCount     Int          @default(0)
+  startsAt      DateTime?
+  endsAt        DateTime?
+  status        RecordStatus @default(ACTIVE)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 }
 
 model Debt {
@@ -501,43 +561,43 @@ model AutomationRun {
 }
 
 model StoreSetting {
-  id                String  @id @default("default")
-  storeName         String  @default("ShopOnline")
+  id                String    @id @default("default")
+  storeName         String    @default("ShopOnline")
   logo              String?
   phone             String?
   email             String?
   address           String?
-  shippingFee       Decimal @default(0)
-  inventoryStrategy String  @default("PREVENT_NEGATIVE")
+  shippingFee       Decimal   @default(0)
+  inventoryStrategy String    @default("PREVENT_NEGATIVE")
   bankBin           String?
   bankAccountNumber String?
   bankAccountName   String?
   periodLockEnabled Boolean   @default(false)
   periodLockDate    DateTime?
-  loyaltyEnabled    Boolean @default(false)
-  loyaltyEarnAmount Int     @default(10000)
-  loyaltyPointValue Int     @default(100)
+  loyaltyEnabled    Boolean   @default(false)
+  loyaltyEarnAmount Int       @default(10000)
+  loyaltyPointValue Int       @default(100)
 }
 
 /// Phiếu kho: kiểm kho, xuất hủy, trả hàng nhập (KiotViet style).
 model StockDocument {
-  id              String         @id @default(cuid())
-  code            String         @unique
+  id              String              @id @default(cuid())
+  code            String              @unique
   type            StockDocType
-  status          StockDocStatus @default(DRAFT)
+  status          StockDocStatus      @default(DRAFT)
   supplierId      String?
-  supplier        Supplier?      @relation(fields: [supplierId], references: [id])
+  supplier        Supplier?           @relation(fields: [supplierId], references: [id])
   purchaseOrderId String?
-  purchaseOrder   PurchaseOrder? @relation(fields: [purchaseOrderId], references: [id])
+  purchaseOrder   PurchaseOrder?      @relation(fields: [purchaseOrderId], references: [id])
   reason          String?
   note            String?
-  totalQuantity   Int            @default(0)
-  totalValue      Decimal        @default(0)
-  refundAmount    Decimal        @default(0)
+  totalQuantity   Int                 @default(0)
+  totalValue      Decimal             @default(0)
+  refundAmount    Decimal             @default(0)
   createdById     String?
   completedAt     DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
   items           StockDocumentItem[]
 
   @@index([type, status, createdAt])
@@ -605,6 +665,7 @@ model CustomerGroup {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
   customers       Customer[]
+  priceBooks      PriceBook[]
 }
 
 /// Lịch sử tích điểm / đổi điểm. points có dấu: + cộng, - trừ.

@@ -1,6 +1,7 @@
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
+import { priceBookActiveWhere } from "@/server/services/catalog-advanced-service";
 import { PosClient } from "./PosClient";
 
 export const dynamic = "force-dynamic";
@@ -8,18 +9,19 @@ export const dynamic = "force-dynamic";
 export default async function PosPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/pos");
   const today = vnTodayIso().slice(5);
-  const [products, customers, setting] = await Promise.all([
+  const [products, customers, setting, priceBooks] = await Promise.all([
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "HIDDEN"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } } },
+      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } } },
     }),
     prisma.customer.findMany({
       where: { status: { not: "ARCHIVED" } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, phone: true, points: true, birthday: true, customerGroup: { select: { name: true, discountPercent: true, status: true } } },
+      select: { id: true, name: true, phone: true, points: true, birthday: true, groupId: true, customerGroup: { select: { name: true, discountPercent: true, status: true } } },
     }),
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
+    prisma.priceBook.findMany({ where: priceBookActiveWhere(new Date()), orderBy: { name: "asc" }, include: { items: { select: { productId: true, price: true } } } }),
   ]);
 
   return (
@@ -27,6 +29,7 @@ export default async function PosPage() {
       cashier={user.name || user.email}
       store={{ name: setting?.storeName || "ShopOnline", address: setting?.address || null, phone: setting?.phone || null }}
       bank={setting ? { bankBin: setting.bankBin, bankAccountNumber: setting.bankAccountNumber, bankAccountName: setting.bankAccountName } : null}
+      priceBooks={priceBooks.map((book) => ({ id: book.id, name: book.name, customerGroupId: book.customerGroupId, prices: Object.fromEntries(book.items.map((item) => [item.productId, Number(item.price)])) }))}
       loyalty={{ enabled: Boolean(setting?.loyaltyEnabled), pointValue: Math.max(1, setting?.loyaltyPointValue || 100) }}
       customers={customers.map((customer) => {
         const group = customer.customerGroup?.status === "ACTIVE" ? customer.customerGroup : null;
@@ -36,6 +39,7 @@ export default async function PosPage() {
           phone: customer.phone,
           points: customer.points,
           birthdayToday: Boolean(customer.birthday && isoFromVnDate(customer.birthday).slice(5) === today),
+          groupId: group ? customer.groupId : null,
           groupName: group?.name || null,
           groupDiscount: group ? Number(group.discountPercent) : 0,
         };
@@ -49,6 +53,8 @@ export default async function PosPage() {
         thumbnail: product.thumbnail,
         categoryId: product.category?.id || null,
         categoryName: product.category?.name || null,
+        unit: product.unit,
+        units: product.units.map((unit) => ({ id: unit.id, name: unit.name, conversion: unit.conversion, price: Number(unit.salePrice), sku: unit.sku })),
         available: Math.max(0, (product.inventory?.quantity || 0) - (product.inventory?.reservedQuantity || 0)),
       }))}
     />

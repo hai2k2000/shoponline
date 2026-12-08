@@ -7,8 +7,11 @@ import { Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, Shopp
 import { VietQrBox } from "@/components/VietQrBox";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
-type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number };
-type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupName: string | null; groupDiscount: number };
+type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
+type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[] };
+type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
+type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
+type CartLine = { productId: string; unitId: string | null; quantity: number };
 type Loyalty = { enabled: boolean; pointValue: number };
 type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type Sale = {
@@ -16,7 +19,8 @@ type Sale = {
   orderCode: string;
   createdAt: string;
   customerName: string | null;
-  items: Array<{ name: string; sku: string; quantity: number; price: number; total: number }>;
+  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number }>;
+  priceBookName: string | null;
   subtotal: number;
   discount: number;
   pointsUsed: number;
@@ -44,10 +48,13 @@ function transferReference() {
   return `POS${now.slice(2, 4)}${now.slice(5, 7)}${now.slice(8, 10)}${now.slice(11, 13)}${now.slice(14, 16)}${now.slice(17, 19)}`;
 }
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, loyalty, store, bank, cashier }: { products: Product[]; customers: Customer[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
+const lineKey = (line: { productId: string; unitId: string | null }) => `${line.productId}:${line.unitId || ""}`;
+
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
-  const [cart, setCart] = useState<Array<{ productId: string; quantity: number }>>([]);
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [priceBookId, setPriceBookId] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [customerQuery, setCustomerQuery] = useState("");
@@ -85,9 +92,21 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     return customers.filter((item) => item.name.toLowerCase().includes(term) || (item.phone || "").includes(term)).slice(0, 8);
   }, [customerQuery, customers]);
 
-  const lines = cart.map((line) => ({ ...line, product: productById.get(line.productId)! })).filter((line) => line.product);
+  const usableBooks = priceBooks.filter((book) => !book.customerGroupId || book.customerGroupId === customer?.groupId);
+  const priceBook = usableBooks.find((book) => book.id === priceBookId) || null;
+  const basePrice = (product: Product) => priceBook?.prices[product.id] ?? product.price;
+  const unitOf = (product: Product, unitId: string | null) => (unitId ? product.units.find((unit) => unit.id === unitId) || null : null);
+  const priceOf = (product: Product, unitId: string | null) => unitOf(product, unitId)?.price ?? basePrice(product);
+  const lines = cart
+    .map((line) => {
+      const product = productById.get(line.productId);
+      if (!product) return null;
+      const unit = unitOf(product, line.unitId);
+      return { ...line, key: lineKey(line), product, unitName: unit?.name || product.unit, conversion: unit?.conversion || 1, price: priceOf(product, line.unitId) };
+    })
+    .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const subtotal = lines.reduce((sum, line) => sum + line.product.price * line.quantity, 0);
+  const subtotal = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
   const groupDiscount = groupDiscountOn && customer?.groupDiscount ? Math.round((subtotal * customer.groupDiscount) / 100) : 0;
   const appliedDiscount = Math.min(Math.max(0, groupDiscountOn ? groupDiscount : discount), subtotal);
   const canUsePoints = loyalty.enabled && !!customer && customer.points > 0;
@@ -100,24 +119,56 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
   const shortCash = method === "CASH" && received < payNow;
 
-  function addProduct(product: Product) {
-    setError("");
-    const existing = cart.find((line) => line.productId === product.id);
-    const nextQty = (existing?.quantity || 0) + 1;
-    if (nextQty > product.available) {
-      setError(`${product.name} chỉ còn ${product.available} sản phẩm khả dụng.`);
-      return;
-    }
-    setCart(existing ? cart.map((line) => (line.productId === product.id ? { ...line, quantity: nextQty } : line)) : [...cart, { productId: product.id, quantity: 1 }]);
+  /** Base-unit quantity of a product in the cart, optionally ignoring one line. */
+  function baseInCart(productId: string, cartLines: CartLine[], skipKey?: string) {
+    return cartLines.reduce((sum, line) => {
+      if (line.productId !== productId || lineKey(line) === skipKey) return sum;
+      const product = productById.get(productId);
+      return sum + line.quantity * ((product && unitOf(product, line.unitId)?.conversion) || 1);
+    }, 0);
   }
 
-  function setQuantity(productId: string, quantity: number) {
-    const product = productById.get(productId);
-    if (!product) return;
-    if (quantity <= 0) return setCart((current) => current.filter((line) => line.productId !== productId));
-    if (quantity > product.available) setError(`${product.name} chỉ còn ${product.available} sản phẩm khả dụng.`);
-    const clamped = Math.min(quantity, product.available);
-    setCart((current) => current.map((line) => (line.productId === productId ? { ...line, quantity: clamped } : line)));
+  function addProduct(product: Product, unitId: string | null = null) {
+    setError("");
+    const key = lineKey({ productId: product.id, unitId });
+    const existing = cart.find((line) => lineKey(line) === key);
+    const conversion = unitOf(product, unitId)?.conversion || 1;
+    if (baseInCart(product.id, cart) + conversion > product.available) {
+      setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
+      return;
+    }
+    setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + 1 } : line)) : [...cart, { productId: product.id, unitId, quantity: 1 }]);
+  }
+
+  function setQuantity(key: string, quantity: number) {
+    const line = cart.find((item) => lineKey(item) === key);
+    const product = line && productById.get(line.productId);
+    if (!line || !product) return;
+    if (quantity <= 0) return setCart((current) => current.filter((item) => lineKey(item) !== key));
+    const conversion = unitOf(product, line.unitId)?.conversion || 1;
+    const max = Math.floor((product.available - baseInCart(product.id, cart, key)) / conversion);
+    if (quantity > max) setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
+    const clamped = Math.max(0, Math.min(quantity, max));
+    setCart((current) => (clamped ? current.map((item) => (lineKey(item) === key ? { ...item, quantity: clamped } : item)) : current.filter((item) => lineKey(item) !== key)));
+  }
+
+  function changeUnit(key: string, unitId: string | null) {
+    const line = cart.find((item) => lineKey(item) === key);
+    if (!line) return;
+    const nextKey = lineKey({ productId: line.productId, unitId });
+    if (cart.some((item) => lineKey(item) === nextKey)) return setError("Đơn vị này đã có trong đơn. Hãy tăng số lượng ở dòng đó.");
+    const product = productById.get(line.productId);
+    const conversion = (product && unitOf(product, unitId)?.conversion) || 1;
+    if (product && baseInCart(product.id, cart, key) + line.quantity * conversion > product.available) return setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
+    setError("");
+    setCart(cart.map((item) => (lineKey(item) === key ? { ...item, unitId } : item)));
+  }
+
+  function chooseCustomer(next: Customer | null) {
+    setCustomerId(next?.id || null);
+    const groupBook = next?.groupId ? priceBooks.find((book) => book.customerGroupId === next.groupId) : null;
+    if (groupBook) setPriceBookId(groupBook.id);
+    else if (priceBook?.customerGroupId) setPriceBookId("");
   }
 
   function chooseMethod(next: PaymentMethod) {
@@ -128,6 +179,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   function resetSale() {
     setCart([]);
     setCustomerId(null);
+    setPriceBookId("");
     setCustomerQuery("");
     setDiscount(0);
     setGroupDiscountOn(false);
@@ -152,7 +204,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          items: lines.map((line) => ({ productId: line.productId, quantity: line.quantity })),
+          items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity })),
+          priceBookId: priceBook?.id || null,
           customerId,
           discount: appliedDiscount,
           pointsUsed,
@@ -168,7 +221,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         setError(data.error || "Không thể tạo đơn, vui lòng thử lại.");
         return;
       }
-      const sold = new Map(lines.map((line) => [line.productId, line.quantity]));
+      const sold = new Map<string, number>();
+      for (const line of lines) sold.set(line.productId, (sold.get(line.productId) || 0) + line.quantity * line.conversion);
       setProducts((current) => current.map((product) => (sold.has(product.id) ? { ...product, available: product.available - sold.get(product.id)! } : product)));
       setSale(data.sale);
       const soldTo = data.sale;
@@ -195,6 +249,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     const term = query.trim().toLowerCase();
     if (!term) return;
     const exact = products.find((product) => product.sku.toLowerCase() === term);
+    const byUnit = exact ? null : products.find((product) => product.units.some((unit) => unit.sku?.toLowerCase() === term));
+    if (byUnit) {
+      addProduct(byUnit, byUnit.units.find((unit) => unit.sku?.toLowerCase() === term)!.id);
+      setQuery("");
+      return;
+    }
     const target = exact || results[0];
     if (target) {
       addProduct(target);
@@ -214,6 +274,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
             </label>
+            {usableBooks.length ? (
+              <select value={priceBook?.id || ""} onChange={(event) => setPriceBookId(event.target.value)} className={`${fieldClass} w-auto min-w-44`} aria-label="Bảng giá">
+                <option value="">Bảng giá chung</option>
+                {usableBooks.map((book) => <option key={book.id} value={book.id}>{book.name}</option>)}
+              </select>
+            ) : null}
           </div>
           <div className="flex gap-2 overflow-x-auto pb-1">
             <CategoryChip active={!category} onClick={() => setCategory("")}>Tất cả</CategoryChip>
@@ -230,8 +296,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                   </div>
                   <span className="line-clamp-2 text-sm font-medium leading-5">{product.name}</span>
                   <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <strong className="text-sm text-teal-700">{money(product.price)}</strong>
-                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : `Tồn ${product.available}`}</span>
+                    <strong className="text-sm text-teal-700">{money(basePrice(product))}</strong>
+                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : `Tồn ${product.available} ${product.unit}`}</span>
                   </span>
                 </button>
               );
@@ -245,7 +311,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             {customer ? (
               <div className="flex items-center justify-between gap-2 rounded-md bg-teal-50 px-3 py-2 text-sm">
                 <span className="flex flex-wrap items-center gap-2"><User className="size-4 text-teal-700" /><strong>{customer.name}</strong>{customer.phone ? <span className="text-slate-500">{customer.phone}</span> : null}{customer.groupName ? <span className="rounded-full bg-white px-2 text-xs text-teal-800">{customer.groupName}</span> : null}{loyalty.enabled ? <span className="text-xs text-slate-600">{customer.points} điểm</span> : null}{customer.birthdayToday ? <span className="flex items-center gap-1 text-xs font-semibold text-amber-700"><Cake className="size-3.5" />Sinh nhật hôm nay</span> : null}</span>
-                <button type="button" onClick={() => { setCustomerId(null); setPayPartial(false); setGroupDiscountOn(false); setPointsToUse(0); }} aria-label="Bỏ chọn khách hàng" className="rounded p-1 hover:bg-teal-100"><X className="size-4" /></button>
+                <button type="button" onClick={() => { chooseCustomer(null); setPayPartial(false); setGroupDiscountOn(false); setPointsToUse(0); }} aria-label="Bỏ chọn khách hàng" className="rounded p-1 hover:bg-teal-100"><X className="size-4" /></button>
               </div>
             ) : (
               <label className="relative block">
@@ -255,7 +321,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             )}
             {customerOpen && !customer ? (
               <ul className="absolute inset-x-3 top-14 z-20 max-h-64 overflow-y-auto rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
-                {customerResults.map((item) => <li key={item.id}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { setCustomerId(item.id); setCustomerOpen(false); setCustomerQuery(""); setPointsToUse(0); setGroupDiscountOn(item.groupDiscount > 0); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"><span>{item.name}</span><span className="text-slate-500">{item.phone || ""}</span></button></li>)}
+                {customerResults.map((item) => <li key={item.id}><button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => { chooseCustomer(item); setCustomerOpen(false); setCustomerQuery(""); setPointsToUse(0); setGroupDiscountOn(item.groupDiscount > 0); }} className="flex w-full justify-between gap-2 px-3 py-2 text-left hover:bg-slate-50"><span>{item.name}</span><span className="text-slate-500">{item.phone || ""}</span></button></li>)}
                 {!customerResults.length ? <li className="px-3 py-2 text-slate-500">Không tìm thấy khách hàng. Đơn sẽ bán cho khách lẻ.</li> : null}
               </ul>
             ) : null}
@@ -265,18 +331,26 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             {lines.length ? (
               <ul className="divide-y divide-slate-100">
                 {lines.map((line, index) => (
-                  <li key={line.productId} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-sm">
+                  <li key={line.key} className="grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-2 px-3 py-2 text-sm">
                     <span className="text-xs text-slate-400">{index + 1}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{line.product.name}</span>
-                      <span className="text-xs text-slate-500">{line.product.sku} · {money(line.product.price)}</span>
+                      <span className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
+                        {line.product.sku} · {money(line.price)}
+                        {line.product.units.length ? (
+                          <select value={line.unitId || ""} onChange={(event) => changeUnit(line.key, event.target.value || null)} className="h-6 rounded border border-slate-200 bg-white px-1 text-xs" aria-label={`Đơn vị ${line.product.name}`}>
+                            <option value="">{line.product.unit}</option>
+                            {line.product.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} ({unit.conversion})</option>)}
+                          </select>
+                        ) : <span>/ {line.unitName}</span>}
+                      </span>
                     </span>
                     <span className="flex items-center gap-1">
-                      <button type="button" onClick={() => setQuantity(line.productId, line.quantity - 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Giảm ${line.product.name}`}><Minus className="size-3" /></button>
-                      <input value={line.quantity} onChange={(event) => setQuantity(line.productId, Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" className="h-7 w-11 rounded border border-slate-200 text-center text-sm" aria-label={`Số lượng ${line.product.name}`} />
-                      <button type="button" onClick={() => setQuantity(line.productId, line.quantity + 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Tăng ${line.product.name}`}><Plus className="size-3" /></button>
-                      <strong className="w-20 text-right">{money(line.product.price * line.quantity)}</strong>
-                      <button type="button" onClick={() => setQuantity(line.productId, 0)} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa ${line.product.name}`}><Trash2 className="size-4" /></button>
+                      <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Giảm ${line.product.name}`}><Minus className="size-3" /></button>
+                      <input value={line.quantity} onChange={(event) => setQuantity(line.key, Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" className="h-7 w-11 rounded border border-slate-200 text-center text-sm" aria-label={`Số lượng ${line.product.name}`} />
+                      <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Tăng ${line.product.name}`}><Plus className="size-3" /></button>
+                      <strong className="w-20 text-right">{money(line.price * line.quantity)}</strong>
+                      <button type="button" onClick={() => setQuantity(line.key, 0)} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa ${line.product.name}`}><Trash2 className="size-4" /></button>
                     </span>
                   </li>
                 ))}
@@ -341,9 +415,10 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         </div>
         <table className="mt-3 w-full text-xs">
           <thead><tr className="border-b border-dashed border-slate-300 text-left"><th className="py-1">Hàng</th><th className="py-1 text-right">SL</th><th className="py-1 text-right">Đ.giá</th><th className="py-1 text-right">T.tiền</th></tr></thead>
-          <tbody>{sale.items.map((item) => <tr key={item.sku}><td className="py-1 pr-1">{item.name}</td><td className="py-1 text-right">{item.quantity}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
+          <tbody>{sale.items.map((item) => <tr key={`${item.sku}-${item.unit}`}><td className="py-1 pr-1">{item.name}</td><td className="py-1 text-right whitespace-nowrap">{item.quantity} {item.unit}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
         </table>
         <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
+          {sale.priceBookName ? <Row label="Bảng giá" value={sale.priceBookName} /> : null}
           <Row label="Tổng tiền hàng" value={money(sale.subtotal)} />
           {sale.discount - sale.pointsDiscount ? <Row label="Giảm giá" value={`-${money(sale.discount - sale.pointsDiscount)}`} /> : null}
           {sale.pointsDiscount ? <Row label={`Dùng ${sale.pointsUsed} điểm`} value={`-${money(sale.pointsDiscount)}`} /> : null}

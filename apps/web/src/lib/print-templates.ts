@@ -72,7 +72,7 @@ export const PRINT_VARIABLES: Record<PrintType, { fields: Variable[]; items: Var
       { key: "Ghi_Chu", label: "Ghi chú", sample: "Ít đá" },
       { key: "QR_Thanh_Toan", label: "Mã QR chuyển khoản phần còn lại (ảnh)", sample: "" },
     ],
-    items: LINE_ITEM_VARIABLES,
+    items: [...LINE_ITEM_VARIABLES, { key: "Don_Vi_Tinh", label: "Đơn vị tính", sample: "Ly" }],
   },
   PURCHASE: {
     fields: [
@@ -215,7 +215,7 @@ export const DEFAULT_TEMPLATES: Record<PrintType, { name: string; paperSize: Pap
 <div class="line"></div>
 <table>
   <tr class="bold"><td>Hàng</td><td class="right">SL</td><td class="right">Đ.giá</td><td class="right">T.tiền</td></tr>
-  {#items}<tr><td colspan="4">{Ten_Hang}</td></tr><tr><td></td><td class="right">{So_Luong}</td><td class="right">{Don_Gia}</td><td class="right">{Thanh_Tien}</td></tr>{/items}
+  {#items}<tr><td colspan="4">{Ten_Hang}</td></tr><tr><td></td><td class="right">{So_Luong} {Don_Vi_Tinh}</td><td class="right">{Don_Gia}</td><td class="right">{Thanh_Tien}</td></tr>{/items}
 </table>
 <div class="line"></div>
 <table>

@@ -18,6 +18,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         category: { select: { name: true } },
         inventory: true,
         images: { orderBy: { sortOrder: "asc" } },
+        units: { orderBy: { conversion: "asc" } },
+        parent: { select: { id: true, name: true } },
+        _count: { select: { variants: true } },
       },
     }),
     prisma.category.findMany({
@@ -55,6 +58,12 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         metaTitle: row.metaTitle,
         metaDescription: row.metaDescription,
         tags: row.tags,
+        unit: row.unit,
+        units: row.units.map((unit) => ({ id: unit.id, name: unit.name, conversion: unit.conversion, salePrice: Number(unit.salePrice), sku: unit.sku })),
+        parentId: row.parentId,
+        parentName: row.parent?.name || null,
+        attributes: row.attributes && typeof row.attributes === "object" && !Array.isArray(row.attributes) ? Object.fromEntries(Object.entries(row.attributes).map(([key, value]) => [key, String(value)])) : null,
+        variantCount: row._count.variants,
       }))}
     />
   );
