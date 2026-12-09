@@ -1312,3 +1312,7 @@
 - Out of stock: blocked unless Thiết lập > Bán hàng & kho "Cho phép đặt hàng khi hết tồn kho"; then the order holds what is available and shows "Chờ hàng".
 - Product list shows "Khách đặt" (quantity in open orders). Deposit receipts/refunds are not income/expense in the finance report; forfeited deposits are other income.
 - Verified locally: no customer / out of stock rejected; backorder holds 0 of XL and shows waiting; merge sums totals 580.000 + 199.000 = 779.000 and deposits 150.000, moves held stock; top-up holds 1 XL after stock arrives; other-fund deposit rejected; invoice 779.000 = DEPOSIT 150.000 + cash 629.000, reservations released and stock exported, second conversion rejected; deposit 150.000 on a 99.000 bill refunds 51.000; cancel requires a deposit choice, forfeit sets FORFEITED; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Local handoff
+
+- `memory-bank/handoff-local.md`: status after fashion parts 1–4 (PRs #33–#36), detailed scope for parts 5–8 (advanced promotions, delivery/COD, multi-channel framework, fashion reports), Windows local setup with docker compose Postgres, per-part workflow, owner rules, pitfalls and a starter prompt.
