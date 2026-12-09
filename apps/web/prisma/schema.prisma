@@ -69,6 +69,14 @@ enum CashVoucherType {
   PAYMENT
 }
 
+enum DepositStatus {
+  NONE
+  HELD
+  APPLIED
+  REFUNDED
+  FORFEITED
+}
+
 enum CashFund {
   CASH
   BANK
@@ -1265,12 +1273,21 @@ model Reservation {
   cancelReason  String?
   remindedAt    DateTime?
   arrivedAt     DateTime?
+  /// Tiền cọc: thu bằng phiếu thu (depositVoucherId), trừ vào hóa đơn khi khách đến, hoàn hoặc giữ (mất cọc) khi hủy.
+  depositAmount    Decimal       @default(0)
+  depositFund      CashFund?
+  depositStatus    DepositStatus @default(NONE)
+  depositVoucherId String?
+  depositSettledAt DateTime?
+  /// Đơn bán đã trừ tiền cọc.
+  depositOrderId   String?
   createdById   String?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
 
   @@index([arriveAt])
   @@index([status, arriveAt])
+  @@index([depositStatus, depositSettledAt])
 }
 
 enum CommissionKind {

@@ -35,6 +35,8 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
     }),
     prisma.reservation.count({ where: { status: { in: ["PENDING", "CONFIRMED"] }, arriveAt: { gte: new Date() }, ...branchWhere } }),
   ]);
+  const tabIds = rows.filter((row) => row.depositStatus === "HELD" && row.tableOrderId).map((row) => row.tableOrderId as string);
+  const openTabs = new Set(tabIds.length ? (await prisma.tableOrder.findMany({ where: { id: { in: tabIds }, status: "OPEN" }, select: { id: true } })).map((tab) => tab.id) : []);
   return (
     <ReservationsClient
       canWrite={hasPermission(user, "orders:write")}
@@ -55,6 +57,10 @@ export default async function ReservationsPage({ searchParams }: { searchParams:
         status: row.status,
         cancelReason: row.cancelReason,
         tables: row.tables,
+        deposit: Number(row.depositAmount),
+        depositFund: row.depositFund,
+        depositStatus: row.depositStatus,
+        tabOpen: Boolean(row.tableOrderId && openTabs.has(row.tableOrderId)),
       }))}
     />
   );

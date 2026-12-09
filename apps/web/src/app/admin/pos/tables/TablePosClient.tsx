@@ -10,10 +10,10 @@ import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { CancelReasonModal, SoldOutModal } from "@/components/admin/DishCancel";
 
 type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string; cancelReason: string | null; cancelSource: string | null };
-type Tab = { id: string; code: string; guests: number; note: string | null; openedAt: string; items: Item[] };
+type Tab = { id: string; code: string; deposit: number; guests: number; note: string | null; openedAt: string; items: Item[] };
 type Table = { id: string; name: string; areaId: string | null; seats: number; tab: Tab | null; reservation?: { at: string; name: string; guests: number } | null };
 type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }>; optionGroups: DishOptionGroupView[]; soldOut: boolean };
-type Sale = { orderId: string; orderCode: string; tableName: string; total: number; paid: number; change: number; subtotal: number; discount: number };
+type Sale = { orderId: string; orderCode: string; tableName: string; total: number; prepaid: number; depositRefund: number; paid: number; change: number; subtotal: number; discount: number };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const KITCHEN: Record<string, { label: string; className: string }> = {
@@ -291,6 +291,7 @@ export function TablePosClient({ areas, tables, products, canWrite, surcharges =
         <PayModal
           tableName={selected.name}
           total={total}
+          deposit={tab.deposit}
           surcharges={surcharges}
           busy={busy}
           error={error}
@@ -341,7 +342,9 @@ export function TablePosClient({ areas, tables, products, canWrite, surcharges =
             <dt className="text-slate-500">Đơn hàng</dt><dd className="text-right font-mono font-semibold">{sale.orderCode}</dd>
             <dt className="text-slate-500">Tiền hàng</dt><dd className="text-right">{money(sale.subtotal)}</dd>
             <dt className="text-slate-500">Giảm giá</dt><dd className="text-right">{money(sale.discount)}</dd>
-            <dt className="font-semibold">Khách cần trả</dt><dd className="text-right text-lg font-bold">{money(sale.total)}</dd>
+            <dt className="font-semibold">Tổng hóa đơn</dt><dd className="text-right text-lg font-bold">{money(sale.total)}</dd>
+            {sale.prepaid ? <><dt className="text-slate-500">Trừ tiền cọc</dt><dd className="text-right">−{money(sale.prepaid)}</dd><dt className="text-slate-500">Khách trả thêm</dt><dd className="text-right font-semibold">{money(sale.paid)}</dd></> : null}
+            {sale.depositRefund ? <><dt className="font-semibold text-amber-700">Hoàn cọc dư cho khách</dt><dd className="text-right font-semibold text-amber-700">{money(sale.depositRefund)}</dd></> : null}
             <dt className="text-slate-500">Tiền thừa trả khách</dt><dd className="text-right">{money(sale.change)}</dd>
           </dl>
         </ModalShell>
@@ -350,7 +353,7 @@ export function TablePosClient({ areas, tables, products, canWrite, surcharges =
   );
 }
 
-function PayModal({ tableName, total, surcharges, busy, error, onClose, onPay }: { tableName: string; total: number; surcharges: SurchargeView[]; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null; surchargeIds: string[] }) => void }) {
+function PayModal({ tableName, total, deposit, surcharges, busy, error, onClose, onPay }: { tableName: string; total: number; deposit: number; surcharges: SurchargeView[]; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null; surchargeIds: string[] }) => void }) {
   const [discount, setDiscount] = useState("0");
   const [surchargeIds, setSurchargeIds] = useState(() => surcharges.filter((item) => item.autoApply).map((item) => item.id));
   const [method, setMethod] = useState("CASH");
@@ -358,7 +361,9 @@ function PayModal({ tableName, total, surcharges, busy, error, onClose, onPay }:
   const [reference, setReference] = useState("");
   const discountValue = Math.min(total, Number(discount.replace(/\D/g, "")) || 0);
   const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ id: item.id, amount: surchargeAmount(item, total - discountValue) }));
-  const due = total - discountValue + feeLines.reduce((sum, item) => sum + item.amount, 0);
+  const billTotal = total - discountValue + feeLines.reduce((sum, item) => sum + item.amount, 0);
+  const prepaid = Math.min(deposit, billTotal);
+  const due = billTotal - prepaid;
   const cashValue = cash ? Number(cash.replace(/\D/g, "")) || 0 : due;
   const quick = [due, Math.ceil(due / 50_000) * 50_000, Math.ceil(due / 100_000) * 100_000, Math.ceil(due / 500_000) * 500_000].filter((value, index, list) => value > 0 && list.indexOf(value) === index);
 
@@ -367,7 +372,7 @@ function PayModal({ tableName, total, surcharges, busy, error, onClose, onPay }:
       title={`Thanh toán ${tableName}`}
       onClose={onClose}
       width="max-w-md"
-      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && cashValue < due)} onClick={() => onPay({ discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null, surchargeIds })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
+      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && due > 0 && cashValue < due)} onClick={() => onPay({ discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null, surchargeIds })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
     >
       <div className="grid gap-3 text-sm">
         <div className="flex justify-between"><span>Tổng tiền hàng</span><strong>{money(total)}</strong></div>
@@ -381,6 +386,13 @@ function PayModal({ tableName, total, surcharges, busy, error, onClose, onPay }:
             </label>
           );
         })}
+        {deposit ? (
+          <>
+            <div className="flex justify-between"><span>Tổng hóa đơn</span><strong>{money(billTotal)}</strong></div>
+            <div className="flex justify-between text-violet-700"><span>Trừ tiền cọc đặt bàn</span><strong>−{money(prepaid)}</strong></div>
+            {deposit > billTotal ? <p className="rounded-md bg-amber-50 px-3 py-2 font-semibold text-amber-800">Cọc dư {money(deposit - billTotal)}: hệ thống lập phiếu chi hoàn lại cho khách.</p> : null}
+          </>
+        ) : null}
         <div className="flex justify-between text-base"><span className="font-semibold">Khách cần trả</span><strong className="text-blue-700">{money(due)}</strong></div>
         <div className="flex gap-2">
           {[["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]].map(([value, label]) => (

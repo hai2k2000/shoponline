@@ -197,17 +197,19 @@ export async function stockMovementReport(db: Db, bounds: Bounds, branchId: stri
 
 export type FinanceLine = { key: string; label: string; values: number[]; total: number; level: 0 | 1; strong?: boolean };
 
-const CAPITAL_OR_SUPPLIER = new Set(["Trả nợ nhà cung cấp", "Trả tiền nhập hàng", "Rút vốn"]);
-const NOT_INCOME = new Set(["Khách trả nợ", "Góp vốn", "Số dư đầu kỳ"]);
+// Tiền cọc đặt bàn: thu/hoàn cọc không phải thu nhập/chi phí; cọc khách bỏ (mất cọc) là thu nhập khác.
+const CAPITAL_OR_SUPPLIER = new Set(["Trả nợ nhà cung cấp", "Trả tiền nhập hàng", "Rút vốn", "Hoàn cọc đặt bàn"]);
+const NOT_INCOME = new Set(["Khách trả nợ", "Góp vốn", "Số dư đầu kỳ", "Thu tiền cọc đặt bàn"]);
 
 /** Báo cáo kết quả hoạt động kinh doanh theo tháng (giờ Việt Nam). Hàng xuất hủy, xuất dùng nội bộ và kiểm kho thiếu tính vào chi phí theo giá vốn. */
 export async function financeReport(db: Db, bounds: Bounds, branchId: string | null) {
-  const [orders, refundRows, expenses, docs, vouchers] = await Promise.all([
+  const [orders, refundRows, expenses, docs, vouchers, forfeited] = await Promise.all([
     saleOrders(db, bounds, branchId),
     refunds(db, bounds, branchId),
     branchId ? Promise.resolve([]) : db.expense.findMany({ where: { status: "ACTIVE", createdAt: bounds }, select: { amount: true, createdAt: true } }),
     db.stockDocument.findMany({ where: { status: "COMPLETED", type: { in: ["WRITE_OFF", "INTERNAL_USE", "STOCKTAKE"] }, completedAt: bounds, ...(branchId ? { branchId } : {}) }, select: { type: true, totalValue: true, completedAt: true } }),
     db.cashVoucher.findMany({ where: { cancelledAt: null, debtId: null, purchaseOrderId: null, occurredAt: bounds, ...(branchId ? { branchId } : {}) }, select: { type: true, category: true, amount: true, occurredAt: true } }),
+    db.reservation.findMany({ where: { depositStatus: "FORFEITED", depositSettledAt: bounds, ...(branchId ? { branchId } : {}) }, select: { depositAmount: true, depositSettledAt: true } }),
   ]);
 
   const months = new Set<string>();
@@ -236,6 +238,7 @@ export async function financeReport(db: Db, bounds: Bounds, branchId: string | n
     else if (value < 0) add("stocktakeLoss", doc.completedAt, -value);
     else add("stocktakeGain", doc.completedAt, value);
   }
+  for (const row of forfeited) add("otherIncome", row.depositSettledAt, Number(row.depositAmount));
   for (const voucher of vouchers) {
     if (voucher.type === "RECEIPT" && !NOT_INCOME.has(voucher.category)) add("otherIncome", voucher.occurredAt, Number(voucher.amount));
     if (voucher.type === "PAYMENT" && !CAPITAL_OR_SUPPLIER.has(voucher.category)) add("otherExpense", voucher.occurredAt, Number(voucher.amount));
@@ -269,7 +272,7 @@ export async function financeReport(db: Db, bounds: Bounds, branchId: string | n
     line("income", "Thu nhập khác (7)", income, 0),
     line("shipping", "Phí giao hàng thu của khách", values("shipping")),
     line("otherFees", "Thu khác trên hóa đơn (phí dịch vụ, phụ thu)", values("otherFees")),
-    line("otherIncome", "Phiếu thu khác", values("otherIncome")),
+    line("otherIncome", "Phiếu thu khác, tiền khách mất cọc", values("otherIncome")),
     line("stocktakeGain", "Kiểm kho thừa", values("stocktakeGain")),
     line("netProfit", "Lợi nhuận thuần (8) = (5) − (6) + (7)", netProfit, 0, true),
   ];

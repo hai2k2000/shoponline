@@ -1269,3 +1269,11 @@
 - Debt ledger is rebuilt from records: new debt at debt creation, payments from non-cancelled cash vouchers linked to the debt, and "Điều chỉnh" for paid amounts entered by hand without a voucher plus the remainder written off when a debt is closed (at the debt's update time). Closing balance for today equals the open remainder on the debts screen. Debt has no branch, so the ledger is shop-wide.
 - New pages `/admin/reports/customers` (Bán hàng / Công nợ / Hàng bán theo khách) and `/admin/reports/suppliers` (Nhập hàng / Công nợ / Hàng nhập theo NCC), with time range, branch, search and CSV export; added to the Tài chính menu and smoke scripts.
 - Verified locally: closing debt matches SQL remainder (customers 919.000, suppliers 2.462.000); opening of 09/12 equals closing of 01–08/12 (709.000); purchase totals 61 receipts / 4.734.000 − returns 33.000 and customer revenue 12.856.000 match SQL; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Reservation deposits (Đặt cọc đặt bàn)
+
+- Follow-up to round 3 part 5. Migration `20261209000008_reservation_deposit`: `Reservation` gains deposit amount, fund, status (NONE/HELD/APPLIED/REFUNDED/FORFEITED), receipt voucher, settled time and the order it was applied to.
+- Collect deposit (Đặt bàn › Thu cọc): receipt voucher "Thu tiền cọc đặt bàn" in the cash book (cash or bank).
+- Paying the table of an arrived reservation subtracts the deposit: the order gets a `DEPOSIT` payment (excluded from the cash book and from "Tiền đã thu" in end of day, since the money came in with the deposit voucher); any deposit above the bill is refunded with a payment voucher "Hoàn cọc đặt bàn".
+- Cancel / no-show with a held deposit must choose: refund (payment voucher) or keep (khách mất cọc, counted as other income in the finance report). Arrived reservations whose tab was cancelled get a "Xử lý cọc" button. Deposit receipts and refunds are not income/expense in the finance report.
+- Verified locally: deposit 200.000 on a 122.000 bill → DEPOSIT 122.000 + refund 78.000; deposit 300.000 on 318.150 → DEPOSIT 300.000 + cash 18.150; cancel without a choice rejected; refund and forfeit vouchers/statuses correct; forfeited 150.000 shows in the finance report; lint, tsc, build, full smoke suite 18/18.
