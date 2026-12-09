@@ -53,6 +53,7 @@ export default async function PosPage() {
     <PosClient
       surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
+      canOverrideReturns={user.role === "ADMIN" || user.role === "MANAGER"}
       store={{ name: setting?.storeName || "ShopOnline", address: setting?.address || null, phone: setting?.phone || null }}
       bank={setting ? { bankBin: setting.bankBin, bankAccountNumber: setting.bankAccountNumber, bankAccountName: setting.bankAccountName } : null}
       priceBooks={priceBooks.map((book) => ({ id: book.id, name: book.name, customerGroupId: book.customerGroupId, prices: Object.fromEntries(book.items.map((item) => [item.productId, Number(item.price)])) }))}

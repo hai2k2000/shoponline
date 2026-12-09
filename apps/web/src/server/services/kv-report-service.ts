@@ -33,9 +33,27 @@ async function saleOrders(db: Db, bounds: Bounds, branchId: string | null) {
       shippingFee: true,
       otherFees: true,
       createdAt: true,
-      items: { select: { productId: true, productName: true, sku: true, quantity: true, costPrice: true, total: true } },
+      items: { select: { id: true, productId: true, productName: true, sku: true, quantity: true, costPrice: true, total: true } },
+      // Trả hàng tại quầy từng phần: hóa đơn vẫn hoàn thành, trừ giá vốn và số lượng của phần đã trả.
+      returns: { where: { kind: "COUNTER", status: "REFUNDED" }, select: { items: { select: { orderItemId: true, quantity: true, costPrice: true, total: true } } } },
     },
   });
+}
+
+type CounterReturns = Array<{ items: Array<{ orderItemId: string; quantity: number; costPrice: unknown; total: unknown }> }>;
+
+function returnedByItem(returns: CounterReturns | undefined) {
+  const map = new Map<string, { quantity: number; total: number; cost: number }>();
+  for (const row of returns || []) {
+    for (const item of row.items) {
+      const current = map.get(item.orderItemId) || { quantity: 0, total: 0, cost: 0 };
+      current.quantity += item.quantity;
+      current.total += Number(item.total);
+      current.cost += Number(item.costPrice) * item.quantity;
+      map.set(item.orderItemId, current);
+    }
+  }
+  return map;
 }
 
 async function refunds(db: Db, bounds: Bounds, branchId: string | null) {
@@ -45,9 +63,10 @@ async function refunds(db: Db, bounds: Bounds, branchId: string | null) {
   });
 }
 
-function orderCost(order: { orderStatus: string; items: Array<{ quantity: number; costPrice: unknown }> }) {
+function orderCost(order: { orderStatus: string; items: Array<{ quantity: number; costPrice: unknown }>; returns?: CounterReturns }) {
   if (order.orderStatus !== "COMPLETED") return 0;
-  return order.items.reduce((sum, item) => sum + Number(item.costPrice) * item.quantity, 0);
+  const returned = [...returnedByItem(order.returns).values()].reduce((sum, row) => sum + row.cost, 0);
+  return order.items.reduce((sum, item) => sum + Number(item.costPrice) * item.quantity, 0) - returned;
 }
 
 function orderRevenue(order: { subtotal: unknown; discount: unknown }) {
@@ -128,6 +147,7 @@ export async function productSalesReport(db: Db, bounds: Bounds, branchId: strin
   const rows = new Map<string, ProductSalesRow>();
   for (const order of orders) {
     const ratio = Number(order.subtotal) > 0 ? orderRevenue(order) / Number(order.subtotal) : 1;
+    const returned = returnedByItem(order.returns);
     for (const item of order.items) {
       const key = item.productId || item.productName;
       const row = rows.get(key) || { productId: item.productId || "", name: item.productName, sku: item.sku || "", quantity: 0, returnedQuantity: 0, revenue: 0, cost: 0, profit: 0 };
@@ -135,8 +155,10 @@ export async function productSalesReport(db: Db, bounds: Bounds, branchId: strin
       // Đơn trả hàng: hàng đã về kho, không tính doanh thu và giá vốn của dòng này.
       if (order.orderStatus === "RETURNED") row.returnedQuantity += item.quantity;
       else {
-        row.revenue += Number(item.total) * ratio;
-        row.cost += Number(item.costPrice) * item.quantity;
+        const back = returned.get(item.id);
+        row.returnedQuantity += back?.quantity || 0;
+        row.revenue += Number(item.total) * ratio - (back?.total || 0);
+        row.cost += Number(item.costPrice) * (item.quantity - (back?.quantity || 0));
       }
       rows.set(key, row);
     }

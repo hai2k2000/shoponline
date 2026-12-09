@@ -42,18 +42,20 @@ export function fundFromMethod(method: string | null | undefined): CashFund {
 }
 
 type Bounds = { gte?: Date; lt?: Date };
+/** Phương thức không đi qua quỹ (xem pos-service NON_CASH_METHODS). */
+const NON_CASH = ["DEPOSIT", "EXCHANGE"];
 type Db = PrismaClient | Prisma.TransactionClient;
 
 export async function listCashEntries(db: Db, bounds: Bounds): Promise<CashEntry[]> {
   const range = bounds.gte || bounds.lt ? bounds : undefined;
   const [payments, refunds, expenses, returns, vouchers, users] = await Promise.all([
     db.paymentTransaction.findMany({
-      // Trừ tiền cọc (DEPOSIT): tiền đã vào quỹ bằng phiếu thu cọc, không ghi lần nữa.
-      where: { method: { not: "DEPOSIT" }, ...(range ? { createdAt: range } : {}) },
+      // Trừ tiền cọc (DEPOSIT) đã vào quỹ bằng phiếu thu cọc; đổi hàng (EXCHANGE) chỉ là bù trừ giữa hai hóa đơn.
+      where: { method: { notIn: NON_CASH }, ...(range ? { createdAt: range } : {}) },
       include: { order: { select: { orderCode: true, customer: { select: { name: true } } } } },
     }),
     db.refundTransaction.findMany({
-      where: range ? { createdAt: range } : {},
+      where: { method: { notIn: NON_CASH }, ...(range ? { createdAt: range } : {}) },
       include: { order: { select: { orderCode: true, customer: { select: { name: true } } } } },
     }),
     db.expense.findMany({ where: { status: { not: "ARCHIVED" }, ...(range ? { createdAt: range } : {}) } }),
@@ -161,8 +163,8 @@ export async function cashBalanceBefore(db: Db, before: Date | undefined, fund: 
   if (!before) return 0;
   const lt = { lt: before };
   const [payments, refunds, expenses, returns, vouchers] = await Promise.all([
-    db.paymentTransaction.groupBy({ by: ["method"], where: { createdAt: lt, method: { not: "DEPOSIT" } }, _sum: { amount: true } }),
-    db.refundTransaction.groupBy({ by: ["method"], where: { createdAt: lt }, _sum: { amount: true } }),
+    db.paymentTransaction.groupBy({ by: ["method"], where: { createdAt: lt, method: { notIn: NON_CASH } }, _sum: { amount: true } }),
+    db.refundTransaction.groupBy({ by: ["method"], where: { createdAt: lt, method: { notIn: NON_CASH } }, _sum: { amount: true } }),
     db.expense.aggregate({ where: { status: { not: "ARCHIVED" }, createdAt: lt }, _sum: { amount: true } }),
     db.stockDocument.aggregate({ where: { type: "SUPPLIER_RETURN", status: "COMPLETED", completedAt: lt }, _sum: { refundAmount: true } }),
     db.cashVoucher.groupBy({ by: ["type", "fund"], where: { cancelledAt: null, occurredAt: lt }, _sum: { amount: true } }),
