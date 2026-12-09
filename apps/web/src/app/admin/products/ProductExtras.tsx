@@ -260,3 +260,100 @@ export function ImportProductsModal({ onClose }: { onClose: () => void }) {
     </ModalShell>
   );
 }
+
+/* ------------------------------- Định lượng ------------------------------- */
+
+export type ProductType = "GOODS" | "PROCESSED" | "MANUFACTURED" | "SERVICE";
+type Material = { id: string; name: string; sku: string; unit: string; costPrice: number; available: number };
+type RecipeProduct = { id: string; name: string; unit: string; productType: ProductType; components: Array<{ componentId: string; quantity: number }>; quantity: number; reservedQuantity: number };
+
+const TYPE_OPTIONS: Array<{ id: ProductType; label: string; hint: string }> = [
+  { id: "GOODS", label: "Hàng hóa", hint: "Có tồn kho, nhập và bán theo số lượng (chai nước, bánh đóng gói, nguyên liệu)." },
+  { id: "PROCESSED", label: "Món chế biến", hint: "Không có tồn riêng. Bán 1 món thì trừ kho nguyên liệu theo định lượng (cà phê sữa, trà đào)." },
+  { id: "MANUFACTURED", label: "Hàng sản xuất", hint: "Có tồn kho, làm ra bằng phiếu sản xuất từ nguyên liệu (cốt cà phê, syrup tự nấu)." },
+  { id: "SERVICE", label: "Dịch vụ", hint: "Không quản lý tồn kho (phí phục vụ, phụ thu)." },
+];
+
+export function RecipePanel({ product, materials }: { product: RecipeProduct; materials: Material[] }) {
+  const router = useRouter();
+  const [productType, setProductType] = useState<ProductType>(product.productType);
+  const [lines, setLines] = useState(() => product.components.map((row, index) => ({ key: index, componentId: row.componentId, quantity: row.quantity })));
+  const [search, setSearch] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const nextKey = useRef(lines.length);
+  const byId = new Map(materials.map((item) => [item.id, item]));
+  const hasRecipe = productType === "PROCESSED" || productType === "MANUFACTURED";
+  const term = search.trim().toLowerCase();
+  const matches = term ? materials.filter((item) => !lines.some((line) => line.componentId === item.id) && (item.name.toLowerCase().includes(term) || item.sku.toLowerCase().includes(term))).slice(0, 8) : [];
+  const cost = lines.reduce((sum, line) => sum + (byId.get(line.componentId)?.costPrice || 0) * line.quantity, 0);
+  const canMake = lines.length ? Math.max(0, Math.min(...lines.map((line) => Math.floor((byId.get(line.componentId)?.available || 0) / Math.max(1, line.quantity))))) : 0;
+
+  async function save() {
+    if (saving) return;
+    setSaving(true);
+    setMessage(null);
+    const result = await postJson("/api/admin/products/recipe", { productId: product.id, productType, components: hasRecipe ? lines.map((line) => ({ componentId: line.componentId, quantity: line.quantity })) : [] });
+    setSaving(false);
+    if (result.error) return setMessage({ tone: "error", text: result.error });
+    setMessage({ tone: "ok", text: "Đã lưu định lượng." });
+    router.refresh();
+  }
+
+  return (
+    <section className="grid gap-4 text-sm">
+      <div className="grid gap-2 md:grid-cols-2">
+        {TYPE_OPTIONS.map((option) => (
+          <label key={option.id} className={`flex cursor-pointer gap-2 rounded-lg border p-3 ${productType === option.id ? "border-blue-500 bg-blue-50/50" : "border-slate-200 hover:bg-slate-50"}`}>
+            <input type="radio" name="productType" className="mt-1" checked={productType === option.id} onChange={() => setProductType(option.id)} />
+            <span><strong>{option.label}</strong><span className="block text-xs text-slate-500">{option.hint}</span></span>
+          </label>
+        ))}
+      </div>
+      {hasRecipe ? (
+        <>
+          <p className="text-slate-600">Nguyên liệu cho <strong>1 {product.unit}</strong> {product.name}. Số lượng tính theo đơn vị cơ bản của nguyên liệu (ví dụ cà phê theo gram, sữa theo ml).</p>
+          <label className="relative block">
+            <input className={`${inputClass} w-full`} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm kiếm nguyên liệu theo tên hoặc mã để thêm" aria-label="Tìm nguyên liệu" />
+            {matches.length ? (
+              <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
+                {matches.map((item) => (
+                  <button key={item.id} type="button" className="flex w-full justify-between px-3 py-2 text-left hover:bg-slate-50" onClick={() => { setLines((current) => [...current, { key: nextKey.current++, componentId: item.id, quantity: 1 }]); setSearch(""); }}>
+                    <span>{item.name} <span className="text-xs text-slate-500">{item.sku}</span></span><span className="text-xs text-slate-500">Tồn {item.available} {item.unit}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </label>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left">
+              <thead className="bg-slate-50 text-slate-600"><tr><th className="px-3 py-2">Nguyên liệu</th><th className="w-40 px-3 py-2">Số lượng</th><th className="px-3 py-2 text-right">Giá vốn</th><th className="w-10" /></tr></thead>
+              <tbody>
+                {lines.map((line) => {
+                  const item = byId.get(line.componentId);
+                  return (
+                    <tr key={line.key} className="border-t border-slate-100">
+                      <td className="px-3 py-2">{item?.name || "Nguyên liệu không còn kinh doanh"}<p className="text-xs text-slate-500">Tồn {item?.available ?? 0} {item?.unit}</p></td>
+                      <td className="px-3 py-2"><div className="flex items-center gap-1"><input aria-label="Số lượng nguyên liệu" className={`${inputClass} w-full min-w-0`} inputMode="numeric" value={line.quantity || ""} onChange={(event) => setLines((current) => current.map((row) => row.key === line.key ? { ...row, quantity: digits(event.target.value) } : row))} /><span className="text-xs text-slate-500">{item?.unit}</span></div></td>
+                      <td className="px-3 py-2 text-right">{money((item?.costPrice || 0) * line.quantity)}</td>
+                      <td className="px-3 py-2"><button type="button" aria-label="Xóa nguyên liệu" onClick={() => setLines((current) => current.filter((row) => row.key !== line.key))} className="grid size-8 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="size-4" /></button></td>
+                    </tr>
+                  );
+                })}
+                {!lines.length ? <tr><td colSpan={4} className="px-3 py-4 text-center text-slate-500">Chưa có nguyên liệu. Tìm và thêm ở ô phía trên.</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-slate-600">Giá vốn theo định lượng: <strong>{money(cost)}</strong> · Nguyên liệu hiện đủ cho <strong>{canMake}</strong> {product.unit}.</p>
+        </>
+      ) : null}
+      {product.productType !== productType && (product.quantity !== 0 || product.reservedQuantity !== 0) && (productType === "PROCESSED" || productType === "SERVICE") ? (
+        <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">Hàng đang còn tồn {product.quantity}. Kiểm kho về 0 trước khi đổi loại.</p>
+      ) : null}
+      <div className="flex items-center justify-end gap-3">
+        {message ? <span role="status" className={`font-semibold ${message.tone === "ok" ? "text-emerald-700" : "text-red-700"}`}>{message.text}</span> : null}
+        <Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu định lượng"}</Button>
+      </div>
+    </section>
+  );
+}

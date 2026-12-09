@@ -1,6 +1,7 @@
 import type { Prisma, ReturnStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { importStock, releaseReservedStock } from "@/server/services/inventory-service";
+import { orderItemStockRows } from "@/server/services/recipe-service";
 import { reverseOrderPoints } from "@/server/services/loyalty-service";
 
 export type CreateReturnInput = {
@@ -26,10 +27,9 @@ async function lockReturnForUpdate(tx: Prisma.TransactionClient, id: string) {
   if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy yêu cầu trả hàng.");
 }
 
-async function releaseOrderReservedStock(tx: Prisma.TransactionClient, items: Array<{ productId: string | null; quantity: number }>) {
+async function releaseOrderReservedStock(tx: Prisma.TransactionClient, items: Array<{ productId: string | null; quantity: number; stockComponents?: unknown }>) {
   for (const item of items) {
-    if (!item.productId) continue;
-    await releaseReservedStock(tx, item.productId, item.quantity);
+    for (const row of orderItemStockRows(item)) await releaseReservedStock(tx, row.productId, row.quantity);
   }
 }
 
@@ -68,8 +68,7 @@ export async function transitionReturnStatus(tx: Prisma.TransactionClient, id: s
 
   if (status === "RECEIVED" && row.order.orderStatus === "COMPLETED") {
     for (const item of row.order.items) {
-      if (!item.productId) continue;
-      await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho ${row.code}`, branchId: row.order.branchId });
+      for (const stock of orderItemStockRows(item)) await importStock(tx, { productId: stock.productId, quantity: stock.quantity, type: "RETURN", note: `Hoàn kho ${row.code}`, branchId: row.order.branchId });
     }
   } else if (status === "RECEIVED") {
     await releaseOrderReservedStock(tx, row.order.items);

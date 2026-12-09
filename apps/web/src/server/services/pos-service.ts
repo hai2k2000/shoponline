@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportAvailableStock } from "@/server/services/inventory-service";
+import { expandStockLines, stockPlans } from "@/server/services/recipe-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";
 import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/services/loyalty-service";
 import { orderCode } from "@/server/services/order-service";
@@ -90,6 +91,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
 
   const customer = input.customerId ? await tx.customer.findUnique({ where: { id: input.customerId } }) : null;
   if (input.customerId && (!customer || customer.status === "ARCHIVED")) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách hàng không hợp lệ.");
+  const plans = await stockPlans(tx, productIds);
   const priceBook = input.priceBookId ? await priceBookForSale(tx, input.priceBookId, customer?.groupId ?? null) : null;
 
   const lines = [...quantities.values()].map((entry) => {
@@ -109,7 +111,8 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       quantity: baseQuantity,
       unitPrice,
       salePrice: total / baseQuantity,
-      costPrice: Number(product.costPrice),
+      costPrice: plans.get(product.id)?.unitCost ?? Number(product.costPrice),
+      components: plans.get(product.id)?.components ?? null,
       total,
     };
   });
@@ -139,8 +142,16 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
   const shift = await currentShift(tx, userId);
   const saleBranchId = input.fixedBranchId ?? shift?.branchId ?? input.branchId ?? null;
-  for (const line of lines) {
-    await exportAvailableStock(tx, { productId: line.product.id, quantity: line.quantity, type: "EXPORT", note: `Bán tại quầy ${code}`, branchId: saleBranchId });
+  // Món chế biến trừ nguyên liệu theo định lượng; dịch vụ không trừ kho.
+  for (const row of expandStockLines(lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, components: line.components })))) {
+    try {
+      await exportAvailableStock(tx, { productId: row.productId, quantity: row.quantity, type: "EXPORT", note: `Bán tại quầy ${code}`, branchId: saleBranchId });
+    } catch (error) {
+      if (!(error instanceof AdminFormError) || productById.has(row.productId)) throw error;
+      // Name the missing ingredient instead of the generic stock error.
+      const ingredient = await tx.product.findUnique({ where: { id: row.productId }, select: { name: true, unit: true } });
+      throw new AdminFormError("BUSINESS_RULE_ERROR", `Không đủ nguyên liệu ${ingredient?.name || ""} (cần ${row.quantity} ${ingredient?.unit || ""}) để làm món trong đơn.`);
+    }
   }
 
   const order = await tx.order.create({
@@ -161,7 +172,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       priceBookId: priceBook?.id ?? null,
       note: input.note,
       items: {
-        create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total, unitName: line.unitName, unitQuantity: line.unitQuantity, unitConversion: line.conversion })),
+        create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total, unitName: line.unitName, unitQuantity: line.unitQuantity, unitConversion: line.conversion, stockComponents: line.components ?? undefined })),
       },
     },
   });

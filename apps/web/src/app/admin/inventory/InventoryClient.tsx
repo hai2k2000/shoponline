@@ -475,10 +475,10 @@ function stockTone(row: InventoryRow): Tone {
 }
 
 function transactionTone(type: string): Tone {
-  return ({ IMPORT: "emerald", EXPORT: "red", ADJUST: "blue", RETURN: "amber", TRANSFER_OUT: "slate", TRANSFER_IN: "blue" } as Record<string, Tone>)[type] || "slate";
+  return ({ IMPORT: "emerald", EXPORT: "red", ADJUST: "blue", RETURN: "amber", TRANSFER_OUT: "slate", TRANSFER_IN: "blue", PRODUCTION: "amber" } as Record<string, Tone>)[type] || "slate";
 }
 
 function money(value: number) { return new Intl.NumberFormat("vi-VN").format(value || 0); }
 function dateText(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
-function viType(type: string) { return ({ IMPORT: "Nhập", EXPORT: "Xuất", ADJUST: "Điều chỉnh", RETURN: "Hoàn", TRANSFER_OUT: "Chuyển đi", TRANSFER_IN: "Nhận chuyển" } as Record<string, string>)[type] || type; }
+function viType(type: string) { return ({ IMPORT: "Nhập", EXPORT: "Xuất", ADJUST: "Điều chỉnh", RETURN: "Hoàn", TRANSFER_OUT: "Chuyển đi", TRANSFER_IN: "Nhận chuyển", PRODUCTION: "Sản xuất" } as Record<string, string>)[type] || type; }
 function viStatus(status: string) { return ({ ACTIVE: "Đang bán", DRAFT: "Nháp", HIDDEN: "Ẩn", ARCHIVED: "Lưu trữ" } as Record<string, string>)[status] || status; }

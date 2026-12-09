@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText } from "lucide-react";
+import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -37,6 +37,7 @@ const navGroups: NavGroup[] = [
       { label: "Trả hàng nhập", href: "/admin/supplier-returns", icon: Undo2, permission: "purchases:read" },
       { label: "Xuất hủy", href: "/admin/write-offs", icon: PackageX, permission: "inventory:read" },
       { label: "Xuất dùng nội bộ", href: "/admin/internal-uses", icon: PackageMinus, permission: "inventory:read" },
+      { label: "Sản xuất", href: "/admin/productions", icon: Factory, permission: "inventory:read" },
     ],
   },
   {

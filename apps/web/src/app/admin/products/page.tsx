@@ -21,6 +21,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         units: { orderBy: { conversion: "asc" } },
         parent: { select: { id: true, name: true } },
         _count: { select: { variants: true } },
+        components: { select: { componentId: true, quantity: true } },
       },
     }),
     prisma.category.findMany({
@@ -64,6 +65,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         parentName: row.parent?.name || null,
         attributes: row.attributes && typeof row.attributes === "object" && !Array.isArray(row.attributes) ? Object.fromEntries(Object.entries(row.attributes).map(([key, value]) => [key, String(value)])) : null,
         variantCount: row._count.variants,
+        productType: row.productType,
+        components: row.components.map((component) => ({ componentId: component.componentId, quantity: component.quantity })),
       }))}
     />
   );

@@ -53,7 +53,7 @@ export async function saveTransfer(tx: Prisma.TransactionClient, input: Transfer
   }
   if (!merged.size) throw new AdminFormError("VALIDATION_ERROR", "Phiếu cần ít nhất một hàng hóa.");
   if (merged.size > MAX_TRANSFER_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_TRANSFER_LINES} mặt hàng mỗi phiếu.`);
-  const products = await tx.product.count({ where: { id: { in: [...merged.keys()] }, status: { not: "ARCHIVED" } } });
+  const products = await tx.product.count({ where: { id: { in: [...merged.keys()] }, status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } } });
   if (products !== merged.size) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không hợp lệ hoặc đã ngừng kinh doanh.");
   const items = [...merged.entries()].map(([productId, quantity]) => ({ productId, quantity }));
   const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);

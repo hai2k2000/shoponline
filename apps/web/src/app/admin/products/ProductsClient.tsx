@@ -4,7 +4,18 @@ import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 import { ProductGalleryPanel } from "./ProductGalleryPanel";
-import { ImportProductsModal, UnitsPanel, VariantsPanel, type UnitRow } from "./ProductExtras";
+import { ImportProductsModal, RecipePanel, UnitsPanel, VariantsPanel, type ProductType, type UnitRow } from "./ProductExtras";
+
+const TYPE_LABELS: Record<ProductType, string> = { GOODS: "Hàng hóa", PROCESSED: "Món chế biến", MANUFACTURED: "Hàng sản xuất", SERVICE: "Dịch vụ" };
+
+/** Số món chế biến bán được từ tồn khả dụng của nguyên liệu. */
+function recipeAvailable(row: ProductRow, byId: Map<string, ProductRow>) {
+  if (!row.components.length) return 0;
+  return Math.max(0, Math.min(...row.components.map((component) => {
+    const item = byId.get(component.componentId);
+    return item ? Math.floor((item.quantity - item.reservedQuantity) / component.quantity) : 0;
+  })));
+}
 
 type ProductRow = {
   id: string;
@@ -34,6 +45,8 @@ type ProductRow = {
   parentName: string | null;
   attributes: Record<string, string> | null;
   variantCount: number;
+  productType: ProductType;
+  components: Array<{ componentId: string; quantity: number }>;
 };
 
 type CategoryOption = { id: string; name: string };
@@ -73,6 +86,7 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visibleRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const rowById = useMemo(() => new Map(rows.map((item) => [item.id, item])), [rows]);
   const selectedRows = filtered.filter((row) => selectedIds.has(row.id));
   const selectedVisibleCount = visibleRows.filter((row) => selectedIds.has(row.id)).length;
   const allVisibleSelected = Boolean(visibleRows.length) && selectedVisibleCount === visibleRows.length;
@@ -166,6 +180,11 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
           <tbody>
             {visibleRows.map((row) => {
               const available = row.quantity - row.reservedQuantity;
+              const stockCell = row.productType === "PROCESSED"
+                ? <><StatusBadge tone={recipeAvailable(row, rowById) > 0 ? "emerald" : "red"}>Bán được {recipeAvailable(row, rowById)}</StatusBadge><p className="mt-1 text-xs text-slate-500">Theo định lượng {row.components.length} nguyên liệu</p></>
+                : row.productType === "SERVICE"
+                  ? <span className="text-xs text-slate-500">Không quản lý tồn</span>
+                  : <><StatusBadge tone={stockTone(row)}>{available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity} · Min {row.minStock}</p></>;
               return (
                 <tr key={row.id} className="border-t border-blue-50 align-top hover:bg-blue-50/50">
                   <td className="px-4 py-3">
@@ -177,12 +196,12 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
                       type="checkbox"
                     />
                   </td>
-                  <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 max-w-72 truncate text-xs text-slate-500">{row.shortDescription || row.slug}</p><div className="mt-1 flex flex-wrap gap-1">{row.variantCount ? <StatusBadge tone="blue">{row.variantCount} biến thể</StatusBadge> : null}{row.parentId ? <StatusBadge tone="slate">Biến thể</StatusBadge> : null}{row.units.length ? <StatusBadge tone="emerald">{[row.unit, ...row.units.map((unit) => unit.name)].join(" / ")}</StatusBadge> : null}</div></td>
+                  <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 max-w-72 truncate text-xs text-slate-500">{row.shortDescription || row.slug}</p><div className="mt-1 flex flex-wrap gap-1">{row.variantCount ? <StatusBadge tone="blue">{row.variantCount} biến thể</StatusBadge> : null}{row.parentId ? <StatusBadge tone="slate">Biến thể</StatusBadge> : null}{row.units.length ? <StatusBadge tone="emerald">{[row.unit, ...row.units.map((unit) => unit.name)].join(" / ")}</StatusBadge> : null}{row.productType !== "GOODS" ? <StatusBadge tone={row.productType === "PROCESSED" ? "amber" : row.productType === "MANUFACTURED" ? "blue" : "slate"}>{TYPE_LABELS[row.productType]}</StatusBadge> : null}</div></td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-600">{row.sku}</td>
                   <td className="px-4 py-3">{row.categoryName || "-"}</td>
                   <td className="px-4 py-3">{money(row.costPrice)}</td>
                   <td className="px-4 py-3"><strong>{money(row.salePrice)}</strong>{row.promotionPrice ? <p className="text-xs font-semibold text-blue-600">KM {money(row.promotionPrice)}</p> : null}</td>
-                  <td className="px-4 py-3"><StatusBadge tone={stockTone(row)}>{available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity} · Min {row.minStock}</p></td>
+                  <td className="px-4 py-3">{stockCell}</td>
                   <td className="px-4 py-3"><StatusBadge tone={statusTone(row.status)}>{viStatus(row.status)}</StatusBadge></td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(row.updatedAt)}</td>
                   <td className="px-4 py-3"><div className="flex flex-wrap justify-end gap-2"><a className="inline-flex min-h-9 items-center rounded-lg border border-blue-200 bg-white px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50" href={inventoryHref(row)}>Tồn kho</a><a className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-2 font-semibold text-blue-700 hover:bg-blue-50" href={purchaseHref(row)}><PackagePlus className="size-4" />Nhập</a><button className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "detail", row })}>Xem</button><button className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => setModal({ mode: "edit", row })}><Pencil className="size-4" />Sửa</button>{row.status !== "ARCHIVED" ? <ArchiveButton row={row} sessionToken={sessionToken} /> : null}</div></td>
@@ -247,7 +266,7 @@ function ProductBulkBar({ categoryId, filteredRows, query, selectedRows, status,
 }
 
 function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; rows: ProductRow[]; sessionToken: string; onClose: () => void }) {
-  const [tab, setTab] = React.useState<"info" | "units" | "variants" | "gallery">("info");
+  const [tab, setTab] = React.useState<"info" | "units" | "variants" | "gallery" | "recipe">("info");
   const variants = rows.filter((item) => item.parentId === row.id).map(toVariant);
   const available = row.quantity - row.reservedQuantity;
   const productInventoryHref = inventoryHref(row);
@@ -263,6 +282,7 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
             Ảnh gallery {row.images.length > 0 ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.images.length}</span> : null}
           </button>
           <button onClick={() => setTab("units")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "units" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Đơn vị tính</button>
+          <button onClick={() => setTab("recipe")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "recipe" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Định lượng {row.components.length ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.components.length}</span> : null}</button>
           <button onClick={() => setTab("variants")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "variants" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Biến thể {row.variantCount ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.variantCount}</span> : null}</button>
         </div>
         <div className="grid gap-4 overflow-y-auto p-5">
@@ -280,6 +300,7 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
                 <Info label="Giá vốn" value={money(row.costPrice)} />
                 <Info label="Giá bán" value={money(row.salePrice)} />
                 <Info label="Giá khuyến mãi" value={row.promotionPrice ? money(row.promotionPrice) : "-"} />
+                <Info label="Loại hàng" value={TYPE_LABELS[row.productType]} />
                 <Info label="Đơn vị tính" value={row.units.length ? `${row.unit} (${row.units.map((unit) => `${unit.name} = ${unit.conversion} ${row.unit}`).join(", ")})` : row.unit} />
                 <Info label="Tồn tổng" value={row.quantity} />
                 <Info label="Đang giữ" value={row.reservedQuantity} />
@@ -299,6 +320,12 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
             </>
           ) : tab === "units" ? (
             <UnitsPanel key={`${row.id}-${row.unit}-${row.units.length}`} product={toVariant(row)} />
+          ) : tab === "recipe" ? (
+            <RecipePanel
+              key={`${row.id}-${row.productType}-${row.components.length}`}
+              product={{ id: row.id, name: row.name, unit: row.unit, productType: row.productType, components: row.components, quantity: row.quantity, reservedQuantity: row.reservedQuantity }}
+              materials={rows.filter((item) => item.id !== row.id && item.status !== "ARCHIVED" && (item.productType === "GOODS" || item.productType === "MANUFACTURED")).map((item) => ({ id: item.id, name: item.name, sku: item.sku, unit: item.unit, costPrice: item.costPrice, available: item.quantity - item.reservedQuantity }))}
+            />
           ) : tab === "variants" ? (
             <VariantsPanel product={toVariant(row)} variants={variants} parentName={row.parentName} />
           ) : (

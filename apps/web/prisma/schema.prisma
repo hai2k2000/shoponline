@@ -30,6 +30,16 @@ enum InventoryTransactionType {
   RETURN
   TRANSFER_OUT
   TRANSFER_IN
+  /// Sản xuất: xuất nguyên liệu và nhập thành phẩm.
+  PRODUCTION
+}
+
+/// Loại hàng: hàng hóa có tồn kho; món chế biến trừ kho nguyên liệu khi bán; hàng sản xuất có tồn kho, làm ra từ phiếu sản xuất; dịch vụ không tồn kho.
+enum ProductType {
+  GOODS
+  PROCESSED
+  MANUFACTURED
+  SERVICE
 }
 
 enum StockTransferStatus {
@@ -44,6 +54,8 @@ enum StockDocType {
   SUPPLIER_RETURN
   /// Xuất dùng nội bộ: hàng lấy ra dùng cho cửa hàng, tính vào chi phí theo giá vốn.
   INTERNAL_USE
+  /// Sản xuất: xuất nguyên liệu theo định lượng, nhập thành phẩm.
+  PRODUCTION
 }
 
 enum StockDocStatus {
@@ -402,6 +414,7 @@ model Product {
   tags             String?
   /// Đơn vị tính cơ bản (tồn kho luôn tính theo đơn vị này).
   unit             String                 @default("Cái")
+  productType      ProductType            @default(GOODS)
   /// Hàng hóa cùng loại: biến thể trỏ về hàng cha. Mỗi biến thể có mã, giá và tồn kho riêng.
   parentId         String?
   parent           Product?               @relation("ProductVariants", fields: [parentId], references: [id])
@@ -420,8 +433,26 @@ model Product {
   orderItems       OrderItem[]
   purchaseItems    PurchaseOrderItem[]
   stockDocItems    StockDocumentItem[]
+  /// Định lượng: nguyên liệu tạo nên món chế biến / hàng sản xuất.
+  components       ProductComponent[]     @relation("ProductRecipe")
+  usedIn           ProductComponent[]     @relation("ComponentUsedIn")
 
   @@index([parentId])
+}
+
+/// Một dòng định lượng: 1 đơn vị cơ bản của product cần quantity đơn vị cơ bản của component.
+model ProductComponent {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation("ProductRecipe", fields: [productId], references: [id], onDelete: Cascade)
+  componentId String
+  component   Product  @relation("ComponentUsedIn", fields: [componentId], references: [id])
+  quantity    Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([productId, componentId])
+  @@index([componentId])
 }
 
 /// Đơn vị quy đổi: 1 đơn vị này = conversion đơn vị cơ bản.
@@ -677,22 +708,24 @@ model PurchaseOrderItem {
 }
 
 model OrderItem {
-  id             String   @id @default(cuid())
-  orderId        String
-  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId      String?
-  product        Product? @relation(fields: [productId], references: [id])
-  productName    String
-  sku            String?
+  id              String   @id @default(cuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId       String?
+  product         Product? @relation(fields: [productId], references: [id])
+  productName     String
+  sku             String?
   /// Số lượng theo đơn vị cơ bản (dùng cho tồn kho, trả hàng).
-  quantity       Int
-  costPrice      Decimal  @default(0)
-  salePrice      Decimal  @default(0)
-  total          Decimal  @default(0)
+  quantity        Int
+  costPrice       Decimal  @default(0)
+  salePrice       Decimal  @default(0)
+  total           Decimal  @default(0)
   /// Đơn vị bán thực tế, ví dụ "Thùng" x2 với unitConversion 24.
-  unitName       String?
-  unitQuantity   Int?
-  unitConversion Int      @default(1)
+  unitName        String?
+  unitQuantity    Int?
+  unitConversion  Int      @default(1)
+  /// Món chế biến: nguyên liệu đã trừ cho mỗi đơn vị cơ bản [{productId, quantity}], dùng khi hoàn kho.
+  stockComponents Json?
 }
 
 model Expense {
@@ -851,6 +884,8 @@ model StockDocumentItem {
   quantity       Int           @default(0)
   unitCost       Decimal       @default(0)
   total          Decimal       @default(0)
+  /// Phiếu sản xuất: true = dòng thành phẩm nhập kho, false = nguyên liệu xuất kho.
+  isOutput       Boolean       @default(false)
 }
 
 /// Phiếu thu / phiếu chi trong Sổ quỹ. Thu tiền đơn, hoàn tiền, chi phí... được đọc thẳng từ bảng gốc;

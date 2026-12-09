@@ -6,7 +6,7 @@ import { STOCK_DOC_META } from "@/server/services/stock-doc-service";
 import { StockDocsClient, type StockDocRow } from "./StockDocsClient";
 
 /** Server part shared by /admin/stocktakes, /admin/write-offs and /admin/supplier-returns. */
-export async function StockDocsPage({ type, search }: { type: StockDocType; search?: string }) {
+export async function StockDocsPage({ type, search }: { type: Exclude<StockDocType, "PRODUCTION">; search?: string }) {
   const meta = STOCK_DOC_META[type];
   const user = await requireAdminPageUser(type === "SUPPLIER_RETURN" ? "purchases:read" : "inventory:read", meta.path);
   const isReturn = type === "SUPPLIER_RETURN";
@@ -23,7 +23,7 @@ export async function StockDocsPage({ type, search }: { type: StockDocType; sear
       },
     }),
     prisma.product.findMany({
-      where: { status: { not: "ARCHIVED" } },
+      where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, sku: true, costPrice: true, category: { select: { name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } } },
     }),

@@ -29,6 +29,7 @@ async function lockPurchaseOrderForUpdate(tx: Prisma.TransactionClient, id: stri
 export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: CreatePurchaseInput, userId: string, branchId: string | null = null) {
   const product = await tx.product.findUnique({ where: { id: input.productId } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
+  if (product.productType === "PROCESSED" || product.productType === "SERVICE") throw new AdminFormError("BUSINESS_RULE_ERROR", `${product.name} không có tồn kho riêng nên không nhập hàng được.`);
 
   const costPrice = input.costPrice || Number(product.costPrice);
   const subtotal = costPrice * input.quantity;
@@ -105,7 +106,7 @@ export async function savePurchase(tx: Prisma.TransactionClient, input: SavePurc
   }
   if (!merged.size) throw new AdminFormError("VALIDATION_ERROR", "Phiếu nhập cần ít nhất một mặt hàng.");
   if (merged.size > MAX_PURCHASE_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_PURCHASE_LINES} mặt hàng mỗi phiếu.`);
-  const products = await tx.product.findMany({ where: { id: { in: [...merged.keys()] }, status: { not: "ARCHIVED" } }, select: { id: true, name: true, sku: true } });
+  const products = await tx.product.findMany({ where: { id: { in: [...merged.keys()] }, status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, select: { id: true, name: true, sku: true } });
   if (products.length !== merged.size) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không hợp lệ hoặc đã ngừng kinh doanh.");
   if (input.supplierId) {
     const supplier = await tx.supplier.findFirst({ where: { id: input.supplierId, status: { not: "ARCHIVED" } }, select: { id: true } });

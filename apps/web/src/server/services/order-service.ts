@@ -1,7 +1,8 @@
 import type { OrderStatus, Prisma } from "@/generated/prisma/client";
 import { earnOrderPoints, reverseOrderPoints } from "@/server/services/loyalty-service";
 import { AdminFormError } from "@/lib/admin-form";
-import { exportReservedStock, importStock, releaseReservedStock, reserveStock } from "@/server/services/inventory-service";
+import { exportReservedStock, importStock, releaseReservedStock } from "@/server/services/inventory-service";
+import { orderItemStockRows, reserveForOrderLine } from "@/server/services/recipe-service";
 
 export type CreateOrderInput = {
   productId: string;
@@ -23,10 +24,9 @@ async function lockOrderForUpdate(tx: Prisma.TransactionClient, id: string) {
   if (!rows.length) throw new AdminFormError("NOT_FOUND", "Không tìm thấy đơn hàng.");
 }
 
-async function releaseOrderReservedStock(tx: Prisma.TransactionClient, order: { items: Array<{ productId: string | null; quantity: number }> }) {
+async function releaseOrderReservedStock(tx: Prisma.TransactionClient, order: { items: Array<{ productId: string | null; quantity: number; stockComponents?: unknown }> }) {
   for (const item of order.items) {
-    if (!item.productId) continue;
-    await releaseReservedStock(tx, item.productId, item.quantity);
+    for (const row of orderItemStockRows(item)) await releaseReservedStock(tx, row.productId, row.quantity);
   }
 }
 
@@ -34,10 +34,10 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
   const product = await tx.product.findUnique({ where: { id: input.productId }, include: { inventory: true } });
   if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Sản phẩm không hợp lệ.");
 
-  await reserveStock(tx, input.productId, input.quantity);
+  const reserved = await reserveForOrderLine(tx, input.productId, input.quantity);
 
   const salePrice = Number(product.salePrice);
-  const costPrice = Number(product.costPrice);
+  const costPrice = reserved.unitCost;
   const subtotal = salePrice * input.quantity;
   const total = Math.max(0, subtotal + input.shippingFee - input.discount);
   const order = await tx.order.create({
@@ -53,7 +53,7 @@ export async function createAdminOrder(tx: Prisma.TransactionClient, input: Crea
       paymentStatus: total > 0 ? "UNPAID" : "PAID",
       orderStatus: "NEW",
       note: input.note,
-      items: { create: [{ productId: input.productId, productName: product.name, sku: product.sku, quantity: input.quantity, costPrice, salePrice, total: subtotal }] },
+      items: { create: [{ productId: input.productId, productName: product.name, sku: product.sku, quantity: input.quantity, costPrice, salePrice, total: subtotal, stockComponents: reserved.components ?? undefined }] },
     },
   });
 
@@ -82,8 +82,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
 
   if (nextStatus === "COMPLETED") {
     for (const item of order.items) {
-      if (!item.productId) continue;
-      await exportReservedStock(tx, { productId: item.productId, quantity: item.quantity, type: "EXPORT", note: `Xuất kho đơn ${order.orderCode}`, branchId: order.branchId });
+      for (const row of orderItemStockRows(item)) await exportReservedStock(tx, { productId: row.productId, quantity: row.quantity, type: "EXPORT", note: `Xuất kho đơn ${order.orderCode}`, branchId: order.branchId });
     }
     if (order.customerId) {
       await tx.customer.update({ where: { id: order.customerId }, data: { totalOrders: { increment: 1 }, totalSpent: { increment: order.total } } });
@@ -97,8 +96,7 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
       const hasReturnRequest = await tx.returnRequest.findFirst({ where: { orderId: id, status: { in: ["APPROVED", "RECEIVED", "REFUNDED"] } } });
       if (!hasReturnRequest) {
         for (const item of order.items) {
-          if (!item.productId) continue;
-          await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "RETURN", note: `Hoàn kho đơn ${order.orderCode}`, branchId: order.branchId });
+          for (const row of orderItemStockRows(item)) await importStock(tx, { productId: row.productId, quantity: row.quantity, type: "RETURN", note: `Hoàn kho đơn ${order.orderCode}`, branchId: order.branchId });
         }
       }
       if (order.customerId) {
