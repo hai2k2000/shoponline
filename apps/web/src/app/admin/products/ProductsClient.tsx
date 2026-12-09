@@ -34,6 +34,8 @@ type ProductRow = {
   brandName: string | null;
   location: string | null;
   barcode: string | null;
+  /** Khách đặt: số lượng trong các đơn đặt hàng đang mở. */
+  ordered: number;
   weightGram: number | null;
   status: string;
   updatedAt: string;
@@ -194,7 +196,7 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
                 ? <><StatusBadge tone={recipeAvailable(row, rowById) > 0 ? "emerald" : "red"}>Bán được {recipeAvailable(row, rowById)}</StatusBadge><p className="mt-1 text-xs text-slate-500">Theo định lượng {row.components.length} nguyên liệu</p></>
                 : row.productType === "SERVICE"
                   ? <span className="text-xs text-slate-500">Không quản lý tồn</span>
-                  : <><StatusBadge tone={stockTone(row)}>{available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity} · Min {row.minStock}</p></>;
+                  : <><StatusBadge tone={stockTone(row)}>{available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity}{row.ordered ? ` · Khách đặt ${row.ordered}` : ""} · Min {row.minStock}</p></>;
               return (
                 <tr key={row.id} className="border-t border-blue-50 align-top hover:bg-blue-50/50">
                   <td className="px-4 py-3">

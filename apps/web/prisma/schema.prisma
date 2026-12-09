@@ -530,6 +530,7 @@ model Product {
   components       ProductComponent[]     @relation("ProductRecipe")
   usedIn           ProductComponent[]     @relation("ComponentUsedIn")
   optionGroups     DishOptionGroup[]      @relation("DishOptionGroupProducts")
+  customerOrderItems CustomerOrderItem[]
 
   @@index([parentId])
 }
@@ -661,6 +662,7 @@ model Customer {
   debts             Debt[]
   timelines         CustomerTimeline[]
   pointTransactions PointTransaction[]
+  customerOrders    CustomerOrder[]
 }
 
 model Order {
@@ -971,6 +973,72 @@ model StoreSetting {
   loyaltyPointValue Int       @default(100)
   /// Thời hạn đổi trả tại quầy (ngày kể từ ngày mua). null = không giới hạn.
   returnDays        Int?
+  /// Cho phép đặt hàng khi hết tồn: đơn đặt giữ được phần còn tồn, phần thiếu chờ nhập hàng.
+  allowOrderOutOfStock Boolean @default(false)
+}
+
+enum CustomerOrderStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
+}
+
+/// Đơn đặt hàng (KiotViet "Đặt hàng"): giữ hàng cho khách, nhận cọc, chuyển thành hóa đơn khi khách lấy hàng.
+model CustomerOrder {
+  id               String              @id @default(cuid())
+  code             String              @unique
+  customerId       String
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  branchId         String?
+  status           CustomerOrderStatus @default(OPEN)
+  priceBookId      String?
+  subtotal         Decimal             @default(0)
+  discount         Decimal             @default(0)
+  total            Decimal             @default(0)
+  /// Tiền cọc (phiếu thu "Thu tiền cọc đặt hàng"), trừ vào hóa đơn khi khách lấy hàng.
+  depositAmount    Decimal             @default(0)
+  depositFund      CashFund?
+  depositStatus    DepositStatus       @default(NONE)
+  depositSettledAt DateTime?
+  /// Ngày hẹn khách lấy hàng.
+  expectedAt       DateTime?
+  note             String?
+  cancelReason     String?
+  /// Hóa đơn tạo ra khi khách lấy hàng.
+  invoiceId        String?
+  /// Đơn đã được gộp vào đơn khác.
+  mergedIntoId     String?
+  createdById      String?
+  completedAt      DateTime?
+  cancelledAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  items            CustomerOrderItem[]
+
+  @@index([status, createdAt])
+  @@index([customerId])
+}
+
+model CustomerOrderItem {
+  id          String        @id @default(cuid())
+  orderId     String
+  order       CustomerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  product     Product       @relation(fields: [productId], references: [id])
+  productName String
+  sku         String?
+  unitId      String?
+  unitName    String
+  conversion  Int           @default(1)
+  /// Số lượng theo đơn vị bán (unitId).
+  quantity    Int
+  /// Giá 1 đơn vị bán, chốt lúc đặt.
+  price       Decimal       @default(0)
+  total       Decimal       @default(0)
+  /// Số lượng (đơn vị cơ bản) đang giữ trong kho; nhỏ hơn quantity × conversion = còn chờ hàng.
+  reserved    Int           @default(0)
+
+  @@index([productId])
 }
 
 /// Phiếu kho: kiểm kho, xuất hủy, trả hàng nhập (KiotViet style).

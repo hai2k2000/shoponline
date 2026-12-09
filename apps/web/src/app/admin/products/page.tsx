@@ -3,6 +3,7 @@ import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { ProductsClient } from "./ProductsClient";
+import { orderedQuantities } from "@/server/services/customer-order-service";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [rows, categories, brands, attributes] = await Promise.all([
+  const [rows, categories, brands, attributes, ordered] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
@@ -32,6 +33,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     }),
     prisma.brand.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.productAttribute.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { name: true, values: true } }),
+    orderedQuantities(prisma),
   ]);
 
   return (
@@ -60,6 +62,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         brandName: row.brand?.name || null,
         location: row.location,
         barcode: row.barcode,
+        ordered: ordered.get(row.id) || 0,
         weightGram: row.weightGram,
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),

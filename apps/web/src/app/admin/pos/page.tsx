@@ -12,7 +12,9 @@ import { PosClient } from "./PosClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function PosPage() {
+export default async function PosPage({ searchParams }: { searchParams: Promise<{ order?: string | string[] }> }) {
+  const orderParam = (await searchParams).order;
+  const initialOrderId = (Array.isArray(orderParam) ? orderParam[0] : orderParam)?.slice(0, 64) || null;
   const user = await requireAdminPageUser("orders:read", "/admin/pos");
   const today = vnTodayIso().slice(5);
   // Stock shown to the cashier is the stock of the branch the sale will be taken from (open shift first, then the chosen branch).
@@ -53,6 +55,7 @@ export default async function PosPage() {
     <PosClient
       surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
+      initialOrderId={initialOrderId}
       canOverrideReturns={user.role === "ADMIN" || user.role === "MANAGER"}
       store={{ name: setting?.storeName || "ShopOnline", address: setting?.address || null, phone: setting?.phone || null }}
       bank={setting ? { bankBin: setting.bankBin, bankAccountNumber: setting.bankAccountNumber, bankAccountName: setting.bankAccountName } : null}

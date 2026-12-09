@@ -5,17 +5,18 @@ import { printHref } from "@/lib/print-templates";
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeftRight, Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
+import { ArrowLeftRight, Banknote, ClipboardList, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
 import { ShiftControl } from "./ShiftControl";
 import { CounterReturnModal, type ExchangeDraft } from "./CounterReturnModal";
+import { OpenOrdersModal, SaveOrderModal, type OpenCustomerOrder } from "./CustomerOrderModals";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
 type Product = { id: string; name: string; sku: string; barcode: string | null; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean };
 type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
 type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
-type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number };
+type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number; /** Giá đã chốt ở đơn đặt hàng. */ fixedPrice?: number };
 type Loyalty = { enabled: boolean; pointValue: number };
 type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type Sale = {
@@ -41,6 +42,7 @@ type Sale = {
   /** Tiền hàng trả đã trừ (đổi hàng). */
   prepaid?: number;
   exchanged?: { code: string; fromOrderCode: string; refund: number; fee: number; credit: number; cashOut: number } | null;
+  fromOrder?: { code: string; deposit: number; excess: number };
 };
 
 const methods: { value: PaymentMethod; label: string; icon: typeof Banknote }[] = [
@@ -59,7 +61,7 @@ function transferReference() {
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null }) {
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -85,6 +87,10 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const [sale, setSale] = useState<Sale | null>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [exchange, setExchange] = useState<ExchangeDraft | null>(null);
+  const [ordersOpen, setOrdersOpen] = useState(false);
+  const [saveOrderOpen, setSaveOrderOpen] = useState(false);
+  /** Đang lập hóa đơn từ đơn đặt hàng. */
+  const [fromOrder, setFromOrder] = useState<{ id: string; code: string; deposit: number; restock: Record<string, number> } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const customerRef = useRef<HTMLInputElement>(null);
 
@@ -115,7 +121,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
       const product = productById.get(line.productId);
       if (!product) return null;
       const unit = unitOf(product, line.unitId);
-      return { ...line, key: lineKey(line), product, unitName: unit?.name || product.unit, conversion: unit?.conversion || 1, price: priceOf(product, line.unitId) + line.extra };
+      return { ...line, key: lineKey(line), product, unitName: unit?.name || product.unit, conversion: unit?.conversion || 1, price: (line.fixedPrice ?? priceOf(product, line.unitId)) + line.extra };
     })
     .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -132,7 +138,9 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   /** Đổi hàng: tiền hàng trả trừ vào hóa đơn mới; phần dư trả lại khách. */
   const exchangeCredit = exchange ? Math.min(exchange.refund, total) : 0;
   const exchangeBack = exchange ? exchange.refund - exchangeCredit : 0;
-  const due = total - exchangeCredit;
+  const orderCredit = fromOrder ? Math.min(fromOrder.deposit, total) : 0;
+  const depositBack = fromOrder ? fromOrder.deposit - orderCredit : 0;
+  const due = total - exchangeCredit - orderCredit;
   const payNow = payPartial && customer ? Math.min(Math.max(0, amountPaid), due) : due;
   const received = method === "CASH" ? cashReceived ?? payNow : payNow;
   const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
@@ -212,6 +220,33 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     searchRef.current?.focus();
   }
 
+  function loadCustomerOrder(order: OpenCustomerOrder) {
+    setOrdersOpen(false);
+    if (exchange) cancelExchange();
+    if (fromOrder) restockLocal(fromOrder.restock, -1);
+    const missing = order.items.find((item) => !productById.has(item.productId));
+    if (missing) return setError(`${missing.name} không còn bán ở quầy, chưa lập hóa đơn được.`);
+    // Hàng đang giữ cho đơn được trả lại để bán khi lập hóa đơn.
+    const restock: Record<string, number> = {};
+    for (const item of order.items) if (item.reserved) restock[item.productId] = (restock[item.productId] || 0) + item.reserved;
+    restockLocal(restock);
+    setCart(order.items.map((item) => ({ productId: item.productId, unitId: item.unitId, quantity: item.quantity, optionIds: [], optionLabel: "", extra: 0, fixedPrice: item.price })));
+    setCustomerId(order.customerId);
+    setPriceBookId(order.priceBookId || "");
+    setGroupDiscountOn(false);
+    setDiscount(order.discount);
+    setSurchargeIds([]);
+    setFromOrder({ id: order.id, code: order.code, deposit: order.deposit, restock });
+    setError("");
+  }
+
+  function cancelFromOrder() {
+    if (fromOrder) restockLocal(fromOrder.restock, -1);
+    setFromOrder(null);
+    setCart([]);
+    setDiscount(0);
+  }
+
   function cancelExchange() {
     if (exchange) restockLocal(exchange.restock, -1);
     setExchange(null);
@@ -219,6 +254,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
 
   function resetSale() {
     setExchange(null);
+    setFromOrder(null);
     setCart([]);
     setCustomerId(null);
     setPriceBookId("");
@@ -259,6 +295,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           reference: method === "TRANSFER" ? reference || null : null,
           note: note.trim() || null,
           exchange: exchange?.payload ?? null,
+          customerOrderId: fromOrder?.id ?? null,
         }),
       });
       const data = (await response.json().catch(() => ({}))) as { sale?: Sale; exchanged?: Sale["exchanged"]; error?: string };
@@ -279,11 +316,26 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     }
   }
 
+  // Mở từ màn Đặt hàng (/admin/pos?order=...): nạp đơn đặt vào giỏ để lập hóa đơn.
+  const loadedOrder = useRef(false);
+  useEffect(() => {
+    if (!initialOrderId || loadedOrder.current) return;
+    loadedOrder.current = true;
+    fetch(`/api/admin/customer-orders?id=${encodeURIComponent(initialOrderId)}`)
+      .then((response) => response.json())
+      .then((data: { orders?: OpenCustomerOrder[] }) => {
+        if (data.orders?.[0]) loadCustomerOrder(data.orders[0]);
+        else setError("Đơn đặt hàng không còn mở.");
+      })
+      .catch(() => setError("Không tải được đơn đặt hàng."));
+  });
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "F3") { event.preventDefault(); searchRef.current?.focus(); }
       if (event.key === "F4") { event.preventDefault(); setCustomerOpen(true); customerRef.current?.focus(); }
       if (event.key === "F6" && !sale) { event.preventDefault(); setReturnOpen(true); }
+      if (event.key === "F7" && !sale) { event.preventDefault(); setOrdersOpen(true); }
       if (event.key === "F9") { event.preventDefault(); if (sale) resetSale(); else void checkout(); }
       if (event.key === "Escape" && sale) resetSale();
     }
@@ -320,6 +372,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
             </label>
+            <button type="button" onClick={() => setOrdersOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ClipboardList className="size-4" />Đơn đặt (F7)</button>
             <button type="button" onClick={() => setReturnOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeftRight className="size-4" />Đổi trả (F6)</button>
             <ShiftControl refreshKey={sale?.orderId || ""} />
             {usableBooks.length ? (
@@ -438,6 +491,13 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                 {exchangeBack ? <Row label="Trả lại khách" value={money(exchangeBack)} strong /> : null}
               </div>
             ) : null}
+            {fromOrder ? (
+              <div className="grid gap-1 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+                <div className="flex items-center justify-between gap-2"><span className="font-semibold">Lập hóa đơn từ đơn đặt {fromOrder.code}</span><button type="button" onClick={cancelFromOrder} className="font-semibold underline">Bỏ</button></div>
+                {fromOrder.deposit ? <Row label="Trừ tiền cọc" value={`-${money(orderCredit)}`} /> : <span>Đơn chưa cọc.</span>}
+                {depositBack ? <Row label="Hoàn cọc dư cho khách" value={money(depositBack)} strong /> : null}
+              </div>
+            ) : null}
             <Row label="Khách cần trả" value={money(due)} strong />
             <div className="grid grid-cols-3 gap-1">
               {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
@@ -459,6 +519,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             {method === "TRANSFER" && payNow > 0 ? (hasBankInfo(bank) ? <VietQrBox bank={bank} amount={payNow} orderCode={reference} /> : <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa thiết lập tài khoản nhận tiền. Vào <a href="/admin/settings?tab=payment" className="font-semibold underline">Thiết lập &gt; Thanh toán mã QR</a> để hiện mã VietQR.</p>) : null}
             <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú đơn hàng" className="h-8 rounded border border-slate-200 px-2" aria-label="Ghi chú đơn hàng" />
             {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
+            {!exchange && !fromOrder ? <button type="button" onClick={() => setSaveOrderOpen(true)} disabled={!lines.length || submitting} className="h-10 rounded-md border border-teal-600 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"><ClipboardList className="mr-2 inline size-4" />Đặt hàng (giữ hàng, nhận cọc)</button> : null}
             <button type="button" onClick={() => void checkout()} disabled={!lines.length || submitting || shortCash} className="mt-1 h-12 rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-base font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
               {submitting ? "Đang tạo đơn..." : exchange ? `Đổi hàng (F9) · ${exchangeBack ? `trả khách ${money(exchangeBack)}` : money(payNow)}` : `Thanh toán (F9) · ${money(payNow)}`}
             </button>
@@ -466,6 +527,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         </section>
       </div>
 
+      {ordersOpen ? <OpenOrdersModal onClose={() => setOrdersOpen(false)} onPick={loadCustomerOrder} /> : null}
+      {saveOrderOpen ? <SaveOrderModal customerName={customer?.name ?? null} total={total} payload={{ items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity })), customerId, priceBookId: priceBook?.id || null, discount: appliedDiscount }} onClose={() => setSaveOrderOpen(false)} onSaved={() => { const held: Record<string, number> = {}; for (const line of lines) held[line.productId] = (held[line.productId] || 0) + line.quantity * line.conversion; restockLocal(held, -1); setSaveOrderOpen(false); resetSale(); }} /> : null}
       {returnOpen ? <CounterReturnModal canOverride={canOverrideReturns} onClose={() => setReturnOpen(false)} onExchange={startExchange} onReturned={(restock) => restockLocal(restock)} /> : null}
       {sale ? <Receipt sale={sale} store={store} cashier={cashier} onNew={resetSale} /> : null}
       {picking ? <DishOptionPicker productName={picking.name} basePrice={basePrice(picking)} groups={picking.optionGroups} withNote={false} onClose={() => setPicking(null)} onConfirm={(picked) => { const product = picking; setPicking(null); addProduct(product, null, picked); }} /> : null}
@@ -499,6 +562,8 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
           <Row label="Khách cần trả" value={money(sale.total)} strong />
           {sale.exchanged ? <Row label={`Trừ hàng trả ${sale.exchanged.code} (HĐ ${sale.exchanged.fromOrderCode})`} value={`-${money(sale.exchanged.credit)}`} /> : null}
           {sale.exchanged?.cashOut ? <Row label="Trả lại khách" value={money(sale.exchanged.cashOut)} strong /> : null}
+          {sale.fromOrder?.deposit ? <Row label={`Trừ cọc đơn đặt ${sale.fromOrder.code}`} value={`-${money(sale.fromOrder.deposit - sale.fromOrder.excess)}`} /> : null}
+          {sale.fromOrder?.excess ? <Row label="Hoàn cọc dư" value={money(sale.fromOrder.excess)} strong /> : null}
           <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />
           {sale.change ? <Row label="Tiền thừa" value={money(sale.change)} /> : null}
           {sale.debt ? <Row label="Ghi nợ" value={money(sale.debt)} /> : null}
