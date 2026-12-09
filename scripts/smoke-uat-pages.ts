@@ -79,6 +79,8 @@ async function main() {
     ["/admin/reports/products", "Báo cáo hàng hóa"],
     ["/admin/reports/channels", "Báo cáo kênh bán hàng"],
     ["/admin/reports/cancelled-dishes", "Báo cáo hủy món"],
+    ["/admin/reports/customers", "Báo cáo khách hàng"],
+    ["/admin/reports/suppliers", "Báo cáo nhà cung cấp"],
     ["/admin/reports/finance", "Báo cáo tài chính"],
     ["/admin/settings/branches", "Chi nhánh"],
     ["/admin/customers/timeline", "CSKH"],
