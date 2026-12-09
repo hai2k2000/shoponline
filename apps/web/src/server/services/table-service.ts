@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { resolveDishOptions } from "@/server/services/dish-option-service";
 import { createPosSale, type PosPaymentMethod, type PosSaleResult } from "@/server/services/pos-service";
 
 /* ------------------------------------------------------------------ */
@@ -97,7 +98,7 @@ export async function openTab(tx: Prisma.TransactionClient, tableId: string, inp
   return tab;
 }
 
-export type TabItemInput = { productId: string; unitId: string | null; quantity: number; note: string | null };
+export type TabItemInput = { productId: string; unitId: string | null; quantity: number; note: string | null; /** Ghi chú món (Tùy chọn) đã chọn. */ optionIds?: string[] | null };
 
 /** Thêm món vào phiếu. Món chưa báo bếp cùng hàng, đơn vị, ghi chú được cộng dồn. */
 export async function addTabItems(tx: Prisma.TransactionClient, tabId: string, items: TabItemInput[], source: "STAFF" | "QR", userId: string | null) {
@@ -113,17 +114,18 @@ export async function addTabItems(tx: Prisma.TransactionClient, tabId: string, i
     if (!Number.isInteger(item.quantity) || item.quantity <= 0 || item.quantity > 1000) throw new AdminFormError("VALIDATION_ERROR", "Số lượng món không hợp lệ.");
     const unit = item.unitId ? product.units.find((candidate) => candidate.id === item.unitId) : null;
     if (item.unitId && !unit) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn vị tính của ${product.name} không còn tồn tại.`);
-    const price = unit ? Number(unit.salePrice) : Number(product.promotionPrice || product.salePrice);
+    const picked = await resolveDishOptions(tx, product, item.optionIds);
+    const price = (unit ? Number(unit.salePrice) : Number(product.promotionPrice || product.salePrice)) + picked.extra;
     const note = item.note?.trim() || null;
-    const same = tab.items.find((line) => line.kitchenStatus === "PENDING" && line.productId === product.id && (line.unitId || null) === (unit?.id || null) && (line.note || null) === note && Number(line.price) === price && line.source === source);
+    const same = tab.items.find((line) => line.kitchenStatus === "PENDING" && line.productId === product.id && (line.unitId || null) === (unit?.id || null) && (line.note || null) === note && (line.options || null) === picked.label && Number(line.price) === price && line.source === source);
     if (same) {
       same.quantity += item.quantity;
       await tx.tableOrderItem.update({ where: { id: same.id }, data: { quantity: same.quantity } });
     } else {
-      const line = await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: product.id, productName: product.name, unitId: unit?.id || null, unitName: unit?.name || product.unit, quantity: item.quantity, price, note, source } });
+      const line = await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: product.id, productName: product.name, unitId: unit?.id || null, unitName: unit?.name || product.unit, quantity: item.quantity, price, options: picked.label, note, source } });
       tab.items.push(line);
     }
-    added.push(`${item.quantity} ${product.name}`);
+    added.push(`${item.quantity} ${product.name}${picked.label ? ` (${picked.label})` : ""}`);
   }
   if (tab.items.filter((line) => line.kitchenStatus !== "CANCELLED").length > MAX_TAB_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_TAB_LINES} dòng món mỗi bàn.`);
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tab.id, description: `${source === "QR" ? "Khách gọi qua QR" : "Gọi món"} ${tab.table.name}: ${added.join(", ")}`.slice(0, 1000) } });
@@ -157,7 +159,7 @@ export async function updateTabItem(tx: Prisma.TransactionClient, itemId: string
   if (input.quantity === 0) await tx.tableOrderItem.update({ where: { id: itemId }, data: { kitchenStatus: "CANCELLED", note } });
   else {
     await tx.tableOrderItem.update({ where: { id: itemId }, data: { quantity: input.quantity, note } });
-    await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: item.productId, productName: item.productName, unitId: item.unitId, unitName: item.unitName, quantity: cancelled, price: item.price, note: item.note, source: item.source, kitchenStatus: "CANCELLED", sentAt: item.sentAt } });
+    await tx.tableOrderItem.create({ data: { tableOrderId: tab.id, productId: item.productId, productName: item.productName, unitId: item.unitId, unitName: item.unitName, quantity: cancelled, price: item.price, options: item.options, note: item.note, source: item.source, kitchenStatus: "CANCELLED", sentAt: item.sentAt } });
   }
   await tx.activityLog.create({ data: { userId, action: "CANCEL", entityType: "TableOrder", entityId: tab.id, description: `${tab.table.name}: hủy ${cancelled} ${item.productName} đã báo bếp` } });
   return { tabId: tab.id };
@@ -221,7 +223,7 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
   const lines = tab.items.filter((line) => line.kitchenStatus !== "CANCELLED");
   if (!lines.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn chưa có món để thanh toán.");
   const sale = await createPosSale(tx, {
-    items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, price: Number(line.price) })),
+    items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, price: Number(line.price), note: [line.options, line.note].filter(Boolean).join(" · ") || null })),
     customerId: input.customerId,
     discount: input.discount,
     paymentMethod: input.paymentMethod,
@@ -279,7 +281,7 @@ export async function qrTable(db: Prisma.TransactionClient, token: string) {
 }
 
 /** Khách gửi món từ QR: mở bàn nếu chưa có khách, thêm món nguồn QR (chờ nhân viên xác nhận báo bếp). */
-export async function submitQrOrder(tx: Prisma.TransactionClient, token: string, items: Array<{ productId: string; quantity: number; note: string | null }>) {
+export async function submitQrOrder(tx: Prisma.TransactionClient, token: string, items: Array<{ productId: string; quantity: number; note: string | null; optionIds?: string[] | null }>) {
   const table = await qrTable(tx, token);
   if (!table) throw new AdminFormError("NOT_FOUND", "Mã QR không còn hiệu lực. Vui lòng gọi nhân viên.");
   if (!items.length) throw new AdminFormError("VALIDATION_ERROR", "Chưa chọn món.");
@@ -292,7 +294,7 @@ export async function submitQrOrder(tx: Prisma.TransactionClient, token: string,
   // updatedAt also moves when a new QR order is merged into an existing pending line.
   if (qrLines[0] && Date.now() - Math.max(qrLines[0].createdAt.getTime(), qrLines[0].updatedAt.getTime()) < QR_MIN_INTERVAL_MS) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn vừa gửi món. Vui lòng đợi vài giây rồi gửi tiếp.");
   if (qrLines.filter((line) => line.kitchenStatus === "PENDING").length + items.length > QR_MAX_PENDING_LINES) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn có nhiều món đang chờ nhân viên xác nhận. Vui lòng gọi nhân viên.");
-  await addTabItems(tx, tab.id, items.map((item) => ({ productId: item.productId, unitId: null, quantity: item.quantity, note: item.note?.trim().slice(0, 120) || null })), "QR", null);
+  await addTabItems(tx, tab.id, items.map((item) => ({ productId: item.productId, unitId: null, quantity: item.quantity, note: item.note?.trim().slice(0, 120) || null, optionIds: item.optionIds || null })), "QR", null);
   await tx.notification.create({ data: { level: "INFO", title: `${table.name} gọi món qua QR`, message: `${items.reduce((sum, item) => sum + item.quantity, 0)} món đang chờ xác nhận ở Thu ngân phòng bàn.`, entityType: "TableOrder", entityId: tab.id } });
   return { tabId: tab.id, tableName: table.name };
 }

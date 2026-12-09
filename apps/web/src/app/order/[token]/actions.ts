@@ -7,7 +7,7 @@ import { submitQrOrder } from "@/server/services/table-service";
 
 const schema = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
-  items: z.array(z.object({ productId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(20), note: z.string().trim().max(120).nullable().default(null) })).min(1).max(20),
+  items: z.array(z.object({ productId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(20), note: z.string().trim().max(120).nullable().default(null), optionIds: z.array(z.string().min(1).max(64)).max(10).default([]) })).min(1).max(20),
 });
 
 /** Khách gửi món từ QR tại bàn. Không cần đăng nhập: mã bí mật của bàn là quyền. */

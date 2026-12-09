@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { ArrowLeftRight, BellRing, Minus, Plus, Printer, Search, Users, X } from "lucide-react";
 import { printHref } from "@/lib/print-templates";
 import { Button, inputClass, ModalShell } from "@/components/admin/ui";
+import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
 
-type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; note: string | null; kitchenStatus: string; source: string };
+type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string };
 type Tab = { id: string; code: string; guests: number; note: string | null; openedAt: string; items: Item[] };
 type Table = { id: string; name: string; areaId: string | null; seats: number; tab: Tab | null };
-type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }> };
+type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }>; optionGroups: DishOptionGroupView[] };
 type Sale = { orderId: string; orderCode: string; tableName: string; total: number; paid: number; change: number; subtotal: number; discount: number };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
@@ -44,6 +45,7 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [modal, setModal] = useState<"pay" | "move" | null>(null);
+  const [picking, setPicking] = useState<Product | null>(null);
   const [sale, setSale] = useState<Sale | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const selected = tables.find((table) => table.id === selectedId) || null;
@@ -80,9 +82,10 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
     return result.data;
   }
 
-  async function addProduct(product: Product) {
+  async function addProduct(product: Product, picked: { optionIds: string[]; note: string | null } | null = null) {
     if (!selected || !canWrite) return setError("Chọn bàn trước khi gọi món.");
-    const line = { productId: product.id, unitId: null, quantity: 1, note: null };
+    if (!picked && product.optionGroups.length) return setPicking(product);
+    const line = { productId: product.id, unitId: null, quantity: 1, note: picked?.note || null, optionIds: picked?.optionIds || [] };
     if (tab) await run({ action: "addItems", tabId: tab.id, items: [line] });
     else await run({ action: "open", tableId: selected.id, guests: 1, items: [line] });
   }
@@ -199,6 +202,7 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
                         <p className="mt-0.5 flex flex-wrap items-center gap-1 text-xs">
                           <span className={`rounded px-1.5 py-0.5 ${status.className}`}>{status.label}</span>
                           {item.source === "QR" ? <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">Khách gọi QR</span> : null}
+                          {item.options ? <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-800">{item.options}</span> : null}
                           {item.note ? <span className="text-slate-500">{item.note}</span> : null}
                         </p>
                       </div>
@@ -285,6 +289,16 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
               setSale(data.sale);
             }
           }}
+        />
+      ) : null}
+
+      {picking ? (
+        <DishOptionPicker
+          productName={picking.name}
+          basePrice={picking.price}
+          groups={picking.optionGroups}
+          onClose={() => setPicking(null)}
+          onConfirm={(picked) => { const product = picking; setPicking(null); void addProduct(product, picked); }}
         />
       ) : null}
 

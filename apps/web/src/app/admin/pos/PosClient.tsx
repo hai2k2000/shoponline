@@ -2,6 +2,7 @@
 
 import { printHref } from "@/lib/print-templates";
 
+import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
@@ -9,10 +10,10 @@ import { ShiftControl } from "./ShiftControl";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
-type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[] };
+type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[] };
 type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
 type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
-type CartLine = { productId: string; unitId: string | null; quantity: number };
+type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number };
 type Loyalty = { enabled: boolean; pointValue: number };
 type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type Sale = {
@@ -20,7 +21,7 @@ type Sale = {
   orderCode: string;
   createdAt: string;
   customerName: string | null;
-  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number }>;
+  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
   priceBookName: string | null;
   subtotal: number;
   discount: number;
@@ -49,12 +50,13 @@ function transferReference() {
   return `POS${now.slice(2, 4)}${now.slice(5, 7)}${now.slice(8, 10)}${now.slice(11, 13)}${now.slice(14, 16)}${now.slice(17, 19)}`;
 }
 
-const lineKey = (line: { productId: string; unitId: string | null }) => `${line.productId}:${line.unitId || ""}`;
+const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
 export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
   const [cart, setCart] = useState<CartLine[]>([]);
+  const [picking, setPicking] = useState<Product | null>(null);
   const [priceBookId, setPriceBookId] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -103,7 +105,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
       const product = productById.get(line.productId);
       if (!product) return null;
       const unit = unitOf(product, line.unitId);
-      return { ...line, key: lineKey(line), product, unitName: unit?.name || product.unit, conversion: unit?.conversion || 1, price: priceOf(product, line.unitId) };
+      return { ...line, key: lineKey(line), product, unitName: unit?.name || product.unit, conversion: unit?.conversion || 1, price: priceOf(product, line.unitId) + line.extra };
     })
     .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -129,16 +131,18 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     }, 0);
   }
 
-  function addProduct(product: Product, unitId: string | null = null) {
+  function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null) {
     setError("");
-    const key = lineKey({ productId: product.id, unitId });
+    if (!picked && product.optionGroups.length) return setPicking(product);
+    const optionIds = [...(picked?.optionIds || [])].sort();
+    const key = lineKey({ productId: product.id, unitId, optionIds });
     const existing = cart.find((line) => lineKey(line) === key);
     const conversion = unitOf(product, unitId)?.conversion || 1;
     if (baseInCart(product.id, cart) + conversion > product.available) {
       setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
       return;
     }
-    setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + 1 } : line)) : [...cart, { productId: product.id, unitId, quantity: 1 }]);
+    setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + 1 } : line)) : [...cart, { productId: product.id, unitId, quantity: 1, optionIds, optionLabel: picked?.label || "", extra: picked?.extra || 0 }]);
   }
 
   function setQuantity(key: string, quantity: number) {
@@ -156,7 +160,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   function changeUnit(key: string, unitId: string | null) {
     const line = cart.find((item) => lineKey(item) === key);
     if (!line) return;
-    const nextKey = lineKey({ productId: line.productId, unitId });
+    const nextKey = lineKey({ productId: line.productId, unitId, optionIds: line.optionIds });
     if (cart.some((item) => lineKey(item) === nextKey)) return setError("Đơn vị này đã có trong đơn. Hãy tăng số lượng ở dòng đó.");
     const product = productById.get(line.productId);
     const conversion = (product && unitOf(product, unitId)?.conversion) || 1;
@@ -205,7 +209,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity })),
+          items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, optionIds: line.optionIds })),
           priceBookId: priceBook?.id || null,
           customerId,
           discount: appliedDiscount,
@@ -337,6 +341,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                     <span className="text-xs text-slate-400">{index + 1}</span>
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{line.product.name}</span>
+                      {line.optionLabel ? <span className="block truncate text-xs text-blue-700">{line.optionLabel}</span> : null}
                       <span className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
                         {line.product.sku} · {money(line.price)}
                         {line.product.units.length ? (
@@ -398,6 +403,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
       </div>
 
       {sale ? <Receipt sale={sale} store={store} cashier={cashier} onNew={resetSale} /> : null}
+      {picking ? <DishOptionPicker productName={picking.name} basePrice={basePrice(picking)} groups={picking.optionGroups} withNote={false} onClose={() => setPicking(null)} onConfirm={(picked) => { const product = picking; setPicking(null); addProduct(product, null, picked); }} /> : null}
     </main>
   );
 }
@@ -417,7 +423,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         </div>
         <table className="mt-3 w-full text-xs">
           <thead><tr className="border-b border-dashed border-slate-300 text-left"><th className="py-1">Hàng</th><th className="py-1 text-right">SL</th><th className="py-1 text-right">Đ.giá</th><th className="py-1 text-right">T.tiền</th></tr></thead>
-          <tbody>{sale.items.map((item) => <tr key={`${item.sku}-${item.unit}`}><td className="py-1 pr-1">{item.name}</td><td className="py-1 text-right whitespace-nowrap">{item.quantity} {item.unit}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
+          <tbody>{sale.items.map((item, index) => <tr key={`${item.sku}-${item.unit}-${index}`}><td className="py-1 pr-1">{item.name}{item.note ? <span className="block text-[11px] text-slate-500">{item.note}</span> : null}</td><td className="py-1 text-right whitespace-nowrap">{item.quantity} {item.unit}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
         </table>
         <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
           {sale.priceBookName ? <Row label="Bảng giá" value={sale.priceBookName} /> : null}

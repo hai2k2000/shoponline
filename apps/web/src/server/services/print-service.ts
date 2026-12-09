@@ -70,7 +70,7 @@ export async function loadPrintData(db: PrismaClient, type: PrintType, id: strin
           QR_Thanh_Toan: qrUrl ? imageTag(qrUrl, "width:180px;margin-top:6px") : "",
         },
         items: order.items.map((row) => ({
-          Ten_Hang: row.productName,
+          Ten_Hang: row.note ? `${row.productName} (${row.note})` : row.productName,
           Ma_Hang: row.sku || "",
           So_Luong: String(row.unitQuantity ?? row.quantity),
           Don_Vi_Tinh: row.unitName || "",

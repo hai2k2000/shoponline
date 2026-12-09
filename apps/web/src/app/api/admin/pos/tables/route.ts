@@ -8,7 +8,7 @@ import { addTabItems, cancelTab, moveTab, openTab, payTab, sendTabToKitchen, upd
 
 const id = z.string().min(1).max(64);
 const money = z.number().finite().min(0).max(1_000_000_000_000);
-const item = z.object({ productId: id, unitId: id.nullable().default(null), quantity: z.number().int().min(1).max(1000), note: z.string().trim().max(120).nullable().default(null) });
+const item = z.object({ productId: id, unitId: id.nullable().default(null), quantity: z.number().int().min(1).max(1000), note: z.string().trim().max(120).nullable().default(null), optionIds: z.array(id).max(10).default([]) });
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open"), tableId: id, guests: z.number().int().min(1).max(500).default(1), note: z.string().trim().max(200).nullable().default(null), items: z.array(item).max(100).default([]) }),
   z.object({ action: z.literal("addItems"), tabId: id, items: z.array(item).min(1).max(100) }),

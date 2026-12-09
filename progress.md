@@ -1208,3 +1208,12 @@
 - Selling: POS and table payments export ingredients, line cost = recipe cost, snapshot stored; web checkout and admin orders reserve ingredients; complete/cancel/return use the snapshot so later recipe edits do not skew stock. Purchases, stock documents and transfers accept stocked products only.
 - UI: product detail tab "Định lượng" (type cards, ingredient search, cost and how many can be made); list shows type badge and "Bán được N" for dishes; POS shows availability from ingredients and names the missing ingredient; new page `/admin/productions` (Kho hàng › Sản xuất). Stock movement report and inventory history understand PRODUCTION.
 - Verified locally: dish 20 g coffee + 30 ml milk costs 7.500; POS sale of 3 dishes + 1 service deducts 60 g / 90 ml; oversell names "Sữa đặc"; return restocks ingredients; web order reserves 40 g / 60 ml, completes and cancels correctly; production of 10 → coffee −50, product +10 at cost 1.500, cancel restores; lint, tsc, build, full smoke suite.
+
+## 2026-12-09 Dish notes and toppings (Ghi chú món, Topping)
+
+- KiotViet review round 3, part 2 of 8.
+- Schema (migration `20261209000002_dish_options`): `DishOptionGroup` (name, chọn một/chọn nhiều, apply to all dishes / categories / dishes, status, order) with `DishOption` (name, extra price); `TableOrderItem.options` and `OrderItem.note`.
+- `dish-option-service.ts`: groups per product, server-side resolution of picked options (prices from DB, single-choice groups enforced, options must apply to the dish, max 10), save and status with audit log.
+- Selling: counter POS, table POS and QR ordering show a picker before adding a dish; extra prices are added to the line price; identical dish + options merge into one line (order of picks does not matter); the note reaches the kitchen screen, the order item and the printed receipt.
+- New page `/admin/dish-options` (Thực đơn › Ghi chú món).
+- Verified locally: counter sale "Thêm shot +10.000, Ít đá" priced 40.000; two picks in a single-choice group rejected; option not applying to the dish rejected; table tab merges same options in another order (qty 2, 38.000) and the paid order keeps "Kem cheese +8.000, Nhiều đá · ít ngọt"; lint, tsc, build, full smoke suite 18/18.

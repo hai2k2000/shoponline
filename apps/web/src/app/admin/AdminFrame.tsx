@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory } from "lucide-react";
+import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -30,6 +30,7 @@ const navGroups: NavGroup[] = [
       { label: "Sản phẩm", href: "/admin/products", icon: Package, permission: "products:read" },
       { label: "Danh mục", href: "/admin/categories", icon: Boxes, permission: "categories:read" },
       { label: "Bảng giá", href: "/admin/price-books", icon: Tags, permission: "products:read" },
+      { label: "Ghi chú món", href: "/admin/dish-options", icon: ListChecks, permission: "products:read" },
       { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
       { label: "Kiểm kho", href: "/admin/stocktakes", icon: ClipboardCheck, permission: "inventory:read" },
       { label: "Chuyển hàng", href: "/admin/stock-transfers", icon: ArrowLeftRight, permission: "inventory:read" },

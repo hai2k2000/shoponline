@@ -23,7 +23,7 @@ export default async function KitchenPage() {
     },
     orderBy: [{ sentAt: "asc" }, { createdAt: "asc" }],
     take: 500,
-    select: { id: true, productId: true, productName: true, unitName: true, quantity: true, note: true, kitchenStatus: true, source: true, sentAt: true, readyAt: true, tableOrder: { select: { id: true, code: true, table: { select: { name: true } } } } },
+    select: { id: true, productId: true, productName: true, unitName: true, quantity: true, options: true, note: true, kitchenStatus: true, source: true, sentAt: true, readyAt: true, tableOrder: { select: { id: true, code: true, table: { select: { name: true } } } } },
   });
   return (
     <KitchenClient
@@ -34,7 +34,7 @@ export default async function KitchenPage() {
         productName: item.productName,
         unitName: item.unitName,
         quantity: item.quantity,
-        note: item.note,
+        note: [item.options, item.note].filter(Boolean).join(" · ") || null,
         status: item.kitchenStatus,
         source: item.source,
         sentAt: (item.sentAt || since).toISOString(),

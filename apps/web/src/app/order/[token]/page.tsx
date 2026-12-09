@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
 import { qrTable } from "@/server/services/table-service";
+import { optionGroupsByProduct } from "@/server/services/dish-option-service";
 import { QrOrderClient } from "./QrOrderClient";
 
 export const dynamic = "force-dynamic";
@@ -26,13 +27,14 @@ export default async function QrOrderPage({ params }: { params: Promise<{ token:
       where: { status: "ACTIVE" },
       orderBy: { name: "asc" },
       take: 500,
-      select: { id: true, name: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, shortDescription: true, category: { select: { name: true } } },
+      select: { id: true, name: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, shortDescription: true, categoryId: true, category: { select: { name: true } } },
     }),
     prisma.tableOrder.findFirst({
       where: { tableId: table.id, status: "OPEN" },
-      select: { items: { where: { kitchenStatus: { not: "CANCELLED" } }, orderBy: { createdAt: "asc" }, select: { id: true, productName: true, quantity: true, price: true, kitchenStatus: true, note: true } } },
+      select: { items: { where: { kitchenStatus: { not: "CANCELLED" } }, orderBy: { createdAt: "asc" }, select: { id: true, productName: true, quantity: true, price: true, kitchenStatus: true, options: true, note: true } } },
     }),
   ]);
+  const optionGroups = await optionGroupsByProduct(prisma, products);
   return (
     <QrOrderClient
       token={token}
@@ -48,8 +50,9 @@ export default async function QrOrderPage({ params }: { params: Promise<{ token:
         thumbnail: product.thumbnail,
         description: product.shortDescription,
         categoryName: product.category?.name || "Khác",
+        optionGroups: optionGroups.get(product.id) || [],
       }))}
-      ordered={(tab?.items || []).map((item) => ({ id: item.id, name: item.productName, quantity: item.quantity, price: Number(item.price), status: item.kitchenStatus, note: item.note }))}
+      ordered={(tab?.items || []).map((item) => ({ id: item.id, name: item.productName, quantity: item.quantity, price: Number(item.price), status: item.kitchenStatus, note: [item.options, item.note].filter(Boolean).join(" · ") || null }))}
     />
   );
 }
