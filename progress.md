@@ -1285,3 +1285,12 @@
 - Product form: brand, shelf location, max stock (must be ≥ min stock), weight in grams; product list filter by brand (`?brandId=`) and search by brand/location; variants copy brand, location, max stock and weight from the parent.
 - Variants tab: value chips from standard attributes (kept in standard order) and a stock grid Màu × Size with row/column totals and out-of-stock cells highlighted.
 - Verified locally: sample attributes seeded once (second call creates 0); duplicate brand/attribute names rejected case-insensitively; max < min rejected; 12 variants generated with brand/location/weight copied; grid totals 34/30/26 = 90; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Barcodes and labels (Mã vạch, in tem)
+
+- Fashion round part 2 of 8. Migration `20261209000010_product_barcode`: `Product.barcode` (unique, optional; printable ASCII up to 48 chars). Empty barcode means labels use the SKU.
+- Own Code 128B encoder `src/lib/barcode.ts` (no dependency) renders SVG bars.
+- `/api/admin/print/labels?items=id:qty,...&layout=A4|ROLL2|SINGLE&price=0|1`: standalone print page with CSP (store name, product name, colour/size, barcode, code, price). Layouts: A4 3×10, roll of 2 labels 35×22mm, single 50×30mm. Max 1.000 labels per print.
+- Products list: "In tem mã vạch" in the bulk bar (selected rows or current filter, up to 200 products); label count defaults to stock on hand.
+- Product form field "Mã vạch" (duplicate and non-ASCII rejected); import accepts an optional "Mã vạch" column; POS Enter/scan matches barcode first, then SKU, then unit SKU.
+- Verified locally: 106 Code 128 patterns unique, each 11 modules with even bar parity; duplicate and accented barcodes rejected; 11 labels for 4×2 + 3; bad items → 400, no session → 401; scanning 8931234567895 at POS adds the right item; lint, tsc, build, full smoke suite 18/18.

@@ -2,6 +2,7 @@ import { diffChanges } from "@/lib/activity-log";
 import type { Prisma, RecordStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { defaultBranchId } from "@/server/services/inventory-service";
+import { isCode128Text } from "@/lib/barcode";
 
 export function slugify(value: string) {
   return value.replace(/đ/g, "d").replace(/Đ/g, "D").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)+/g, "");
@@ -92,6 +93,8 @@ export type ProductInput = {
   location?: string | null;
   maxStock?: number | null;
   weightGram?: number | null;
+  /** Mã vạch in trên tem (ASCII). undefined = giữ nguyên, null/"" = bỏ (in theo mã hàng). */
+  barcode?: string | null;
 };
 
 const productChangeFields: Record<string, string> = {
@@ -100,6 +103,7 @@ const productChangeFields: Record<string, string> = {
   categoryId: "Danh mục",
   brandId: "Thương hiệu",
   location: "Vị trí",
+  barcode: "Mã vạch",
   maxStock: "Tồn tối đa",
   costPrice: "Giá vốn",
   salePrice: "Giá bán",
@@ -117,6 +121,12 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
   if (input.brandId) {
     const brand = await tx.brand.findUnique({ where: { id: input.brandId }, select: { status: true } });
     if (!brand || brand.status === "ARCHIVED") throw new AdminFormError("VALIDATION_ERROR", "Thương hiệu không hợp lệ.");
+  }
+  const barcode = input.barcode === undefined ? undefined : input.barcode?.trim() || null;
+  if (barcode) {
+    if (!isCode128Text(barcode)) throw new AdminFormError("VALIDATION_ERROR", "Mã vạch chỉ gồm chữ không dấu, số và ký hiệu, tối đa 48 ký tự.");
+    const taken = await tx.product.findFirst({ where: { barcode, ...(id ? { id: { not: id } } : {}) }, select: { name: true } });
+    if (taken) throw new AdminFormError("VALIDATION_ERROR", `Mã vạch ${barcode} đã dùng cho hàng ${taken.name}.`);
   }
   const sku = await uniqueSku(tx, input.sku, id || undefined);
   const slug = await uniqueProductSlug(tx, input.name, input.slug, id || undefined);
@@ -141,6 +151,7 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     ...(input.location !== undefined ? { location: input.location?.trim().slice(0, 60) || null } : {}),
     ...(input.maxStock !== undefined ? { maxStock: input.maxStock } : {}),
     ...(input.weightGram !== undefined ? { weightGram: input.weightGram } : {}),
+    ...(barcode !== undefined ? { barcode } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;
   const stockBranchId = mode === "create" && input.stockQuantity > 0 ? input.branchId || (await defaultBranchId(tx)) : null;

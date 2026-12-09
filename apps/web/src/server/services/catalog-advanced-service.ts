@@ -2,6 +2,7 @@ import type { Prisma, RecordStatus } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { slugify, uniqueCategorySlug, uniqueSku, upsertProduct } from "@/server/services/catalog-service";
 import { adjustStock } from "@/server/services/inventory-service";
+import { isCode128Text } from "@/lib/barcode";
 
 /* ------------------------------------------------------------------ */
 /* Đơn vị tính                                                         */
@@ -196,10 +197,10 @@ export async function priceBookForSale(tx: Prisma.TransactionClient, priceBookId
 /* Import hàng hóa từ Excel / CSV                                       */
 /* ------------------------------------------------------------------ */
 
-export const IMPORT_COLUMNS = ["Mã hàng", "Tên hàng", "Nhóm hàng", "Giá vốn", "Giá bán", "Tồn kho", "Đơn vị tính", "Tồn tối thiểu", "Trạng thái"] as const;
+export const IMPORT_COLUMNS = ["Mã hàng", "Tên hàng", "Nhóm hàng", "Giá vốn", "Giá bán", "Tồn kho", "Đơn vị tính", "Tồn tối thiểu", "Trạng thái", "Mã vạch"] as const;
 export const MAX_IMPORT_ROWS = 2000;
 
-type ImportField = "sku" | "name" | "category" | "costPrice" | "salePrice" | "stock" | "unit" | "minStock" | "status";
+type ImportField = "sku" | "name" | "category" | "costPrice" | "salePrice" | "stock" | "unit" | "minStock" | "status" | "barcode";
 
 const HEADER_ALIASES: Record<ImportField, string[]> = {
   sku: ["ma hang", "ma san pham", "sku", "ma"],
@@ -211,6 +212,7 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
   unit: ["don vi tinh", "dvt", "don vi"],
   minStock: ["ton toi thieu", "dinh muc ton it nhat", "ton it nhat"],
   status: ["trang thai", "dang kinh doanh"],
+  barcode: ["ma vach", "barcode", "ma vach san pham"],
 };
 
 function normalizeHeader(value: string) {
@@ -273,6 +275,7 @@ export async function importProducts(tx: Prisma.TransactionClient, sheet: string
   const categoryByName = new Map(categories.map((c) => [c.name.trim().toLowerCase(), c.id]));
   const newCategories = new Set<string>();
   const seenSkus = new Set<string>();
+  const seenBarcodes = new Set<string>();
 
   const rows: ImportRowResult[] = body.map((row, index) => {
     const rowNumber = index + 2;
@@ -297,6 +300,12 @@ export async function importProducts(tx: Prisma.TransactionClient, sheet: string
       if (value === "invalid" || (typeof value === "number" && (value < 0 || !Number.isFinite(value) || value > 1e12))) return fail(`${label} không hợp lệ.`);
     }
     if (status === "invalid") return fail("Trạng thái không hợp lệ (dùng: Đang bán / Ngừng bán / Nháp).");
+    const barcode = cell(row, "barcode");
+    if (barcode) {
+      if (!isCode128Text(barcode)) return fail("Mã vạch chỉ gồm chữ không dấu, số, ký hiệu (tối đa 48 ký tự).");
+      if (seenBarcodes.has(barcode)) return fail("Mã vạch bị lặp trong file.");
+      seenBarcodes.add(barcode);
+    }
     if (current && typeof stock === "number" && stock < (current.inventory?.reservedQuantity || 0)) return fail(`Tồn kho nhỏ hơn số đang giữ cho đơn (${current.inventory?.reservedQuantity}).`);
     if (category && !categoryByName.has(category.toLowerCase())) newCategories.add(category);
     return result;
@@ -346,6 +355,7 @@ export async function importProducts(tx: Prisma.TransactionClient, sheet: string
       tags: current?.tags ?? null,
       unit,
       branchId,
+      ...(cell(raw, "barcode") ? { barcode: cell(raw, "barcode") } : {}),
     }, userId, current?.id);
     if (current && result.stock !== null) {
       if (!current.inventory) await tx.inventory.create({ data: { productId: current.id, quantity: 0, reservedQuantity: 0 } });

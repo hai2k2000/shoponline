@@ -40,8 +40,8 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   const sample = [
     [...IMPORT_COLUMNS],
-    ["SP-MAU-01", "Cà phê sữa đá", "Đồ uống", "12000", "29000", "100", "Ly", "10", "Đang bán"],
-    ["", "Bánh mì que", "Đồ ăn", "5000", "15000", "50", "Cái", "5", "Đang bán"],
+    ["SP-MAU-01", "Cà phê sữa đá", "Đồ uống", "12000", "29000", "100", "Ly", "10", "Đang bán", "8930000000017"],
+    ["", "Bánh mì que", "Đồ ăn", "5000", "15000", "50", "Cái", "5", "Đang bán", ""],
   ];
   const csv = sample.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")).join("\r\n");
   return new NextResponse(`﻿${csv}`, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="mau-import-hang-hoa.csv"' } });

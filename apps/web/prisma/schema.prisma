@@ -494,6 +494,8 @@ model Product {
   /// Thương hiệu (thời trang: hãng, dòng sản phẩm).
   brandId          String?
   brand            Brand?                 @relation(fields: [brandId], references: [id])
+  /// Mã vạch in trên tem (EAN, mã nhà sản xuất...). Trống = dùng mã hàng (SKU).
+  barcode          String?                @unique
   /// Vị trí trưng bày / lưu kho: giá, kệ, tủ.
   location         String?
   /// Trọng lượng (gram), dùng cho giao hàng.
