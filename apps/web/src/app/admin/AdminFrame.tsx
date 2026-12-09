@@ -66,6 +66,8 @@ const navGroups: NavGroup[] = [
       { label: "Báo cáo hàng hóa", href: "/admin/reports/products", icon: Package, permission: "reports:read" },
       { label: "Báo cáo kênh bán", href: "/admin/reports/channels", icon: Store, permission: "reports:read" },
       { label: "Báo cáo hủy món", href: "/admin/reports/cancelled-dishes", icon: Ban, permission: "reports:read" },
+      { label: "Báo cáo khách hàng", href: "/admin/reports/customers", icon: Users, permission: "reports:read" },
+      { label: "Báo cáo nhà cung cấp", href: "/admin/reports/suppliers", icon: Truck, permission: "reports:read" },
       { label: "Báo cáo tài chính", href: "/admin/reports/finance", icon: WalletCards, permission: "reports:read" },
       { label: "Ca làm việc", href: "/admin/staff/shifts", icon: Timer, permission: "finance:read" },
       { label: "Báo cáo nhân viên", href: "/admin/reports/staff", icon: UserCheck, permission: "reports:read" },
