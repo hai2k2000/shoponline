@@ -3,7 +3,7 @@ import { AdminFormError } from "@/lib/admin-form";
 import { vnDateFromIso } from "@/lib/store-settings";
 import { createCashVoucher } from "@/server/services/cash-book-service";
 import { staffSalesReport } from "@/server/services/staff-service";
-import { WORKED_STATUSES } from "@/server/services/work-schedule-service";
+import { shiftMinutes, shiftWindow, WORKED_STATUSES } from "@/server/services/work-schedule-service";
 
 /* ------------------------------------------------------------------ */
 /* Bảng lương                                                          */
@@ -31,8 +31,39 @@ export function baseSalaryOf(salaryType: string, rate: number, workedShifts: num
   return 0;
 }
 
-export function itemTotal(item: { baseSalary: number; commission: number; bonus: number; deduction: number }) {
-  return Math.max(0, Math.round(item.baseSalary + item.commission + item.bonus - item.deduction));
+type TotalParts = { baseSalary: number; commission: number; bonus: number; deduction: number; overtimePay?: number; holidayPay?: number; allowance?: number; penalty?: number; fixedDeduction?: number };
+
+/** Thực lĩnh = lương chính + làm thêm + ngày lễ + phụ cấp + hoa hồng + thưởng − phạt − giảm trừ cố định − giảm trừ khác. */
+export function itemTotal(item: TotalParts) {
+  const plus = item.baseSalary + (item.overtimePay || 0) + (item.holidayPay || 0) + (item.allowance || 0) + item.commission + item.bonus;
+  const minus = (item.penalty || 0) + (item.fixedDeduction || 0) + item.deduction;
+  return Math.max(0, Math.round(plus - minus));
+}
+
+/** Số tiền của các phần đã lưu trên một dòng lương (Decimal → number). */
+function storedParts(item: { baseSalary: unknown; commission: unknown; overtimePay: unknown; holidayPay: unknown; allowance: unknown; penalty: unknown; fixedDeduction: unknown }) {
+  return { baseSalary: Number(item.baseSalary), commission: Number(item.commission), overtimePay: Number(item.overtimePay), holidayPay: Number(item.holidayPay), allowance: Number(item.allowance), penalty: Number(item.penalty), fixedDeduction: Number(item.fixedDeduction) };
+}
+
+export type PayrollSettings = { lateFine: number; earlyFine: number; overtimeMultiplier: number; overtimeMinMinutes: number; standardMonthHours: number };
+
+export async function payrollSettings(db: Pick<Prisma.TransactionClient, "payrollSetting">): Promise<PayrollSettings> {
+  const row = await db.payrollSetting.findUnique({ where: { id: "default" } });
+  return {
+    lateFine: Number(row?.lateFine ?? 0),
+    earlyFine: Number(row?.earlyFine ?? 0),
+    overtimeMultiplier: Number(row?.overtimeMultiplier ?? 1.5),
+    overtimeMinMinutes: row?.overtimeMinMinutes ?? 15,
+    standardMonthHours: row?.standardMonthHours ?? 208,
+  };
+}
+
+/** Lương một giờ của nhân viên cho một ca (để tính làm thêm, ngày lễ). */
+export function hourlyRate(salaryType: string, rate: number, shiftMinutesValue: number, standardMonthHours: number) {
+  if (salaryType === "HOUR") return rate;
+  if (salaryType === "SHIFT") return shiftMinutesValue > 0 ? (rate * 60) / shiftMinutesValue : 0;
+  if (salaryType === "MONTH") return standardMonthHours > 0 ? rate / standardMonthHours : 0;
+  return 0;
 }
 
 export type PayrollLine = {
@@ -44,24 +75,70 @@ export type PayrollLine = {
   workedShifts: number;
   workedMinutes: number;
   baseSalary: number;
+  overtimeMinutes: number;
+  overtimePay: number;
+  holidayShifts: number;
+  holidayPay: number;
+  allowance: number;
+  lateCount: number;
+  earlyCount: number;
+  penalty: number;
+  fixedDeduction: number;
+  breakdown: Array<{ kind: "ALLOWANCE" | "DEDUCTION"; name: string; amount: number }>;
   commission: number;
 };
 
-/** Tính lương tháng từ lịch làm việc, chấm công, thiết lập lương và hoa hồng doanh số. */
+/**
+ * Tính lương tháng từ lịch làm việc, chấm công, thiết lập lương, hoa hồng doanh số và thiết lập lương nâng cao:
+ * làm thêm giờ (ra ca trễ hơn giờ kết thúc), ngày lễ (hệ số), phụ cấp/giảm trừ cố định, phạt đi muộn/về sớm.
+ */
 export async function computePayrollLines(db: Prisma.TransactionClient, month: string): Promise<PayrollLine[]> {
   const bounds = monthBounds(month);
-  const [users, schedules, sales] = await Promise.all([
+  const [users, schedules, sales, settings, holidays, components] = await Promise.all([
     db.user.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true, salaryType: true, salaryRate: true } }),
-    db.workSchedule.findMany({ where: { date: bounds }, select: { userId: true, status: true, workedMinutes: true } }),
+    db.workSchedule.findMany({ where: { date: bounds }, select: { userId: true, date: true, status: true, checkIn: true, checkOut: true, workedMinutes: true, workShift: { select: { startTime: true, endTime: true } } } }),
     staffSalesReport(db, bounds),
+    payrollSettings(db),
+    db.holiday.findMany({ where: { date: bounds }, select: { date: true, multiplier: true } }),
+    db.salaryComponent.findMany({ where: { status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { userId: true, kind: true, name: true, amount: true, per: true } }),
   ]);
   const commission = new Map(sales.map((row) => [row.userId, row.commission]));
+  const holidayOf = new Map(holidays.map((row) => [row.date.getTime(), Number(row.multiplier)]));
   const lines: PayrollLine[] = [];
   for (const user of users) {
     const mine = schedules.filter((row) => row.userId === user.id);
     const worked = mine.filter((row) => WORKED_STATUSES.includes(row.status));
     const workedMinutes = worked.reduce((sum, row) => sum + row.workedMinutes, 0);
     const rate = Number(user.salaryRate);
+    let overtimeMinutes = 0;
+    let overtimePay = 0;
+    let holidayShifts = 0;
+    let holidayPay = 0;
+    for (const row of worked) {
+      const length = shiftMinutes(row.workShift);
+      const hourly = hourlyRate(user.salaryType, rate, length, settings.standardMonthHours);
+      if (row.checkIn && row.checkOut) {
+        const extra = Math.round((row.checkOut.getTime() - shiftWindow(row.date, row.workShift).end.getTime()) / 60_000);
+        if (extra >= settings.overtimeMinMinutes) {
+          overtimeMinutes += extra;
+          // Theo giờ đã được trả giờ làm thêm trong lương chính, chỉ cộng phần chênh hệ số.
+          const factor = user.salaryType === "HOUR" ? settings.overtimeMultiplier - 1 : settings.overtimeMultiplier;
+          overtimePay += (hourly * extra * Math.max(0, factor)) / 60;
+        }
+      }
+      const multiplier = holidayOf.get(row.date.getTime());
+      if (multiplier && multiplier > 1) {
+        holidayShifts += 1;
+        const shiftPay = user.salaryType === "SHIFT" ? rate : (hourly * row.workedMinutes) / 60;
+        holidayPay += shiftPay * (multiplier - 1);
+      }
+    }
+    const lateCount = mine.filter((row) => row.status === "LATE").length;
+    const earlyCount = mine.filter((row) => row.status === "EARLY_LEAVE").length;
+    const breakdown = components
+      .filter((row) => row.userId === user.id)
+      .map((row) => ({ kind: row.kind, name: row.name, amount: Math.round(Number(row.amount) * (row.per === "WORKDAY" ? worked.length : 1)) }))
+      .filter((row) => row.amount > 0);
     const line: PayrollLine = {
       userId: user.id,
       userName: user.name,
@@ -71,9 +148,19 @@ export async function computePayrollLines(db: Prisma.TransactionClient, month: s
       workedShifts: worked.length,
       workedMinutes,
       baseSalary: baseSalaryOf(user.salaryType, rate, worked.length, workedMinutes),
+      overtimeMinutes,
+      overtimePay: Math.round(overtimePay),
+      holidayShifts,
+      holidayPay: Math.round(holidayPay),
+      allowance: breakdown.filter((row) => row.kind === "ALLOWANCE").reduce((sum, row) => sum + row.amount, 0),
+      lateCount,
+      earlyCount,
+      penalty: Math.round(lateCount * settings.lateFine + earlyCount * settings.earlyFine),
+      fixedDeduction: breakdown.filter((row) => row.kind === "DEDUCTION").reduce((sum, row) => sum + row.amount, 0),
+      breakdown,
       commission: commission.get(user.id) || 0,
     };
-    if (user.salaryType !== "NONE" || line.commission > 0 || line.scheduledShifts > 0) lines.push(line);
+    if (user.salaryType !== "NONE" || line.commission > 0 || line.scheduledShifts > 0 || breakdown.length) lines.push(line);
   }
   return lines;
 }
@@ -149,7 +236,7 @@ export async function updatePayrollItems(tx: Prisma.TransactionClient, id: strin
     const bonus = Math.round(input.bonus);
     const deduction = Math.round(input.deduction);
     if (bonus === Number(item.bonus) && deduction === Number(item.deduction) && (input.note || null) === item.note) continue;
-    const total = itemTotal({ baseSalary: Number(item.baseSalary), commission: Number(item.commission), bonus, deduction });
+    const total = itemTotal({ ...storedParts(item), bonus, deduction });
     await tx.payrollItem.update({ where: { id: item.id }, data: { bonus, deduction, note: input.note || null, total } });
     changes.push(`${item.userName}: thưởng ${bonus.toLocaleString("vi-VN")}, giảm trừ ${deduction.toLocaleString("vi-VN")}`);
   }

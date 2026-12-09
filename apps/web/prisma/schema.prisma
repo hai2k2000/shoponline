@@ -195,6 +195,7 @@ model User {
   /// Mức lương theo kiểu lương (mỗi ca, mỗi giờ hoặc mỗi tháng).
   salaryRate        Decimal              @default(0)
   workSchedules     WorkSchedule[]
+  salaryComponents  SalaryComponent[]
 }
 
 /// Ca làm việc mẫu (giờ Việt Nam, "HH:MM"); ca qua đêm khi endTime <= startTime.
@@ -276,6 +277,22 @@ model PayrollItem {
   workedShifts    Int     @default(0)
   workedMinutes   Int     @default(0)
   baseSalary      Decimal @default(0)
+  /// Làm thêm giờ: số phút và tiền (theo hệ số).
+  overtimeMinutes Int     @default(0)
+  overtimePay     Decimal @default(0)
+  /// Ca làm ngày lễ và tiền tăng thêm theo hệ số ngày lễ.
+  holidayShifts   Int     @default(0)
+  holidayPay      Decimal @default(0)
+  /// Phụ cấp theo thiết lập lương của nhân viên.
+  allowance       Decimal @default(0)
+  lateCount       Int     @default(0)
+  earlyCount      Int     @default(0)
+  /// Phạt đi muộn, về sớm.
+  penalty         Decimal @default(0)
+  /// Giảm trừ cố định theo thiết lập lương (đồng phục, bảo hiểm...).
+  fixedDeduction  Decimal @default(0)
+  /// Chi tiết phụ cấp/giảm trừ: [{ kind, name, amount }].
+  breakdown       Json?
   commission      Decimal @default(0)
   bonus           Decimal @default(0)
   deduction       Decimal @default(0)
@@ -1287,4 +1304,51 @@ model CommissionLine {
 
   @@unique([tableId, productId])
   @@unique([tableId, categoryId])
+}
+
+/// Thiết lập lương chung (một dòng "default"): phạt đi muộn/về sớm, làm thêm giờ.
+model PayrollSetting {
+  id                 String   @id @default("default")
+  /// Phạt mỗi lần đi muộn / về sớm (quá thời gian cho phép).
+  lateFine           Decimal  @default(0)
+  earlyFine          Decimal  @default(0)
+  /// Hệ số lương làm thêm giờ (1,5 = 150%).
+  overtimeMultiplier Decimal  @default(1.5)
+  /// Chỉ tính làm thêm khi ra ca trễ hơn giờ kết thúc ít nhất số phút này.
+  overtimeMinMinutes Int      @default(15)
+  /// Số giờ công chuẩn mỗi tháng để quy đổi lương tháng ra lương giờ.
+  standardMonthHours Int      @default(208)
+  updatedAt          DateTime @updatedAt
+}
+
+/// Ngày lễ: ca làm trong ngày được nhân hệ số lương.
+model Holiday {
+  id         String   @id @default(cuid())
+  /// 00:00 giờ Việt Nam của ngày lễ.
+  date       DateTime @unique
+  name       String
+  multiplier Decimal  @default(2)
+  createdAt  DateTime @default(now())
+}
+
+enum SalaryComponentKind {
+  ALLOWANCE
+  DEDUCTION
+}
+
+/// Phụ cấp / giảm trừ cố định của nhân viên, theo tháng hoặc theo ngày công.
+model SalaryComponent {
+  id        String              @id @default(cuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id])
+  kind      SalaryComponentKind
+  name      String
+  amount    Decimal
+  /// MONTH (mỗi tháng) hoặc WORKDAY (mỗi ca có làm).
+  per       String              @default("MONTH")
+  status    RecordStatus        @default(ACTIVE)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  @@index([userId])
 }

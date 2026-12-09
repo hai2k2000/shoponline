@@ -1253,3 +1253,11 @@
 - Calculation (`staffSalesReport`, also used by payroll): staff with an active table get commission per order line (product rule, else category rule, else their own %), on line revenue after the order discount is spread across lines, reduced by the share of the order refunded. Staff without a table keep net sales × their %.
 - New page `/admin/staff/commissions` (Nhân viên › Bảng hoa hồng): list, modal with product search, category picker, % or amount per unit, staff assignment (one table per person). Staff report shows the table name instead of the %.
 - Verified locally: both product and category in one line rejected; 120% rejected; table "Bạc xỉu 2.000 đ/ly, nhóm Cà phê 10%, còn lại 2,5%" gives 72.400 for admin over the last 2 hours, equal to an independent SQL calculation; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Advanced payroll (Lương nâng cao)
+
+- KiotViet review round 3, part 7 of 8.
+- Schema (migration `20261209000007_payroll_advanced`): `PayrollSetting` (fines per late / early leave, overtime multiplier and minimum minutes, standard monthly hours), `Holiday` (date, name, multiplier), `SalaryComponent` (per-staff allowance or deduction, per month or per worked shift); `PayrollItem` gains overtime minutes/pay, holiday shifts/pay, allowance, late/early counts, penalty, fixed deduction and a breakdown.
+- Calculation: overtime = minutes checked out after the shift end (from the minimum) × hourly rate × multiplier (hourly staff only get the extra part); holiday shifts add (multiplier − 1) × that shift's pay; hourly rate = hourly rate / shift pay ÷ shift length / monthly salary ÷ standard hours. Total = base + overtime + holiday + allowance + commission + bonus − penalty − fixed deduction − other deduction. Recalculate keeps bonus and manual deduction.
+- New page `/admin/staff/salary-settings` (Nhân viên › Thiết lập lương): tabs Phụ cấp, giảm trừ / Đi muộn, về sớm, làm thêm / Ngày lễ. Payroll detail shows the new columns (wider modal).
+- Verified locally: shift salary 200.000, 3 worked shifts, 30 min overtime (×1,5 → 30.000), 1 holiday shift ×3 (→ 400.000), lunch 30.000/shift (90.000), uniform −50.000, 1 late (−20.000), bonus 100.000, other deduction 10.000 → 1.140.000; duplicate holiday and multiplier 9 rejected; lint, tsc, build, full smoke suite 18/18.

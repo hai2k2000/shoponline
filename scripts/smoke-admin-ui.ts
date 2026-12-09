@@ -33,6 +33,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/staff/timesheet", title: "Chấm công", table: true },
   { path: "/admin/staff/payroll", title: "Bảng lương", table: true, createText: "Tạo bảng lương" },
   { path: "/admin/staff/commissions", title: "Bảng hoa hồng", table: true, createText: "Bảng hoa hồng" },
+  { path: "/admin/staff/salary-settings", title: "Thiết lập lương", table: true },
   { path: "/admin/tables", title: "Phòng bàn", table: true, createText: "Thêm phòng/bàn" },
   { path: "/admin/reservations", title: "Đặt bàn", table: true, createText: "Đặt bàn" },
   { path: "/admin/pos/tables", title: "Thu ngân phòng bàn", requireText: ["Phòng bàn", "Thực đơn"] },

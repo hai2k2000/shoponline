@@ -14,6 +14,16 @@ type Item = {
   workedShifts: number;
   workedMinutes: number;
   baseSalary: number;
+  overtimeMinutes: number;
+  overtimePay: number;
+  holidayShifts: number;
+  holidayPay: number;
+  allowance: number;
+  lateCount: number;
+  earlyCount: number;
+  penalty: number;
+  fixedDeduction: number;
+  breakdown: Array<{ kind: string; name: string; amount: number }>;
   commission: number;
   bonus: number;
   deduction: number;
@@ -165,7 +175,7 @@ function PayrollModal({ row, canWrite, branchId, onClose, onChanged }: { row: Pa
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const dirty = row.items.some((item) => edits[item.id] && (edits[item.id].bonus !== item.bonus || edits[item.id].deduction !== item.deduction || edits[item.id].note !== (item.note || ""))) || note !== (row.note || "");
-  const totalOf = (item: Item) => (editable ? Math.max(0, item.baseSalary + item.commission + (edits[item.id]?.bonus || 0) - (edits[item.id]?.deduction || 0)) : item.total);
+  const totalOf = (item: Item) => (editable ? Math.max(0, item.baseSalary + item.overtimePay + item.holidayPay + item.allowance + item.commission + (edits[item.id]?.bonus || 0) - item.penalty - item.fixedDeduction - (edits[item.id]?.deduction || 0)) : item.total);
   const grand = row.items.reduce((sum, item) => sum + totalOf(item), 0);
   const remaining = row.items.reduce((sum, item) => sum + Math.max(0, item.total - item.paidAmount), 0);
 
@@ -198,7 +208,7 @@ function PayrollModal({ row, canWrite, branchId, onClose, onChanged }: { row: Pa
     <ModalShell
       title={`Bảng lương ${row.code}, tháng ${monthText(row.month)}`}
       onClose={onClose}
-      width="max-w-6xl"
+      width="max-w-7xl"
       footer={
         <>
           <Button variant="outline" onClick={onClose}>Đóng</Button>
@@ -222,17 +232,20 @@ function PayrollModal({ row, canWrite, branchId, onClose, onChanged }: { row: Pa
           ) : null}
         </div>
         <div className="max-h-[55vh] overflow-auto rounded-lg border border-slate-200">
-          <table className="w-full min-w-[1080px] text-left">
+          <table className="w-full min-w-[1240px] text-left">
             <thead className="sticky top-0 bg-slate-50 text-slate-600">
               <tr>
                 <th className="px-3 py-2">Nhân viên</th>
                 <th className="px-3 py-2">Lương</th>
-                <th className="px-3 py-2 text-right">Ca làm / lịch</th>
+                <th className="whitespace-nowrap px-3 py-2 text-right">Ca làm / lịch</th>
                 <th className="px-3 py-2 text-right">Giờ công</th>
                 <th className="px-3 py-2 text-right">Lương chính</th>
+                <th className="px-3 py-2 text-right">Làm thêm, ngày lễ</th>
+                <th className="px-3 py-2 text-right">Phụ cấp</th>
                 <th className="px-3 py-2 text-right">Hoa hồng</th>
+                <th className="px-3 py-2 text-right">Phạt, giảm trừ cố định</th>
                 <th className="px-3 py-2 text-right">Thưởng</th>
-                <th className="px-3 py-2 text-right">Giảm trừ</th>
+                <th className="px-3 py-2 text-right">Giảm trừ khác</th>
                 <th className="px-3 py-2 text-right">Tổng</th>
                 <th className="px-3 py-2 text-right">Đã trả</th>
                 {canWrite && row.status === "FINALIZED" ? <th className="px-3 py-2" /> : null}
@@ -246,9 +259,19 @@ function PayrollModal({ row, canWrite, branchId, onClose, onChanged }: { row: Pa
                   <td className="px-3 py-2 text-right">{item.workedShifts} / {item.scheduledShifts}</td>
                   <td className="px-3 py-2 text-right">{(item.workedMinutes / 60).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}</td>
                   <td className="px-3 py-2 text-right">{money(item.baseSalary)}</td>
+                  <td className="px-3 py-2 text-right">
+                    {money(item.overtimePay + item.holidayPay)}
+                    {item.overtimeMinutes ? <p className="text-xs text-slate-500">Thêm {(item.overtimeMinutes / 60).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giờ</p> : null}
+                    {item.holidayShifts ? <p className="text-xs text-slate-500">{item.holidayShifts} ca ngày lễ</p> : null}
+                  </td>
+                  <td className="px-3 py-2 text-right" title={item.breakdown.filter((line) => line.kind === "ALLOWANCE").map((line) => `${line.name}: ${money(line.amount)}`).join("\n")}>{money(item.allowance)}</td>
                   <td className="px-3 py-2 text-right">{money(item.commission)}</td>
-                  <td className="px-3 py-2 text-right">{editable ? <input aria-label={`Thưởng ${item.userName}`} inputMode="numeric" className={`${inputClass} ml-auto h-8 w-28 text-right`} value={money(edits[item.id]?.bonus || 0)} onChange={(event) => setEdit(item.id, "bonus", event.target.value)} /> : money(item.bonus)}</td>
-                  <td className="px-3 py-2 text-right">{editable ? <input aria-label={`Giảm trừ ${item.userName}`} inputMode="numeric" className={`${inputClass} ml-auto h-8 w-28 text-right`} value={money(edits[item.id]?.deduction || 0)} onChange={(event) => setEdit(item.id, "deduction", event.target.value)} /> : money(item.deduction)}</td>
+                  <td className="px-3 py-2 text-right" title={item.breakdown.filter((line) => line.kind === "DEDUCTION").map((line) => `${line.name}: ${money(line.amount)}`).join("\n")}>
+                    {item.penalty + item.fixedDeduction ? `-${money(item.penalty + item.fixedDeduction)}` : "0"}
+                    {item.lateCount || item.earlyCount ? <p className="text-xs text-red-600">{[item.lateCount ? `${item.lateCount} lần muộn` : "", item.earlyCount ? `${item.earlyCount} lần về sớm` : ""].filter(Boolean).join(", ")}</p> : null}
+                  </td>
+                  <td className="px-3 py-2 text-right">{editable ? <input aria-label={`Thưởng ${item.userName}`} inputMode="numeric" className={`${inputClass} ml-auto h-8 w-24 text-right`} value={money(edits[item.id]?.bonus || 0)} onChange={(event) => setEdit(item.id, "bonus", event.target.value)} /> : money(item.bonus)}</td>
+                  <td className="px-3 py-2 text-right">{editable ? <input aria-label={`Giảm trừ ${item.userName}`} inputMode="numeric" className={`${inputClass} ml-auto h-8 w-24 text-right`} value={money(edits[item.id]?.deduction || 0)} onChange={(event) => setEdit(item.id, "deduction", event.target.value)} /> : money(item.deduction)}</td>
                   <td className="px-3 py-2 text-right font-semibold">{money(totalOf(item))}</td>
                   <td className="px-3 py-2 text-right">{money(item.paidAmount)}</td>
                   {canWrite && row.status === "FINALIZED" ? (
@@ -260,7 +283,7 @@ function PayrollModal({ row, canWrite, branchId, onClose, onChanged }: { row: Pa
           </table>
         </div>
         {editable ? <Field label="Ghi chú bảng lương"><input className={inputClass} value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} /></Field> : null}
-        {editable ? <p className="text-xs text-slate-500">“Tính lại” cập nhật số ca, giờ công và hoa hồng theo dữ liệu mới nhất, giữ nguyên thưởng và giảm trừ đã nhập.</p> : null}
+        {editable ? <p className="text-xs text-slate-500">“Tính lại” cập nhật số ca, giờ công, làm thêm, ngày lễ, phụ cấp, phạt và hoa hồng theo dữ liệu mới nhất, giữ nguyên thưởng và giảm trừ đã nhập.</p> : null}
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
       </div>
     </ModalShell>
