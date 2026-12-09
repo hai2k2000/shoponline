@@ -3,10 +3,17 @@ import { requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { activeSurcharges } from "@/server/services/surcharge-service";
+import { remindUpcomingReservations } from "@/server/services/reservation-service";
 import { optionGroupsByProduct } from "@/server/services/dish-option-service";
 import { TablePosClient } from "./TablePosClient";
 
 export const dynamic = "force-dynamic";
+
+/** Đặt bàn cần đánh dấu: khách trễ tới 1 giờ và lượt đặt trong 12 giờ tới. */
+function reservationWindow() {
+  const now = Date.now();
+  return { gte: new Date(now - 3_600_000), lte: new Date(now + 12 * 3_600_000) };
+}
 
 export default async function TablePosPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/pos/tables");
@@ -36,6 +43,15 @@ export default async function TablePosPage() {
     }),
   ]);
   const optionGroups = await optionGroupsByProduct(prisma, products);
+  await remindUpcomingReservations(prisma);
+  // Đặt bàn sắp tới (12 giờ tới, kể cả khách trễ 1 giờ) để đánh dấu bàn đã có khách đặt.
+  const reservations = await prisma.reservation.findMany({
+    where: { status: { in: ["PENDING", "CONFIRMED"] }, arriveAt: reservationWindow() },
+    orderBy: { arriveAt: "asc" },
+    select: { arriveAt: true, customerName: true, guests: true, tables: { select: { id: true } } },
+  });
+  const reservedByTable = new Map<string, { at: string; name: string; guests: number }>();
+  for (const row of reservations) for (const table of row.tables) if (!reservedByTable.has(table.id)) reservedByTable.set(table.id, { at: row.arriveAt.toISOString(), name: row.customerName, guests: row.guests });
   return (
     <TablePosClient
       surcharges={await activeSurcharges(prisma)}
@@ -48,6 +64,7 @@ export default async function TablePosPage() {
           name: table.name,
           areaId: table.areaId,
           seats: table.seats,
+          reservation: reservedByTable.get(table.id) || null,
           tab: tab ? { id: tab.id, code: tab.code, guests: tab.guests, note: tab.note, openedAt: tab.openedAt.toISOString(), items: tab.items.map((item) => ({ ...item, price: Number(item.price) })) } : null,
         };
       })}

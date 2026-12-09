@@ -82,7 +82,7 @@ export function Pagination({ page, pageCount, onPageChange }: { page: number; pa
 }
 
 export function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return <label className={`grid gap-1 text-sm font-semibold text-slate-700 ${wide ? "md:col-span-2" : ""}`}>{label}{children}</label>;
+  return <label className={`grid min-w-0 gap-1 text-sm font-semibold text-slate-700 ${wide ? "md:col-span-2" : ""}`}>{label}{children}</label>;
 }
 
 export const inputClass = "h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";

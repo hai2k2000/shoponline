@@ -1029,6 +1029,7 @@ model DiningTable {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
   tabs      TableOrder[]
+  reservations Reservation[] @relation("ReservationTables")
 
   @@index([branchId])
 }
@@ -1212,4 +1213,42 @@ model Surcharge {
   sortOrder  Int           @default(0)
   createdAt  DateTime      @default(now())
   updatedAt  DateTime      @updatedAt
+}
+
+enum ReservationStatus {
+  /// Chờ xếp bàn
+  PENDING
+  /// Đã xếp bàn
+  CONFIRMED
+  /// Khách đã đến, đã nhận bàn
+  ARRIVED
+  CANCELLED
+  NO_SHOW
+}
+
+/// Đặt bàn (lễ tân): khách hẹn đến, xếp bàn, nhận bàn mở phiếu gọi món.
+model Reservation {
+  id            String            @id @default(cuid())
+  code          String            @unique
+  branchId      String?
+  customerId    String?
+  customerName  String
+  phone         String?
+  guests        Int               @default(2)
+  arriveAt      DateTime
+  /// Thời lượng giữ bàn (phút), dùng để kiểm tra trùng lịch.
+  durationMin   Int               @default(120)
+  note          String?
+  status        ReservationStatus @default(PENDING)
+  tables        DiningTable[]     @relation("ReservationTables")
+  tableOrderId  String?
+  cancelReason  String?
+  remindedAt    DateTime?
+  arrivedAt     DateTime?
+  createdById   String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([arriveAt])
+  @@index([status, arriveAt])
 }
