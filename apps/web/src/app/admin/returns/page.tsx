@@ -13,7 +13,7 @@ export default async function ReturnsPage() {
   const [returns, orders] = await Promise.all([
     prisma.returnRequest.findMany({
       orderBy: { updatedAt: "desc" },
-      include: { order: { select: { orderCode: true, customer: { select: { name: true } } } } },
+      include: { order: { select: { orderCode: true, customer: { select: { name: true } } } }, items: { select: { productName: true, sku: true, quantity: true, total: true } } },
     }),
     prisma.order.findMany({
       where: { orderStatus: { in: ["COMPLETED", "SHIPPING"] } },
@@ -21,6 +21,8 @@ export default async function ReturnsPage() {
       include: { customer: { select: { name: true } }, payments: { select: { amount: true } } },
     }),
   ]);
+  const exchangeIds = returns.map((row) => row.exchangeOrderId).filter((id): id is string => Boolean(id));
+  const exchangeCodes = new Map((exchangeIds.length ? await prisma.order.findMany({ where: { id: { in: exchangeIds } }, select: { id: true, orderCode: true } }) : []).map((row) => [row.id, row.orderCode]));
 
   return (
     <ReturnsClient
@@ -37,6 +39,10 @@ export default async function ReturnsPage() {
         refundedAt: row.refundedAt?.toISOString() || null,
         note: row.note,
         createdAt: row.createdAt.toISOString(),
+        kind: row.kind,
+        fee: Number(row.fee),
+        exchangeOrderCode: row.exchangeOrderId ? exchangeCodes.get(row.exchangeOrderId) || null : null,
+        items: row.items.map((item) => ({ name: item.productName, sku: item.sku, quantity: item.quantity, total: Number(item.total) })),
       }))}
       orders={orders.map((row) => ({
         id: row.id,

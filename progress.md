@@ -1294,3 +1294,12 @@
 - Products list: "In tem mã vạch" in the bulk bar (selected rows or current filter, up to 200 products); label count defaults to stock on hand.
 - Product form field "Mã vạch" (duplicate and non-ASCII rejected); import accepts an optional "Mã vạch" column; POS Enter/scan matches barcode first, then SKU, then unit SKU.
 - Verified locally: 106 Code 128 patterns unique, each 11 modules with even bar parity; duplicate and accented barcodes rejected; 11 labels for 4×2 + 3; bad items → 400, no session → 401; scanning 8931234567895 at POS adds the right item; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Counter returns and exchanges (Đổi trả tại quầy)
+
+- Fashion round part 3 of 8. Migration `20261209000011_counter_returns`: `ReturnItem` (per-line returns in base units, refund price after invoice discount, cost), `ReturnRequest.kind` (REQUEST / COUNTER), `fee`, `exchangeOrderId`, `branchId`; `StoreSetting.returnDays` (Thiết lập > Bán hàng & kho, empty = no limit).
+- POS "Đổi trả (F6)": find a completed invoice (code, customer name/phone), pick quantities per line (minus earlier returns), reason, return fee, refund method. "Trả hàng" restocks and refunds now; "Đổi hàng" moves to the cart: the new invoice is reduced by the returned value (payment method EXCHANGE), any excess is paid back to the customer.
+- Past the return deadline only ADMIN/MANAGER can tick "Vẫn cho trả". Partial returns take back loyalty points for the returned value; returning everything sets the order RETURNED and reverses points.
+- EXCHANGE payments/refunds are offsets: excluded from the cash book and from end-of-day "collected". Sales reports count them as returns; product and profit reports subtract returned quantity and cost of partial returns.
+- The whole-order return request is blocked once an order has any return, so stock is never restocked twice.
+- Verified locally: 10% invoice discount allocated (199.000 → 179.100 per item); over-return rejected; partial return with 10.000 fee → cash refund 169.100, stock +1, 17 points taken back; exchange 398.000 with 179.100 credit → cash 218.900; exchange where credit exceeds the new bill → 50.000 offset + 129.100 cash back, order RETURNED; deadline 7 days on a 10-day-old order rejected, manager override accepted; cash book shows no EXCHANGE rows; lint, tsc, build, full smoke suite 18/18.

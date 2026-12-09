@@ -748,6 +748,32 @@ model ReturnRequest {
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
   refunds      RefundTransaction[]
+  /// REQUEST = yêu cầu trả cả đơn (duyệt nhiều bước); COUNTER = trả/đổi hàng tại quầy theo từng dòng.
+  kind         String              @default("REQUEST")
+  /// Phí trả hàng giữ lại (đã trừ khỏi refundAmount).
+  fee          Decimal             @default(0)
+  /// Đổi hàng: hóa đơn mới được trừ tiền hàng trả.
+  exchangeOrderId String?
+  branchId     String?
+  items        ReturnItem[]
+}
+
+/// Dòng hàng trả tại quầy (số lượng theo đơn vị cơ bản).
+model ReturnItem {
+  id              String        @id @default(cuid())
+  returnRequestId String
+  returnRequest   ReturnRequest @relation(fields: [returnRequestId], references: [id], onDelete: Cascade)
+  orderItemId     String
+  productId       String?
+  productName     String
+  sku             String?
+  quantity        Int
+  /// Giá hoàn cho 1 đơn vị cơ bản (đã phân bổ giảm giá hóa đơn).
+  price           Decimal       @default(0)
+  costPrice       Decimal       @default(0)
+  total           Decimal       @default(0)
+
+  @@index([orderItemId])
 }
 
 model RefundTransaction {
@@ -943,6 +969,8 @@ model StoreSetting {
   qrOrderingEnabled Boolean   @default(false)
   loyaltyEarnAmount Int       @default(10000)
   loyaltyPointValue Int       @default(100)
+  /// Thời hạn đổi trả tại quầy (ngày kể từ ngày mua). null = không giới hạn.
+  returnDays        Int?
 }
 
 /// Phiếu kho: kiểm kho, xuất hủy, trả hàng nhập (KiotViet style).

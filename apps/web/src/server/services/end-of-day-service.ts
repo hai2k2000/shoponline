@@ -5,7 +5,7 @@ import { cashBalanceBefore, cashTotals, fundFromMethod, listCashEntries } from "
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const CHANNEL_LABELS: Record<string, string> = { POS: "Tại quầy", WEB: "Website", ADMIN: "Admin" };
-export const METHOD_LABELS: Record<string, string> = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ", COD: "COD", DEPOSIT: "Trừ tiền cọc" };
+export const METHOD_LABELS: Record<string, string> = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ", COD: "COD", DEPOSIT: "Trừ tiền cọc", EXCHANGE: "Trừ tiền hàng đổi" };
 
 /** Báo cáo cuối ngày (KiotViet "Báo cáo cuối ngày"): bán hàng, thu chi, hàng hóa, kho của một ngày (giờ Việt Nam). */
 /** branchId filters sales (orders, payments, refunds of those orders); cash book and stock stay shop-wide. */
@@ -90,7 +90,7 @@ export async function getEndOfDayReport(db: PrismaClient, dateIso: string, branc
       unpaid: sum(valid, (order) => Math.max(0, Number(order.total) - sum(order.payments, (payment) => Number(payment.amount)))),
       byChannel: [...channelMap.values()].sort((left, right) => right.total - left.total),
       byMethod: [...methodMap.entries()].map(([method, amount]) => ({ method, amount })).sort((left, right) => right.amount - left.amount),
-      collected: sum(payments.filter((payment) => payment.method !== "DEPOSIT"), (payment) => Number(payment.amount)),
+      collected: sum(payments.filter((payment) => payment.method !== "DEPOSIT" && payment.method !== "EXCHANGE"), (payment) => Number(payment.amount)),
       refunded: sum(refunds, (refund) => Number(refund.amount)),
       refundedCash: sum(refunds.filter((refund) => fundFromMethod(refund.method) === "CASH"), (refund) => Number(refund.amount)),
     },

@@ -21,12 +21,13 @@ type Setting = {
   loyaltyEnabled: boolean;
   loyaltyEarnAmount: number;
   loyaltyPointValue: number;
+  returnDays: number | null;
 };
 
 type MenuItem = { tab: SettingsTab; label: string; hint: string; keywords: string; icon: ComponentType<{ className?: string }> };
 
 const menu: { group: string; items: MenuItem[] }[] = [
-  { group: "Quản lý", items: [{ tab: "sales", label: "Bán hàng & kho", hint: "Phí giao hàng, tồn kho", keywords: "đơn hàng giao hàng phí ship tồn kho âm kho bán hàng", icon: ShoppingCart }] },
+  { group: "Quản lý", items: [{ tab: "sales", label: "Bán hàng & kho", hint: "Phí giao hàng, đổi trả, tồn kho", keywords: "đơn hàng giao hàng phí ship tồn kho âm kho bán hàng đổi trả thời hạn trả hàng", icon: ShoppingCart }] },
   {
     group: "Tiện ích",
     items: [
@@ -177,6 +178,7 @@ function SalesSection({ setting, sessionToken }: { setting: Setting; sessionToke
     <SettingsCard title="Bán hàng & kho" description="Thiết lập áp dụng khi tạo đơn và xuất kho." sessionToken={sessionToken} section="sales">
       <div className="grid gap-4 md:grid-cols-2">
         <Field label="Phí giao hàng mặc định (đ)" hint="Tự cộng vào đơn đặt từ website."><input name="shippingFee" type="number" min={0} step={1000} defaultValue={setting.shippingFee} className={inputClass} /></Field>
+        <Field label="Thời hạn đổi trả (ngày)" hint="Tính từ ngày mua. Bỏ trống = không giới hạn. Quản lý vẫn cho trả quá hạn được."><input name="returnDays" type="number" min={0} max={3650} defaultValue={setting.returnDays ?? ""} placeholder="Không giới hạn" className={inputClass} /></Field>
       </div>
       <SettingRow title="Bán hàng khi hết tồn kho" description="Hệ thống luôn chặn bán, xuất kho khi số lượng tồn không đủ để tồn kho không bị âm." status="Không cho phép" />
     </SettingsCard>

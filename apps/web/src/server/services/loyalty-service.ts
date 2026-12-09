@@ -62,6 +62,18 @@ export async function reverseOrderPoints(tx: Prisma.TransactionClient, order: { 
   await tx.order.update({ where: { id: order.id }, data: { pointsEarned: 0, pointsUsed: 0 } });
 }
 
+/** Trả một phần hóa đơn: thu lại số điểm tương ứng với giá trị hàng trả (không vượt điểm đã tích của đơn và số dư hiện có). */
+export async function takeBackReturnPoints(tx: Prisma.TransactionClient, order: { id: string; orderCode: string; customerId: string | null; pointsEarned: number }, returnedValue: number, userId: string | null) {
+  if (!order.customerId || order.pointsEarned <= 0 || returnedValue <= 0) return 0;
+  const settings = await loyaltySettings(tx);
+  const balance = await lockCustomer(tx, order.customerId);
+  const points = Math.min(order.pointsEarned, Math.floor(returnedValue / settings.earnAmount), balance);
+  if (points <= 0) return 0;
+  await changePoints(tx, order.customerId, -points, "REVERSE", `Thu lại điểm do trả hàng đơn ${order.orderCode}`, userId, order.id);
+  await tx.order.update({ where: { id: order.id }, data: { pointsEarned: { decrement: points } } });
+  return points;
+}
+
 /** Manual adjustment from the customer screen. */
 export async function adjustCustomerPoints(tx: Prisma.TransactionClient, customerId: string, delta: number, note: string, userId: string) {
   if (!Number.isInteger(delta) || delta === 0) throw new AdminFormError("VALIDATION_ERROR", "Số điểm điều chỉnh phải khác 0.");

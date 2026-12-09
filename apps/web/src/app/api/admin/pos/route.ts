@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { dispatchQueuedMessages } from "@/server/services/messaging-service";
 import { createPosSale } from "@/server/services/pos-service";
 import { currentBranch } from "@/lib/current-branch";
+import { counterReturnSchema } from "@/lib/counter-return-schema";
+import { EXCHANGE_METHOD, quoteCounterReturn, recordCounterReturn, settleCounterRefund } from "@/server/services/return-service";
 
 const money = z.number().finite().min(0).max(1_000_000_000_000);
 
@@ -22,6 +24,8 @@ const saleSchema = z.object({
   cashReceived: money.nullable().default(null),
   reference: z.string().trim().max(80).nullable().default(null),
   note: z.string().trim().max(500).nullable().default(null),
+  /** Đổi hàng: trả các dòng của hóa đơn cũ, tiền hàng trả trừ vào hóa đơn này. */
+  exchange: counterReturnSchema.nullable().default(null),
 });
 
 /** Bán tại quầy. JSON only (the content type also keeps cross-site form posts out). */
@@ -41,9 +45,20 @@ export async function POST(request: NextRequest) {
 
   try {
     const branch = await currentBranch(user);
-    const sale = await prisma.$transaction((tx) => createPosSale(tx, { ...parsed.data, branchId: branch.current?.id ?? null }, user.id));
+    const branchId = branch.current?.id ?? null;
+    const { exchange, ...saleInput } = parsed.data;
+    const canOverride = user.role === "ADMIN" || user.role === "MANAGER";
+    const { sale, exchanged } = await prisma.$transaction(async (tx) => {
+      if (!exchange) return { sale: await createPosSale(tx, { ...saleInput, branchId }, user.id), exchanged: null };
+      // Đổi hàng: nhập lại hàng trả trước (đổi đúng mẫu khác size vẫn đủ tồn), rồi bán hóa đơn mới được trừ tiền hàng trả.
+      const quote = await quoteCounterReturn(tx, { ...exchange, branchId }, canOverride);
+      const ret = await recordCounterReturn(tx, quote, { ...exchange, branchId }, user.id, true);
+      const created = await createPosSale(tx, { ...saleInput, customerId: saleInput.customerId ?? quote.order.customerId, branchId, prepaid: ret.refund, prepaidMethod: EXCHANGE_METHOD, prepaidNote: `Trừ tiền hàng trả ${ret.code}` }, user.id);
+      const paid = await settleCounterRefund(tx, ret, exchange.refundMethod, user.id, { orderId: created.orderId, orderCode: created.orderCode, credit: created.prepaid });
+      return { sale: created, exchanged: { code: ret.code, fromOrderCode: ret.orderCode, refund: ret.refund, fee: ret.fee, ...paid } };
+    });
     if (sale.customerName) after(() => dispatchQueuedMessages(prisma).catch((error) => console.error("Message dispatch failed", error)));
-    return NextResponse.json({ sale });
+    return NextResponse.json({ sale, exchanged });
   } catch (error) {
     if (error instanceof AdminFormError) return NextResponse.json({ error: error.message }, { status: error.code === "NOT_FOUND" ? 404 : 422 });
     console.error("POS sale failed", error);

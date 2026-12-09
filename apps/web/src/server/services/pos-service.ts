@@ -18,6 +18,8 @@ export const POS_PAYMENT_METHODS = [
 
 /** Phương thức thanh toán nội bộ: trừ tiền cọc đặt bàn (tiền đã vào quỹ khi thu cọc). */
 export const DEPOSIT_METHOD = "DEPOSIT";
+/** Phương thức nội bộ không đi qua quỹ: trừ cọc đặt bàn, trừ tiền hàng trả khi đổi hàng. */
+export const NON_CASH_METHODS = ["DEPOSIT", "EXCHANGE"];
 
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
@@ -44,6 +46,9 @@ export type PosSaleInput = {
   fixedBranchId?: string | null;
   /** Server-side only: tiền cọc đặt bàn đã thu trước, trừ vào số phải trả (ghi nhận thanh toán phương thức DEPOSIT). */
   prepaid?: number | null;
+  /** Server-side only: phương thức ghi nhận phần trả trước (mặc định DEPOSIT; đổi hàng = EXCHANGE). */
+  prepaidMethod?: string | null;
+  prepaidNote?: string | null;
   customerId: string | null;
   discount: number;
   /** Loyalty points the customer spends on this order. */
@@ -225,7 +230,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (prepaid > 0) {
     // Tiền cọc đã vào sổ quỹ lúc thu cọc: phương thức DEPOSIT không tính lại vào sổ quỹ.
     await tx.paymentTransaction.create({
-      data: { orderId: order.id, amount: prepaid, method: DEPOSIT_METHOD, note: "Trừ tiền cọc đặt bàn", receivedById: userId },
+      data: { orderId: order.id, amount: prepaid, method: input.prepaidMethod || DEPOSIT_METHOD, note: input.prepaidNote || "Trừ tiền cọc đặt bàn", receivedById: userId },
     });
   }
   if (paid > 0) {

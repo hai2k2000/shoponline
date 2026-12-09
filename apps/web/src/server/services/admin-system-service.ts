@@ -41,6 +41,7 @@ const storeSettingChangeFields: Record<string, string> = {
   loyaltyEnabled: "Tích điểm",
   loyaltyEarnAmount: "Số tiền cho 1 điểm",
   loyaltyPointValue: "Giá trị 1 điểm",
+  returnDays: "Thời hạn đổi trả (ngày)",
 };
 
 export type StoreSettingInput = Partial<{
@@ -59,6 +60,7 @@ export type StoreSettingInput = Partial<{
   loyaltyEnabled: boolean;
   loyaltyEarnAmount: number;
   loyaltyPointValue: number;
+  returnDays: number | null;
 }>;
 
 /** Updates only the fields given, so each settings section can be saved on its own. */

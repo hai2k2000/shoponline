@@ -50,6 +50,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         loyaltyEnabled: setting.loyaltyEnabled,
         loyaltyEarnAmount: setting.loyaltyEarnAmount,
         loyaltyPointValue: setting.loyaltyPointValue,
+        returnDays: setting.returnDays,
       }}
     />
   );
