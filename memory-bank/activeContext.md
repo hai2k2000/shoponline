@@ -2,6 +2,8 @@
 
 ## Current Task
 
+Handoff to the next agent: read `memory-bank/handoff-codex.md` first (state as of 2026-12-09, open items, owner rules).
+
 Continue list/table workflow polish for the deployed ShopOnline project on VPS while preserving backend regression discipline.
 
 ## Latest Decisions
