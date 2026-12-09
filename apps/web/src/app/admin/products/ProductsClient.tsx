@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Barcode, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 import { ProductGalleryPanel } from "./ProductGalleryPanel";
 import { ImportProductsModal, RecipePanel, UnitsPanel, VariantsPanel, type ProductType, type UnitRow } from "./ProductExtras";
@@ -33,6 +33,7 @@ type ProductRow = {
   brandId: string | null;
   brandName: string | null;
   location: string | null;
+  barcode: string | null;
   weightGram: number | null;
   status: string;
   updatedAt: string;
@@ -80,7 +81,7 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
     return rows
       .filter((row) => {
         const available = row.quantity - row.reservedQuantity;
-        const matchesTerm = !term || [row.name, row.sku, row.slug, row.categoryName || "", row.brandName || "", row.location || "", row.shortDescription || ""].some((value) => value.toLowerCase().includes(term));
+        const matchesTerm = !term || [row.name, row.sku, row.slug, row.categoryName || "", row.brandName || "", row.location || "", row.barcode || "", row.shortDescription || ""].some((value) => value.toLowerCase().includes(term));
         const matchesBrand = !brandId || row.brandId === brandId;
         const matchesStatus = !status || row.status === status;
         const matchesCategory = !categoryId || row.categoryId === categoryId;
@@ -230,6 +231,58 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
   );
 }
 
+const LABEL_LAYOUTS = [
+  { value: "A4", label: "Giấy A4 (3 cột × 10 hàng)" },
+  { value: "ROLL2", label: "Cuộn 2 tem 35×22mm" },
+  { value: "SINGLE", label: "Tem đơn 50×30mm" },
+];
+
+/** In tem mã vạch: số tem mặc định = tồn kho (tối thiểu 1), chọn khổ giấy rồi mở trang in. */
+function LabelPrintModal({ rows, onClose }: { rows: ProductRow[]; onClose: () => void }) {
+  const [counts, setCounts] = useState<Record<string, number>>(() => Object.fromEntries(rows.map((row) => [row.id, Math.max(1, Math.min(row.quantity, 999))])));
+  const [layout, setLayout] = useState("A4");
+  const [showPrice, setShowPrice] = useState(true);
+  const total = rows.reduce((sum, row) => sum + (counts[row.id] || 0), 0);
+
+  function print() {
+    const items = rows.filter((row) => (counts[row.id] || 0) > 0).map((row) => `${row.id}:${counts[row.id]}`).join(",");
+    if (!items) return;
+    window.open(`/api/admin/print/labels?items=${encodeURIComponent(items)}&layout=${layout}&price=${showPrice ? 1 : 0}`, "_blank", "noopener");
+    onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
+      <div className="grid max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">In tem mã vạch</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
+        <div className="grid gap-4 overflow-y-auto p-5">
+          <div className="grid gap-3 md:grid-cols-2">
+            <Field label="Khổ tem"><select className={inputClass} value={layout} onChange={(event) => setLayout(event.target.value)}>{LABEL_LAYOUTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
+            <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" checked={showPrice} onChange={(event) => setShowPrice(event.target.checked)} />In giá bán trên tem</label>
+          </div>
+          <table className="w-full text-sm">
+            <thead><tr className="border-b border-slate-200 text-left text-xs uppercase text-slate-500"><th className="py-2">Hàng hóa</th><th className="py-2">Mã vạch</th><th className="py-2 text-right">Tồn</th><th className="w-24 py-2 text-right">Số tem</th></tr></thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-b border-slate-100">
+                  <td className="py-2 pr-2"><span className="font-semibold">{row.name}</span></td>
+                  <td className="py-2 pr-2 font-mono text-xs">{row.barcode || row.sku}</td>
+                  <td className="py-2 text-right">{row.quantity}</td>
+                  <td className="py-2 text-right"><input aria-label={`Số tem ${row.name}`} className={`${inputClass} text-right`} type="number" min="0" max="999" value={counts[row.id] ?? 0} onChange={(event) => setCounts((current) => ({ ...current, [row.id]: Math.max(0, Math.min(999, Math.trunc(Number(event.target.value) || 0))) }))} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-4">
+          <span className="text-sm font-semibold text-slate-600">Tổng {total} tem{total > 1000 ? " (tối đa 1.000 tem mỗi lần in)" : ""}</span>
+          <Button onClick={print} disabled={!total}>In tem</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ProductBulkBar({ categoryId, filteredRows, query, selectedRows, status, stockFilter, onClear }: { categoryId: string; filteredRows: ProductRow[]; query: string; selectedRows: ProductRow[]; status: string; stockFilter: string; onClear: () => void }) {
   const activeRows = selectedRows.length ? selectedRows : filteredRows;
   const firstRow = activeRows[0];
@@ -238,6 +291,7 @@ function ProductBulkBar({ categoryId, filteredRows, query, selectedRows, status,
   const lowStock = activeRows.filter((row) => row.quantity - row.reservedQuantity <= row.minStock).length;
   const label = selectedRows.length ? `${selectedRows.length} sản phẩm đã chọn` : `${filteredRows.length} sản phẩm đang lọc`;
   const exportHref = productExportHref(query, categoryId, status, stockFilter);
+  const [labelRows, setLabelRows] = useState<ProductRow[] | null>(null);
 
   if (!filteredRows.length) return null;
 
@@ -268,8 +322,13 @@ function ProductBulkBar({ categoryId, filteredRows, query, selectedRows, status,
           <Download className="size-4" />
           Tải CSV
         </a>
+        <button className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" onClick={() => setLabelRows(activeRows.slice(0, 200))} type="button">
+          <Barcode className="size-4" />
+          In tem mã vạch
+        </button>
         {selectedRows.length ? <button className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50" onClick={onClear} type="button">Bỏ chọn</button> : null}
       </div>
+      {labelRows ? <LabelPrintModal rows={labelRows} onClose={() => setLabelRows(null)} /> : null}
     </section>
   );
 }
@@ -308,6 +367,7 @@ function ProductDetail({ row, rows, attributes, sessionToken, onClose }: { row: 
                 <Info label="Danh mục" value={row.categoryName || "-"} />
                 <Info label="Thương hiệu" value={row.brandName || "-"} />
                 <Info label="Vị trí" value={row.location || "-"} />
+                <Info label="Mã vạch" value={row.barcode || `${row.sku} (theo mã hàng)`} />
                 <Info label="Trọng lượng" value={row.weightGram ? `${row.weightGram} g` : "-"} />
                 <Info label="Giá vốn" value={money(row.costPrice)} />
                 <Info label="Giá bán" value={money(row.salePrice)} />
@@ -370,6 +430,7 @@ function ProductModal({ modal, categories, brands, sessionToken, onClose }: { mo
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Tên sản phẩm"><input required className={inputClass} name="name" defaultValue={row?.name || ""} /></Field>
             <Field label="SKU"><input className={inputClass} name="sku" defaultValue={row?.sku || ""} placeholder="Tự tạo nếu bỏ trống" /></Field>
+            <Field label="Mã vạch"><input className={inputClass} name="barcode" maxLength={48} pattern="[ -~]{1,48}" title="Chữ không dấu, số, ký hiệu" defaultValue={row?.barcode || ""} placeholder="Bỏ trống = in theo SKU" /></Field>
             <Field label="Slug"><input className={inputClass} name="slug" defaultValue={row?.slug || ""} placeholder="Tự tạo nếu bỏ trống" /></Field>
             <Field label="Danh mục"><select className={inputClass} name="categoryId" defaultValue={row?.categoryId || ""}><option value="">Chưa chọn</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
             <Field label="Thương hiệu"><select className={inputClass} name="brandId" defaultValue={row?.brandId || ""}><option value="">Chưa chọn</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{row?.brandId && !brands.some((item) => item.id === row.brandId) ? <option value={row.brandId}>{row.brandName || "Thương hiệu ngừng dùng"}</option> : null}</select></Field>

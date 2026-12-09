@@ -11,7 +11,7 @@ import { ShiftControl } from "./ShiftControl";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
-type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean };
+type Product = { id: string; name: string; sku: string; barcode: string | null; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean };
 type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
 type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
 type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number };
@@ -90,7 +90,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   }, [products]);
   const results = useMemo(() => {
     const term = query.trim().toLowerCase();
-    return products.filter((product) => (!category || product.categoryId === category) && (!term || product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term)));
+    return products.filter((product) => (!category || product.categoryId === category) && (!term || product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term) || product.barcode?.toLowerCase() === term));
   }, [category, products, query]);
   const customer = customers.find((item) => item.id === customerId) || null;
   const customerResults = useMemo(() => {
@@ -262,7 +262,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   function onSearchEnter() {
     const term = query.trim().toLowerCase();
     if (!term) return;
-    const exact = products.find((product) => product.sku.toLowerCase() === term);
+    const exact = products.find((product) => product.barcode?.toLowerCase() === term) || products.find((product) => product.sku.toLowerCase() === term);
     const byUnit = exact ? null : products.find((product) => product.units.some((unit) => unit.sku?.toLowerCase() === term));
     if (byUnit) {
       addProduct(byUnit, byUnit.units.find((unit) => unit.sku?.toLowerCase() === term)!.id);

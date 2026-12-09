@@ -59,6 +59,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         brandId: row.brandId,
         brandName: row.brand?.name || null,
         location: row.location,
+        barcode: row.barcode,
         weightGram: row.weightGram,
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
