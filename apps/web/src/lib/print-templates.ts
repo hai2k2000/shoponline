@@ -7,7 +7,7 @@
  * Values are always escaped; only the few image variables (Logo, QR_Thanh_Toan) produce markup, built here from escaped URLs.
  */
 
-export type PrintType = "ORDER" | "PURCHASE" | "STOCK_DOC" | "CASH_VOUCHER";
+export type PrintType = "ORDER" | "PURCHASE" | "STOCK_DOC" | "CASH_VOUCHER" | "TAB_BILL";
 export type PaperSize = "K80" | "K58" | "A5" | "A4";
 export type PrintValues = Record<string, string>;
 export type PrintData = { fields: PrintValues; items: PrintValues[] };
@@ -18,6 +18,7 @@ export const PRINT_TYPES: Array<{ value: PrintType; label: string }> = [
   { value: "PURCHASE", label: "Đơn nhập hàng" },
   { value: "STOCK_DOC", label: "Phiếu kho (kiểm kho, xuất hủy, trả hàng nhập)" },
   { value: "CASH_VOUCHER", label: "Phiếu thu / phiếu chi" },
+  { value: "TAB_BILL", label: "Phiếu tạm tính (phòng bàn)" },
 ];
 
 export const PAPER_SIZES: Array<{ value: PaperSize; label: string; page: string; width: string }> = [
@@ -64,7 +65,9 @@ export const PRINT_VARIABLES: Record<PrintType, { fields: Variable[]; items: Var
       { key: "Tong_Tien_Hang", label: "Tổng tiền hàng", sample: "87.000" },
       { key: "Giam_Gia", label: "Giảm giá", sample: "5.000" },
       { key: "Phi_Giao_Hang", label: "Phí giao hàng", sample: "0" },
-      { key: "Tong_Cong", label: "Khách cần trả", sample: "82.000" },
+      { key: "Thu_Khac", label: "Thu khác (tổng)", sample: "4.100" },
+      { key: "Chi_Tiet_Thu_Khac", label: "Chi tiết thu khác", sample: "Phí dịch vụ 5%: 4.100" },
+      { key: "Tong_Cong", label: "Khách cần trả", sample: "86.100" },
       { key: "Tong_Cong_Bang_Chu", label: "Khách cần trả bằng chữ", sample: "Tám mươi hai nghìn đồng" },
       { key: "Da_Thanh_Toan", label: "Khách đã trả", sample: "82.000" },
       { key: "Con_Lai", label: "Còn lại", sample: "0" },
@@ -133,6 +136,24 @@ export const PRINT_VARIABLES: Record<PrintType, { fields: Variable[]; items: Var
       { key: "Trang_Thai", label: "Trạng thái", sample: "Đã thanh toán" },
     ],
     items: [],
+  },
+  TAB_BILL: {
+    fields: [
+      ...STORE_VARIABLES,
+      { key: "Ma_Phieu", label: "Mã phiếu gọi món", sample: "PG261209AB12" },
+      { key: "Ten_Ban", label: "Phòng/bàn", sample: "Bàn 5" },
+      { key: "Gio_Vao", label: "Giờ vào", sample: "09/12/2026 19:30" },
+      { key: "So_Khach", label: "Số khách", sample: "4" },
+      { key: "Tong_So_Luong", label: "Tổng số lượng", sample: "5" },
+      { key: "Tong_Tien_Hang", label: "Tổng tiền hàng", sample: "182.000" },
+      { key: "Thu_Khac", label: "Thu khác (tổng)", sample: "9.100" },
+      { key: "Chi_Tiet_Thu_Khac", label: "Chi tiết thu khác", sample: "Phí dịch vụ 5%: 9.100" },
+      { key: "Tong_Cong", label: "Tạm tính", sample: "191.100" },
+      { key: "Tong_Cong_Bang_Chu", label: "Tạm tính bằng chữ", sample: "Một trăm chín mươi mốt nghìn một trăm đồng" },
+      { key: "Ghi_Chu", label: "Ghi chú", sample: "" },
+      { key: "QR_Thanh_Toan", label: "Mã QR chuyển khoản (ảnh)", sample: "" },
+    ],
+    items: [...LINE_ITEM_VARIABLES, { key: "Don_Vi_Tinh", label: "Đơn vị tính", sample: "Ly" }],
   },
 };
 
@@ -224,6 +245,7 @@ export const DEFAULT_TEMPLATES: Record<PrintType, { name: string; paperSize: Pap
   <tr><td>Tổng tiền hàng</td><td class="right">{Tong_Tien_Hang}</td></tr>
   <tr><td>Giảm giá</td><td class="right">{Giam_Gia}</td></tr>
   <tr><td>Phí giao hàng</td><td class="right">{Phi_Giao_Hang}</td></tr>
+  <tr><td>Thu khác</td><td class="right">{Thu_Khac}</td></tr>
   <tr class="bold"><td>Khách cần trả</td><td class="right">{Tong_Cong}</td></tr>
   <tr><td>Khách đã trả ({Phuong_Thuc_Thanh_Toan})</td><td class="right">{Da_Thanh_Toan}</td></tr>
   <tr><td>Còn lại</td><td class="right">{Con_Lai}</td></tr>
@@ -283,6 +305,33 @@ export const DEFAULT_TEMPLATES: Record<PrintType, { name: string; paperSize: Pap
 <p>Bằng chữ: <i>{So_Tien_Bang_Chu}</i></p>
 <p>Ghi chú: {Ghi_Chu}</p>
 <table class="sign"><tr><td><b>Người lập phiếu</b><br/><i>(Ký, họ tên)</i></td><td><b>{Nhan_Doi_Tac}</b><br/><i>(Ký, họ tên)</i></td><td><b>Thủ quỹ</b><br/><i>(Ký, họ tên)</i></td></tr></table>`,
+  },
+  TAB_BILL: {
+    name: "Tạm tính K80",
+    paperSize: "K80",
+    content: `${thermalStyle}
+<div class="center bold" style="font-size:15px">{Ten_Cua_Hang}</div>
+<div class="center">{Dia_Chi_Cua_Hang}</div>
+<div class="line"></div>
+<div class="center bold" style="font-size:14px">PHIẾU TẠM TÍNH</div>
+<div class="center">{Ten_Ban} · {Ma_Phieu}</div>
+<div>Giờ vào: {Gio_Vao} · Khách: {So_Khach}</div>
+<div>Giờ in: {Ngay_In}</div>
+<div class="line"></div>
+<table>
+  <tr class="bold"><td>Món</td><td class="right">SL</td><td class="right">Đ.giá</td><td class="right">T.tiền</td></tr>
+  {#items}<tr><td colspan="4">{Ten_Hang}</td></tr><tr><td></td><td class="right">{So_Luong}</td><td class="right">{Don_Gia}</td><td class="right">{Thanh_Tien}</td></tr>{/items}
+</table>
+<div class="line"></div>
+<table>
+  <tr><td>Tổng tiền hàng</td><td class="right">{Tong_Tien_Hang}</td></tr>
+  <tr><td>Thu khác</td><td class="right">{Thu_Khac}</td></tr>
+  <tr class="bold"><td>Tạm tính</td><td class="right">{Tong_Cong}</td></tr>
+</table>
+<div>{Chi_Tiet_Thu_Khac}</div>
+<div class="center">{QR_Thanh_Toan}</div>
+<div class="line"></div>
+<div class="center">Phiếu tạm tính, chưa phải hóa đơn thanh toán.</div>`,
   },
 };
 

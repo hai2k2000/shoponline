@@ -2,6 +2,7 @@ import { hasPermission } from "@/lib/admin-api";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
+import { activeSurcharges } from "@/server/services/surcharge-service";
 import { optionGroupsByProduct } from "@/server/services/dish-option-service";
 import { TablePosClient } from "./TablePosClient";
 
@@ -37,6 +38,7 @@ export default async function TablePosPage() {
   const optionGroups = await optionGroupsByProduct(prisma, products);
   return (
     <TablePosClient
+      surcharges={await activeSurcharges(prisma)}
       canWrite={hasPermission(user, "orders:write")}
       areas={areas}
       tables={tables.map((table) => {

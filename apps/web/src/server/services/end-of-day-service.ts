@@ -85,6 +85,7 @@ export async function getEndOfDayReport(db: PrismaClient, dateIso: string, branc
       subtotal: sum(valid, (order) => Number(order.subtotal)),
       discount: sum(valid, (order) => Number(order.discount)),
       shippingFee: sum(valid, (order) => Number(order.shippingFee)),
+      otherFees: sum(valid, (order) => Number(order.otherFees)),
       revenue: sum(valid, (order) => Number(order.total)),
       unpaid: sum(valid, (order) => Math.max(0, Number(order.total) - sum(order.payments, (payment) => Number(payment.amount)))),
       byChannel: [...channelMap.values()].sort((left, right) => right.total - left.total),

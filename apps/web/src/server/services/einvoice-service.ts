@@ -44,6 +44,10 @@ async function buildRequest(db: PrismaClient, invoiceId: string, nextSequence: n
     return { name: item.productName, unit: item.unitName || "", quantity, unitPrice: Math.round(Number(item.total) / quantity), amount: Number(item.total) };
   });
   if (Number(order.shippingFee) > 0) lines.push({ name: "Phí giao hàng", unit: "", quantity: 1, unitPrice: Number(order.shippingFee), amount: Number(order.shippingFee) });
+  for (const fee of (Array.isArray(order.surcharges) ? order.surcharges : []) as Array<{ name?: string; amount?: number }>) {
+    const amount = Number(fee.amount) || 0;
+    if (amount > 0) lines.push({ name: String(fee.name || "Thu khác"), unit: "", quantity: 1, unitPrice: amount, amount });
+  }
   if (Number(order.discount) > 0) lines.push({ name: "Chiết khấu thương mại", unit: "", quantity: 1, unitPrice: -Number(order.discount), amount: -Number(order.discount) });
   const request: EInvoiceIssueRequest = {
     invoiceId,

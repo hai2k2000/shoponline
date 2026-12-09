@@ -31,6 +31,7 @@ async function saleOrders(db: Db, bounds: Bounds, branchId: string | null) {
       subtotal: true,
       discount: true,
       shippingFee: true,
+      otherFees: true,
       createdAt: true,
       items: { select: { productId: true, productName: true, sku: true, quantity: true, costPrice: true, total: true } },
     },
@@ -224,6 +225,7 @@ export async function financeReport(db: Db, bounds: Bounds, branchId: string | n
     add("discount", order.createdAt, Number(order.discount));
     add("cost", order.createdAt, orderCost(order));
     add("shipping", order.createdAt, Number(order.shippingFee));
+    add("otherFees", order.createdAt, Number(order.otherFees));
   }
   for (const refund of refundRows) add("returns", refund.createdAt, Number(refund.amount));
   for (const expense of expenses) add("expenses", expense.createdAt, Number(expense.amount));
@@ -247,7 +249,7 @@ export async function financeReport(db: Db, bounds: Bounds, branchId: string | n
   const netRevenue = combine([["gross", 1], ["discount", -1], ["returns", -1]]);
   const grossProfit = combine([["gross", 1], ["discount", -1], ["returns", -1], ["cost", -1]]);
   const costs = combine([["expenses", 1], ["writeOff", 1], ["internalUse", 1], ["stocktakeLoss", 1], ["otherExpense", 1]]);
-  const income = combine([["shipping", 1], ["stocktakeGain", 1], ["otherIncome", 1]]);
+  const income = combine([["shipping", 1], ["otherFees", 1], ["stocktakeGain", 1], ["otherIncome", 1]]);
   const netProfit = columns.map((_, index) => grossProfit[index] - costs[index] + income[index]);
 
   const lines: FinanceLine[] = [
@@ -266,6 +268,7 @@ export async function financeReport(db: Db, bounds: Bounds, branchId: string | n
     line("stocktakeLoss", "Kiểm kho thiếu", values("stocktakeLoss")),
     line("income", "Thu nhập khác (7)", income, 0),
     line("shipping", "Phí giao hàng thu của khách", values("shipping")),
+    line("otherFees", "Thu khác trên hóa đơn (phí dịch vụ, phụ thu)", values("otherFees")),
     line("otherIncome", "Phiếu thu khác", values("otherIncome")),
     line("stocktakeGain", "Kiểm kho thừa", values("stocktakeGain")),
     line("netProfit", "Lợi nhuận thuần (8) = (5) − (6) + (7)", netProfit, 0, true),

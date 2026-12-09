@@ -13,6 +13,7 @@ const money = z.number().finite().min(0).max(1_000_000_000_000);
 const saleSchema = z.object({
   items: z.array(z.object({ productId: z.string().min(1).max(64), quantity: z.number().int().min(1).max(100_000), unitId: z.string().min(1).max(64).nullable().default(null), optionIds: z.array(z.string().min(1).max(64)).max(10).default([]) })).min(1).max(200),
   priceBookId: z.string().min(1).max(64).nullable().default(null),
+  surchargeIds: z.array(z.string().min(1).max(64)).max(10).nullable().default(null),
   customerId: z.string().min(1).max(64).nullable().default(null),
   discount: money.default(0),
   pointsUsed: z.number().int().min(0).max(100_000_000).default(0),

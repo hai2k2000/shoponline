@@ -3,6 +3,7 @@ import { AdminFormError } from "@/lib/admin-form";
 import type { AdminPagePermission } from "@/lib/admin-permissions";
 import { DEFAULT_TEMPLATES, imageTag, sanitizeTemplate, vndInWords, type PrintData, type PrintType, type PrintValues } from "@/lib/print-templates";
 import { vietQrImageUrl } from "@/lib/store-settings";
+import { resolveSurcharges } from "@/server/services/surcharge-service";
 import { CHANNEL_LABELS, METHOD_LABELS } from "@/server/services/end-of-day-service";
 
 const money = (value: unknown) => new Intl.NumberFormat("vi-VN").format(Math.round(Number(value) || 0));
@@ -13,11 +14,17 @@ const STOCK_DOC_TITLES: Record<string, string> = { STOCKTAKE: "PHIẾU KIỂM KH
 const STOCK_DOC_STATUS: Record<string, string> = { DRAFT: "Phiếu tạm", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy" };
 const PURCHASE_STATUS: Record<string, string> = { DRAFT: "Nháp", ORDERED: "Đã đặt", RECEIVED: "Đã nhận", CANCELLED: "Đã hủy" };
 
+function surchargeText(value: unknown) {
+  const lines = Array.isArray(value) ? (value as Array<{ name?: unknown; amount?: unknown }>) : [];
+  return lines.map((line) => `${String(line.name || "")}: ${money(line.amount)}`).join(" · ");
+}
+
 /** Page permission needed to print each document type (same as reading it). */
 export function printPermission(type: PrintType, stockDocType?: string): AdminPagePermission {
   if (type === "ORDER") return "orders:read";
   if (type === "PURCHASE") return "purchases:read";
   if (type === "CASH_VOUCHER") return "finance:read";
+  if (type === "TAB_BILL") return "orders:read";
   return stockDocType === "SUPPLIER_RETURN" ? "purchases:read" : "inventory:read";
 }
 
@@ -61,6 +68,8 @@ export async function loadPrintData(db: PrismaClient, type: PrintType, id: strin
           Tong_Tien_Hang: money(order.subtotal),
           Giam_Gia: money(order.discount),
           Phi_Giao_Hang: money(order.shippingFee),
+          Thu_Khac: money(order.otherFees),
+          Chi_Tiet_Thu_Khac: surchargeText(order.surcharges),
           Tong_Cong: money(order.total),
           Tong_Cong_Bang_Chu: vndInWords(Number(order.total)),
           Da_Thanh_Toan: money(paid),
@@ -77,6 +86,41 @@ export async function loadPrintData(db: PrismaClient, type: PrintType, id: strin
           Don_Gia: money(row.unitQuantity ? Number(row.total) / row.unitQuantity : row.salePrice),
           Thanh_Tien: money(row.total),
         })),
+      },
+    };
+  }
+
+  if (type === "TAB_BILL") {
+    const tab = await db.tableOrder.findUnique({ where: { id }, include: { table: { select: { name: true } }, items: { where: { kitchenStatus: { not: "CANCELLED" } }, orderBy: { createdAt: "asc" } } } });
+    if (!tab) throw new AdminFormError("NOT_FOUND", "Không tìm thấy phiếu gọi món.");
+    const subtotal = tab.items.reduce((sum, row) => sum + Number(row.price) * row.quantity, 0);
+    const surcharges = await resolveSurcharges(db, null, subtotal);
+    const otherFees = surcharges.reduce((sum, line) => sum + line.amount, 0);
+    const total = subtotal + otherFees;
+    const setting = total > 0 ? await db.storeSetting.findUnique({ where: { id: "default" }, select: { bankBin: true, bankAccountNumber: true, bankAccountName: true } }) : null;
+    const qrUrl = setting ? vietQrImageUrl(setting, { amount: total, addInfo: tab.code }) : null;
+    return {
+      title: `Tạm tính ${tab.table.name}`,
+      data: {
+        fields: {
+          ...store,
+          Ma_Phieu: tab.code,
+          Ten_Ban: tab.table.name,
+          Gio_Vao: dateTime(tab.openedAt),
+          So_Khach: String(tab.guests),
+          Tong_So_Luong: String(tab.items.reduce((sum, row) => sum + row.quantity, 0)),
+          Tong_Tien_Hang: money(subtotal),
+          Thu_Khac: money(otherFees),
+          Chi_Tiet_Thu_Khac: surchargeText(surcharges),
+          Tong_Cong: money(total),
+          Tong_Cong_Bang_Chu: vndInWords(total),
+          Ghi_Chu: tab.note || "",
+          QR_Thanh_Toan: qrUrl ? imageTag(qrUrl, "width:180px;margin-top:6px") : "",
+        },
+        items: tab.items.map((row) => {
+          const note = [row.options, row.note].filter(Boolean).join(" · ");
+          return { Ten_Hang: note ? `${row.productName} (${note})` : row.productName, Ma_Hang: "", So_Luong: String(row.quantity), Don_Vi_Tinh: row.unitName, Don_Gia: money(row.price), Thanh_Tien: money(Number(row.price) * row.quantity) };
+        }),
       },
     };
   }

@@ -70,6 +70,7 @@ async function main() {
     ["/admin/settings/e-invoice", "Hóa đơn điện tử"],
     ["/admin/messages", "Tin nhắn Zalo, SMS"],
     ["/admin/settings/messaging", "Tin nhắn Zalo, SMS"],
+    ["/admin/settings/surcharges", "Thu khác"],
     ["/admin/reports/staff", "Báo cáo nhân viên"],
     ["/admin/reports/sales", "Báo cáo bán hàng"],
     ["/admin/reports/products", "Báo cáo hàng hóa"],

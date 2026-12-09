@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportAvailableStock } from "@/server/services/inventory-service";
+import { resolveSurcharges, type SurchargeLine } from "@/server/services/surcharge-service";
 import { resolveDishOptions } from "@/server/services/dish-option-service";
 import { expandStockLines, stockPlans } from "@/server/services/recipe-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";
@@ -30,6 +31,8 @@ export type PosSaleInput = {
     /** Server-side only (phiếu gọi món): tùy chọn và ghi chú đã chốt. */
     note?: string | null;
   }>;
+  /** Thu khác: undefined/null = các khoản tự động đưa vào hóa đơn; mảng = đúng các khoản đã chọn. */
+  surchargeIds?: string[] | null;
   /** Bảng giá áp dụng; empty = giá bán chung. */
   priceBookId?: string | null;
   /** Chi nhánh đang làm việc (dùng khi chưa mở ca; có ca thì theo chi nhánh của ca). */
@@ -58,6 +61,8 @@ export type PosSaleResult = {
   priceBookName: string | null;
   subtotal: number;
   discount: number;
+  otherFees: number;
+  surcharges: SurchargeLine[];
   pointsUsed: number;
   pointsDiscount: number;
   pointsEarned: number;
@@ -156,7 +161,9 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   }
   const pointsDiscount = pointsUsed * settings.pointValue;
   const discount = manualDiscount + pointsDiscount;
-  const total = subtotal - discount;
+  const surcharges = await resolveSurcharges(tx, input.surchargeIds, subtotal - discount);
+  const otherFees = surcharges.reduce((sum, line) => sum + line.amount, 0);
+  const total = subtotal - discount + otherFees;
 
   const paid = Math.round(input.amountPaid ?? total);
   if (paid < 0 || paid > total) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
@@ -191,6 +198,8 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       subtotal,
       shippingFee: 0,
       discount,
+      otherFees,
+      surcharges: surcharges.length ? surcharges : undefined,
       total,
       paymentStatus: paid >= total ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID",
       orderStatus: "COMPLETED",
@@ -236,6 +245,8 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     priceBookName: priceBook?.name ?? null,
     subtotal,
     discount,
+    otherFees,
+    surcharges,
     pointsUsed,
     pointsDiscount,
     pointsEarned,

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
 import { priceBookActiveWhere } from "@/server/services/catalog-advanced-service";
 import { branchQuantityOf, defaultBranchId } from "@/server/services/inventory-service";
+import { activeSurcharges } from "@/server/services/surcharge-service";
 import { optionGroupsByProduct } from "@/server/services/dish-option-service";
 import { processedAvailable, UNTRACKED_STOCK } from "@/server/services/recipe-service";
 import { currentShift } from "@/server/services/staff-service";
@@ -50,6 +51,7 @@ export default async function PosPage() {
 
   return (
     <PosClient
+      surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
       store={{ name: setting?.storeName || "ShopOnline", address: setting?.address || null, phone: setting?.phone || null }}
       bank={setting ? { bankBin: setting.bankBin, bankAccountNumber: setting.bankAccountNumber, bankAccountName: setting.bankAccountName } : null}
