@@ -79,6 +79,7 @@ async function main() {
     ["/admin/reports/products", "Báo cáo hàng hóa"],
     ["/admin/reports/channels", "Báo cáo kênh bán hàng"],
     ["/admin/reports/cancelled-dishes", "Báo cáo hủy món"],
+    ["/admin/products/attributes", "Thuộc tính và thương hiệu"],
     ["/admin/reports/customers", "Báo cáo khách hàng"],
     ["/admin/reports/suppliers", "Báo cáo nhà cung cấp"],
     ["/admin/reports/finance", "Báo cáo tài chính"],

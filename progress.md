@@ -1277,3 +1277,11 @@
 - Paying the table of an arrived reservation subtracts the deposit: the order gets a `DEPOSIT` payment (excluded from the cash book and from "Tiền đã thu" in end of day, since the money came in with the deposit voucher); any deposit above the bill is refunded with a payment voucher "Hoàn cọc đặt bàn".
 - Cancel / no-show with a held deposit must choose: refund (payment voucher) or keep (khách mất cọc, counted as other income in the finance report). Arrived reservations whose tab was cancelled get a "Xử lý cọc" button. Deposit receipts and refunds are not income/expense in the finance report.
 - Verified locally: deposit 200.000 on a 122.000 bill → DEPOSIT 122.000 + refund 78.000; deposit 300.000 on 318.150 → DEPOSIT 300.000 + cash 18.150; cancel without a choice rejected; refund and forfeit vouchers/statuses correct; forfeited 150.000 shows in the finance report; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Fashion catalog (Hàng hóa thời trang)
+
+- Fashion round (KiotViet retail review, account nabum), part 1 of 8. Migration `20261209000009_fashion_catalog`: `Brand`, `ProductAttribute` (standard attributes with ordered values), `Product.brandId`, `location`, `maxStock`, `weightGram`.
+- New page `/admin/products/attributes` (Thuộc tính, thương hiệu): standard attributes (one click to add fashion samples Màu / Size / Chất liệu) and brands (stop/restart, product count, link to filtered product list). API `/api/admin/products/meta`.
+- Product form: brand, shelf location, max stock (must be ≥ min stock), weight in grams; product list filter by brand (`?brandId=`) and search by brand/location; variants copy brand, location, max stock and weight from the parent.
+- Variants tab: value chips from standard attributes (kept in standard order) and a stock grid Màu × Size with row/column totals and out-of-stock cells highlighted.
+- Verified locally: sample attributes seeded once (second call creates 0); duplicate brand/attribute names rejected case-insensitively; max < min rejected; 12 variants generated with brand/location/weight copied; grid totals 34/30/26 = 90; lint, tsc, build, full smoke suite 18/18.

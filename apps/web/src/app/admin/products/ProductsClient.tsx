@@ -29,6 +29,11 @@ type ProductRow = {
   salePrice: number;
   promotionPrice: number | null;
   minStock: number;
+  maxStock: number | null;
+  brandId: string | null;
+  brandName: string | null;
+  location: string | null;
+  weightGram: number | null;
   status: string;
   updatedAt: string;
   categoryId: string | null;
@@ -50,13 +55,15 @@ type ProductRow = {
 };
 
 type CategoryOption = { id: string; name: string };
+type StandardAttribute = { name: string; values: string[] };
 type ModalState = { mode: "create" } | { mode: "edit"; row: ProductRow } | { mode: "detail"; row: ProductRow } | { mode: "import" } | null;
 type SortKey = "updatedAt" | "name" | "sku" | "salePrice" | "quantity" | "status";
 
 const statuses = ["ACTIVE", "DRAFT", "HIDDEN", "ARCHIVED"];
 const pageSize = 12;
 
-export function ProductsClient({ rows, categories, sessionToken, initialQuery = "", initialCategoryId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; sessionToken: string; initialQuery?: string; initialCategoryId?: string }) {
+export function ProductsClient({ rows, categories, brands = [], attributes = [], sessionToken, initialQuery = "", initialCategoryId = "", initialBrandId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; brands?: CategoryOption[]; attributes?: StandardAttribute[]; sessionToken: string; initialQuery?: string; initialCategoryId?: string; initialBrandId?: string }) {
+  const [brandId, setBrandId] = useState(initialBrandId);
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
   const [categoryId, setCategoryId] = useState(initialCategoryId);
@@ -73,15 +80,16 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
     return rows
       .filter((row) => {
         const available = row.quantity - row.reservedQuantity;
-        const matchesTerm = !term || [row.name, row.sku, row.slug, row.categoryName || "", row.shortDescription || ""].some((value) => value.toLowerCase().includes(term));
+        const matchesTerm = !term || [row.name, row.sku, row.slug, row.categoryName || "", row.brandName || "", row.location || "", row.shortDescription || ""].some((value) => value.toLowerCase().includes(term));
+        const matchesBrand = !brandId || row.brandId === brandId;
         const matchesStatus = !status || row.status === status;
         const matchesCategory = !categoryId || row.categoryId === categoryId;
         const matchesStock = !stockFilter || (stockFilter === "low" ? row.quantity <= row.minStock : stockFilter === "available" ? available > 0 : available <= 0);
         const matchesKind = !kind || (kind === "variants" ? Boolean(row.parentId || row.variantCount) : kind === "units" ? row.units.length > 0 : !row.parentId && !row.variantCount);
-        return matchesTerm && matchesStatus && matchesCategory && matchesStock && matchesKind;
+        return matchesTerm && matchesBrand && matchesStatus && matchesCategory && matchesStock && matchesKind;
       })
       .sort((left, right) => compareProducts(left, right, sortKey, sortDirection));
-  }, [categoryId, kind, query, rows, sortDirection, sortKey, status, stockFilter]);
+  }, [brandId, categoryId, kind, query, rows, sortDirection, sortKey, status, stockFilter]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
@@ -146,6 +154,7 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
       <FilterBar resultText={`${filtered.length} / ${rows.length} sản phẩm`}>
         <SearchField value={query} onChange={(value) => { setQuery(value); resetPage(); }} placeholder="Tên, SKU, slug, danh mục" />
         <SelectField label="Danh mục" value={categoryId} onChange={(value) => { setCategoryId(value); resetPage(); }}><option value="">Tất cả</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField>
+        {brands.length ? <SelectField label="Thương hiệu" value={brandId} onChange={(value) => { setBrandId(value); resetPage(); }}><option value="">Tất cả</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField> : null}
         <SelectField label="Trạng thái" value={status} onChange={(value) => { setStatus(value); resetPage(); }}><option value="">Tất cả</option>{statuses.map((item) => <option key={item} value={item}>{viStatus(item)}</option>)}</SelectField>
         <SelectField label="Tồn kho" value={stockFilter} onChange={(value) => { setStockFilter(value); resetPage(); }}><option value="">Tất cả</option><option value="available">Còn bán được</option><option value="low">Tồn thấp</option><option value="out">Hết khả dụng</option></SelectField>
         <SelectField label="Loại hàng" value={kind} onChange={(value) => { setKind(value); resetPage(); }}><option value="">Tất cả</option><option value="single">Hàng thường</option><option value="variants">Có biến thể</option><option value="units">Nhiều đơn vị tính</option></SelectField>
@@ -214,9 +223,9 @@ export function ProductsClient({ rows, categories, sessionToken, initialQuery = 
         <Pagination page={currentPage} pageCount={pageCount} onPageChange={setPage} />
       </DataPanel>
 
-      {modal?.mode === "detail" ? <ProductDetail row={rows.find((item) => item.id === modal.row.id) || modal.row} rows={rows} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "detail" ? <ProductDetail row={rows.find((item) => item.id === modal.row.id) || modal.row} rows={rows} attributes={attributes} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
       {modal?.mode === "import" ? <ImportProductsModal onClose={() => setModal(null)} /> : null}
-      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} brands={brands} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
     </AdminPage>
   );
 }
@@ -265,7 +274,7 @@ function ProductBulkBar({ categoryId, filteredRows, query, selectedRows, status,
   );
 }
 
-function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; rows: ProductRow[]; sessionToken: string; onClose: () => void }) {
+function ProductDetail({ row, rows, attributes, sessionToken, onClose }: { row: ProductRow; rows: ProductRow[]; attributes: StandardAttribute[]; sessionToken: string; onClose: () => void }) {
   const [tab, setTab] = React.useState<"info" | "units" | "variants" | "gallery" | "recipe">("info");
   const variants = rows.filter((item) => item.parentId === row.id).map(toVariant);
   const available = row.quantity - row.reservedQuantity;
@@ -297,6 +306,9 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
                 <Info label="SKU" value={row.sku} />
                 <Info label="Slug" value={row.slug} />
                 <Info label="Danh mục" value={row.categoryName || "-"} />
+                <Info label="Thương hiệu" value={row.brandName || "-"} />
+                <Info label="Vị trí" value={row.location || "-"} />
+                <Info label="Trọng lượng" value={row.weightGram ? `${row.weightGram} g` : "-"} />
                 <Info label="Giá vốn" value={money(row.costPrice)} />
                 <Info label="Giá bán" value={money(row.salePrice)} />
                 <Info label="Giá khuyến mãi" value={row.promotionPrice ? money(row.promotionPrice) : "-"} />
@@ -305,7 +317,7 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
                 <Info label="Tồn tổng" value={row.quantity} />
                 <Info label="Đang giữ" value={row.reservedQuantity} />
                 <Info label="Khả dụng" value={available} />
-                <Info label="Tồn tối thiểu" value={row.minStock} />
+                <Info label="Định mức tồn" value={`${row.minStock} đến ${row.maxStock ?? "không giới hạn"}`} />
                 <Info label="Trạng thái" value={viStatus(row.status)} />
                 <Info label="Cập nhật" value={dateTimeText(row.updatedAt)} />
               </section>
@@ -327,7 +339,7 @@ function ProductDetail({ row, rows, sessionToken, onClose }: { row: ProductRow; 
               materials={rows.filter((item) => item.id !== row.id && item.status !== "ARCHIVED" && (item.productType === "GOODS" || item.productType === "MANUFACTURED")).map((item) => ({ id: item.id, name: item.name, sku: item.sku, unit: item.unit, costPrice: item.costPrice, available: item.quantity - item.reservedQuantity }))}
             />
           ) : tab === "variants" ? (
-            <VariantsPanel product={toVariant(row)} variants={variants} parentName={row.parentName} />
+            <VariantsPanel product={toVariant(row)} variants={variants} parentName={row.parentName} standards={attributes} />
           ) : (
             <ProductGalleryPanel productId={row.id} images={row.images} sessionToken={sessionToken} />
           )}
@@ -345,7 +357,7 @@ function Info({ label, value, wide }: { label: string; value: string | number; w
   return <div className={`rounded-lg bg-slate-50 p-3 ${wide ? "md:col-span-3" : ""}`}><span className="text-xs font-semibold text-slate-500">{label}</span><strong className="mt-1 block break-words text-sm text-slate-900">{value}</strong></div>;
 }
 
-function ProductModal({ modal, categories, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; sessionToken: string; onClose: () => void }) {
+function ProductModal({ modal, categories, brands, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
@@ -360,12 +372,16 @@ function ProductModal({ modal, categories, sessionToken, onClose }: { modal: Ext
             <Field label="SKU"><input className={inputClass} name="sku" defaultValue={row?.sku || ""} placeholder="Tự tạo nếu bỏ trống" /></Field>
             <Field label="Slug"><input className={inputClass} name="slug" defaultValue={row?.slug || ""} placeholder="Tự tạo nếu bỏ trống" /></Field>
             <Field label="Danh mục"><select className={inputClass} name="categoryId" defaultValue={row?.categoryId || ""}><option value="">Chưa chọn</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
+            <Field label="Thương hiệu"><select className={inputClass} name="brandId" defaultValue={row?.brandId || ""}><option value="">Chưa chọn</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{row?.brandId && !brands.some((item) => item.id === row.brandId) ? <option value={row.brandId}>{row.brandName || "Thương hiệu ngừng dùng"}</option> : null}</select></Field>
+            <Field label="Vị trí (giá, kệ)"><input className={inputClass} name="location" maxLength={60} defaultValue={row?.location || ""} placeholder="Kệ A2" /></Field>
             <Field label="Giá vốn"><input className={inputClass} name="costPrice" type="number" min="0" defaultValue={row?.costPrice || 0} /></Field>
             <Field label="Giá bán"><input className={inputClass} name="salePrice" type="number" min="0" defaultValue={row?.salePrice || 0} /></Field>
             <Field label="Giá khuyến mãi"><input className={inputClass} name="promotionPrice" type="number" min="0" defaultValue={row?.promotionPrice || ""} /></Field>
             <Field label="Tồn kho ban đầu"><input className={inputClass} name="stockQuantity" type="number" min="0" defaultValue={row?.quantity || 0} disabled={Boolean(row)} /></Field>
             <Field label="Đơn vị tính cơ bản"><input className={inputClass} name="unit" maxLength={30} defaultValue={row?.unit || "Cái"} /></Field>
             <Field label="Tồn tối thiểu"><input className={inputClass} name="minStock" type="number" min="0" defaultValue={row?.minStock || 0} /></Field>
+            <Field label="Tồn tối đa"><input className={inputClass} name="maxStock" type="number" min="0" defaultValue={row?.maxStock ?? ""} placeholder="Không giới hạn" /></Field>
+            <Field label="Trọng lượng (gram)"><input className={inputClass} name="weightGram" type="number" min="0" defaultValue={row?.weightGram ?? ""} placeholder="Dùng khi giao hàng" /></Field>
             <Field label="Trạng thái"><select className={inputClass} name="status" defaultValue={row?.status || "DRAFT"}>{statuses.map((item) => <option key={item} value={item}>{viStatus(item)}</option>)}</select></Field>
             <Field label="Mô tả ngắn" wide><input className={inputClass} name="shortDescription" defaultValue={row?.shortDescription || ""} /></Field>
             <Field label="Ảnh thumbnail URL" wide><input className={inputClass} name="thumbnail" defaultValue={row?.thumbnail || ""} /></Field>

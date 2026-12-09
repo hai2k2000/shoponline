@@ -87,12 +87,20 @@ export type ProductInput = {
   unit?: string | null;
   /** Chi nhánh nhận tồn kho ban đầu (mặc định: chi nhánh mặc định). */
   branchId?: string | null;
+  /** Thời trang: thương hiệu, vị trí kệ, định mức tồn cao nhất, trọng lượng (gram). undefined = giữ nguyên. */
+  brandId?: string | null;
+  location?: string | null;
+  maxStock?: number | null;
+  weightGram?: number | null;
 };
 
 const productChangeFields: Record<string, string> = {
   name: "Tên hàng",
   sku: "Mã hàng",
   categoryId: "Danh mục",
+  brandId: "Thương hiệu",
+  location: "Vị trí",
+  maxStock: "Tồn tối đa",
   costPrice: "Giá vốn",
   salePrice: "Giá bán",
   promotionPrice: "Giá khuyến mãi",
@@ -105,6 +113,11 @@ const productChangeFields: Record<string, string> = {
 
 export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create" | "update", input: ProductInput, userId: string, id?: string | null) {
   if (mode === "update" && !id) throw new AdminFormError("VALIDATION_ERROR", "Thiếu sản phẩm cần cập nhật.");
+  if (input.maxStock != null && input.maxStock < input.minStock) throw new AdminFormError("VALIDATION_ERROR", "Định mức tồn cao nhất phải lớn hơn hoặc bằng tồn tối thiểu.");
+  if (input.brandId) {
+    const brand = await tx.brand.findUnique({ where: { id: input.brandId }, select: { status: true } });
+    if (!brand || brand.status === "ARCHIVED") throw new AdminFormError("VALIDATION_ERROR", "Thương hiệu không hợp lệ.");
+  }
   const sku = await uniqueSku(tx, input.sku, id || undefined);
   const slug = await uniqueProductSlug(tx, input.name, input.slug, id || undefined);
   const data = {
@@ -124,6 +137,10 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     metaDescription: input.metaDescription,
     tags: input.tags,
     ...(input.unit ? { unit: input.unit } : {}),
+    ...(input.brandId !== undefined ? { brandId: input.brandId } : {}),
+    ...(input.location !== undefined ? { location: input.location?.trim().slice(0, 60) || null } : {}),
+    ...(input.maxStock !== undefined ? { maxStock: input.maxStock } : {}),
+    ...(input.weightGram !== undefined ? { weightGram: input.weightGram } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;
   const stockBranchId = mode === "create" && input.stockQuantity > 0 ? input.branchId || (await defaultBranchId(tx)) : null;
