@@ -63,6 +63,7 @@ async function main() {
     ["/admin/staff/schedule", "Lịch làm việc"],
     ["/admin/staff/timesheet", "Chấm công"],
     ["/admin/staff/payroll", "Bảng lương"],
+    ["/admin/staff/commissions", "Bảng hoa hồng"],
     ["/admin/tables", "Phòng bàn"],
     ["/admin/reservations", "Đặt bàn"],
     ["/admin/pos/tables", "Thu ngân phòng bàn"],

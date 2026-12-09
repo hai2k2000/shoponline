@@ -51,6 +51,7 @@ const featureLabels: Record<string, string> = {
   MessageLog: "Tin nhắn Zalo, SMS",
   Production: "Sản xuất",
   Reservation: "Đặt bàn",
+  CommissionTable: "Bảng hoa hồng",
   Surcharge: "Thu khác",
   DishOptionGroup: "Ghi chú món",
   SupplierReturn: "Trả hàng nhập",

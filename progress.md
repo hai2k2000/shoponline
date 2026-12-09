@@ -1245,3 +1245,11 @@
 - New page `/admin/reservations` (Bán hàng › Đặt bàn): day view with previous/next day, stats, search, status filter, booking modal with a table picker that flags clashes, arrive modal. Table POS marks booked tables "Đặt HH:mm".
 - `Field` labels can now shrink inside grids (`min-w-0`).
 - Verified locally: booking on Bàn 3 at +20 min and +3 h; +4 h clash rejected naming the other guest; missing phone and past time rejected; one reminder only; no-show before time rejected; arrive refused while the table is busy, then opens a tab with 4 guests and the note; second arrive rejected; cancel keeps the reason; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Commission tables (Bảng hoa hồng theo món)
+
+- KiotViet review round 3, part 6 of 8.
+- Schema (migration `20261209000006_commission_tables`): `CommissionTable` (name, note, status), `CommissionLine` (product or category, % of line revenue or amount per unit), `User.commissionTableId`.
+- Calculation (`staffSalesReport`, also used by payroll): staff with an active table get commission per order line (product rule, else category rule, else their own %), on line revenue after the order discount is spread across lines, reduced by the share of the order refunded. Staff without a table keep net sales × their %.
+- New page `/admin/staff/commissions` (Nhân viên › Bảng hoa hồng): list, modal with product search, category picker, % or amount per unit, staff assignment (one table per person). Staff report shows the table name instead of the %.
+- Verified locally: both product and category in one line rejected; 120% rejected; table "Bạc xỉu 2.000 đ/ly, nhóm Cà phê 10%, còn lại 2,5%" gives 72.400 for admin over the last 2 hours, equal to an independent SQL calculation; lint, tsc, build, full smoke suite 18/18.

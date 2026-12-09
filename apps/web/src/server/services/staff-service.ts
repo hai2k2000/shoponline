@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { lineCommission, ruleFor } from "@/server/services/commission-service";
 
 /* ------------------------------------------------------------------ */
 /* Ca làm việc (thu ngân)                                              */
@@ -84,6 +85,8 @@ export type StaffSalesRow = {
   name: string;
   role: string;
   commissionPercent: number;
+  /** Bảng hoa hồng đang áp dụng (null = % trên doanh thu thuần). */
+  commissionTable: string | null;
   orders: number;
   grossSales: number;
   returns: number;
@@ -93,28 +96,64 @@ export type StaffSalesRow = {
 
 /**
  * Doanh số theo nhân viên bán trong khoảng thời gian (theo ngày tạo đơn).
- * Doanh thu thuần = tổng tiền hàng − giảm giá của đơn hoàn thành (không tính phí giao),
- * trừ tiền đã hoàn cho khách trong cùng kỳ của các đơn đó. Hoa hồng = thuần × % của nhân viên.
+ * Doanh thu thuần = tổng tiền hàng − giảm giá của đơn hoàn thành (không tính phí giao, thu khác),
+ * trừ tiền đã hoàn cho khách của các đơn đó.
+ * Hoa hồng: nhân viên có bảng hoa hồng thì tính từng dòng hàng (theo hàng, rồi nhóm hàng, còn lại theo % của nhân viên),
+ * giảm theo tỷ lệ tiền đã hoàn của đơn; không có bảng thì = thuần × % của nhân viên.
  */
 export async function staffSalesReport(db: Prisma.TransactionClient, bounds: { gte?: Date; lt?: Date }, branchId: string | null = null): Promise<StaffSalesRow[]> {
   const [users, orders] = await Promise.all([
-    db.user.findMany({ where: { status: { not: "ARCHIVED" } }, select: { id: true, name: true, role: true, commissionPercent: true } }),
+    db.user.findMany({
+      where: { status: { not: "ARCHIVED" } },
+      select: { id: true, name: true, role: true, commissionPercent: true, commissionTable: { select: { name: true, status: true, lines: { select: { productId: true, categoryId: true, kind: true, value: true } } } } },
+    }),
     db.order.findMany({
       where: { sellerId: { not: null }, orderStatus: { in: ["COMPLETED", "RETURNED"] }, createdAt: bounds, ...(branchId ? { branchId } : {}) },
-      select: { sellerId: true, subtotal: true, discount: true, refunds: { select: { amount: true } } },
+      select: { sellerId: true, subtotal: true, discount: true, refunds: { select: { amount: true } }, items: { select: { productId: true, quantity: true, total: true } } },
     }),
   ]);
-  const rows = new Map<string, StaffSalesRow>(users.map((user) => [user.id, { userId: user.id, name: user.name, role: user.role, commissionPercent: Number(user.commissionPercent), orders: 0, grossSales: 0, returns: 0, netSales: 0, commission: 0 }]));
+  const rules = new Map(users.filter((user) => user.commissionTable?.status === "ACTIVE").map((user) => [user.id, user.commissionTable!.lines.map((line) => ({ productId: line.productId, categoryId: line.categoryId, kind: line.kind, value: Number(line.value) }))]));
+  const productIds = rules.size ? [...new Set(orders.filter((order) => rules.has(order.sellerId!)).flatMap((order) => order.items.flatMap((item) => (item.productId ? [item.productId] : []))))] : [];
+  const categoryOf = new Map((productIds.length ? await db.product.findMany({ where: { id: { in: productIds } }, select: { id: true, categoryId: true } }) : []).map((product) => [product.id, product.categoryId]));
+  const rows = new Map<string, StaffSalesRow & { tableCommission: number }>(users.map((user) => [user.id, {
+    userId: user.id,
+    name: user.name,
+    role: user.role,
+    commissionPercent: Number(user.commissionPercent),
+    commissionTable: rules.has(user.id) ? user.commissionTable!.name : null,
+    orders: 0,
+    grossSales: 0,
+    returns: 0,
+    netSales: 0,
+    commission: 0,
+    tableCommission: 0,
+  }]));
   for (const order of orders) {
     const row = rows.get(order.sellerId!);
     if (!row) continue;
+    const subtotal = Number(order.subtotal);
+    const net = Math.max(0, subtotal - Number(order.discount));
+    const refunded = order.refunds.reduce((sum, refund) => sum + Number(refund.amount), 0);
     row.orders += 1;
-    row.grossSales += Math.max(0, Number(order.subtotal) - Number(order.discount));
-    row.returns += order.refunds.reduce((sum, refund) => sum + Number(refund.amount), 0);
+    row.grossSales += net;
+    row.returns += refunded;
+    const userRules = rules.get(row.userId);
+    if (!userRules) continue;
+    const share = subtotal > 0 ? net / subtotal : 0;
+    const kept = net > 0 ? Math.max(0, 1 - refunded / net) : 0;
+    for (const item of order.items) {
+      const rule = item.productId ? ruleFor(userRules, item.productId, categoryOf.get(item.productId) ?? null) : null;
+      row.tableCommission += lineCommission(rule, row.commissionPercent, Number(item.total) * share, item.quantity) * kept;
+    }
   }
   for (const row of rows.values()) {
     row.netSales = Math.max(0, row.grossSales - row.returns);
-    row.commission = Math.round((row.netSales * row.commissionPercent) / 100);
+    row.commission = Math.round(rules.has(row.userId) ? row.tableCommission : (row.netSales * row.commissionPercent) / 100);
   }
-  return [...rows.values()].sort((a, b) => b.netSales - a.netSales || a.name.localeCompare(b.name, "vi"));
+  return [...rows.values()].map((row) => {
+    const { tableCommission, ...rest } = row;
+    void tableCommission;
+    return rest;
+  }).sort((a, b) => b.netSales - a.netSales || a.name.localeCompare(b.name, "vi"));
 }
+

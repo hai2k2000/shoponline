@@ -183,6 +183,9 @@ model User {
   phone             String?
   /// % hoa hồng trên doanh thu thuần các đơn nhân viên bán (đơn hoàn thành).
   commissionPercent Decimal              @default(0)
+  /// Bảng hoa hồng theo hàng hóa; không có thì dùng commissionPercent trên doanh thu thuần.
+  commissionTableId String?
+  commissionTable   CommissionTable?     @relation(fields: [commissionTableId], references: [id])
   shifts            CashierShift[]
   sales             Order[]              @relation("OrderSeller")
   /// Chi nhánh được làm việc. Rỗng = tất cả chi nhánh.
@@ -1251,4 +1254,37 @@ model Reservation {
 
   @@index([arriveAt])
   @@index([status, arriveAt])
+}
+
+enum CommissionKind {
+  /// % trên doanh thu của dòng hàng (sau phân bổ giảm giá)
+  PERCENT
+  /// Số tiền cố định cho mỗi đơn vị bán
+  AMOUNT
+}
+
+/// Bảng hoa hồng (KiotViet: Nhân viên › Bảng hoa hồng): mức hoa hồng theo hàng hóa hoặc nhóm hàng.
+model CommissionTable {
+  id        String           @id @default(cuid())
+  name      String
+  note      String?
+  status    RecordStatus     @default(ACTIVE)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  lines     CommissionLine[]
+  users     User[]
+}
+
+/// Một mức hoa hồng: theo hàng hóa (ưu tiên) hoặc theo nhóm hàng.
+model CommissionLine {
+  id         String          @id @default(cuid())
+  tableId    String
+  table      CommissionTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  productId  String?
+  categoryId String?
+  kind       CommissionKind  @default(PERCENT)
+  value      Decimal
+
+  @@unique([tableId, productId])
+  @@unique([tableId, categoryId])
 }
