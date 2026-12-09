@@ -22,6 +22,7 @@ type Setting = {
   loyaltyEarnAmount: number;
   loyaltyPointValue: number;
   returnDays: number | null;
+  allowOrderOutOfStock: boolean;
 };
 
 type MenuItem = { tab: SettingsTab; label: string; hint: string; keywords: string; icon: ComponentType<{ className?: string }> };
@@ -181,6 +182,13 @@ function SalesSection({ setting, sessionToken }: { setting: Setting; sessionToke
         <Field label="Thời hạn đổi trả (ngày)" hint="Tính từ ngày mua. Bỏ trống = không giới hạn. Quản lý vẫn cho trả quá hạn được."><input name="returnDays" type="number" min={0} max={3650} defaultValue={setting.returnDays ?? ""} placeholder="Không giới hạn" className={inputClass} /></Field>
       </div>
       <SettingRow title="Bán hàng khi hết tồn kho" description="Hệ thống luôn chặn bán, xuất kho khi số lượng tồn không đủ để tồn kho không bị âm." status="Không cho phép" />
+      <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-200 p-4">
+        <span>
+          <span className="block text-sm font-semibold text-slate-900">Cho phép đặt hàng khi hết tồn kho</span>
+          <span className="block text-xs text-slate-500">Đơn đặt hàng giữ phần còn tồn, phần thiếu chờ nhập hàng về. Chỉ lập được hóa đơn khi đủ hàng.</span>
+        </span>
+        <input type="checkbox" name="allowOrderOutOfStock" defaultChecked={setting.allowOrderOutOfStock} className="size-5 accent-teal-700" />
+      </label>
     </SettingsCard>
   );
 }

@@ -51,6 +51,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         loyaltyEarnAmount: setting.loyaltyEarnAmount,
         loyaltyPointValue: setting.loyaltyPointValue,
         returnDays: setting.returnDays,
+        allowOrderOutOfStock: setting.allowOrderOutOfStock,
       }}
     />
   );

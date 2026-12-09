@@ -42,6 +42,7 @@ const storeSettingChangeFields: Record<string, string> = {
   loyaltyEarnAmount: "Số tiền cho 1 điểm",
   loyaltyPointValue: "Giá trị 1 điểm",
   returnDays: "Thời hạn đổi trả (ngày)",
+  allowOrderOutOfStock: "Đặt hàng khi hết tồn",
 };
 
 export type StoreSettingInput = Partial<{
@@ -61,6 +62,7 @@ export type StoreSettingInput = Partial<{
   loyaltyEarnAmount: number;
   loyaltyPointValue: number;
   returnDays: number | null;
+  allowOrderOutOfStock: boolean;
 }>;
 
 /** Updates only the fields given, so each settings section can be saved on its own. */

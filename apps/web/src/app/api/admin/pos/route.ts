@@ -8,6 +8,8 @@ import { dispatchQueuedMessages } from "@/server/services/messaging-service";
 import { createPosSale } from "@/server/services/pos-service";
 import { currentBranch } from "@/lib/current-branch";
 import { counterReturnSchema } from "@/lib/counter-return-schema";
+import { beginInvoiceFromOrder, finishInvoiceFromOrder } from "@/server/services/customer-order-service";
+import { DEPOSIT_METHOD } from "@/server/services/pos-service";
 import { EXCHANGE_METHOD, quoteCounterReturn, recordCounterReturn, settleCounterRefund } from "@/server/services/return-service";
 
 const money = z.number().finite().min(0).max(1_000_000_000_000);
@@ -26,6 +28,8 @@ const saleSchema = z.object({
   note: z.string().trim().max(500).nullable().default(null),
   /** Đổi hàng: trả các dòng của hóa đơn cũ, tiền hàng trả trừ vào hóa đơn này. */
   exchange: counterReturnSchema.nullable().default(null),
+  /** Lập hóa đơn từ đơn đặt hàng: trả hàng đang giữ để bán, dùng giá đã chốt, trừ tiền cọc. */
+  customerOrderId: z.string().min(1).max(64).nullable().default(null),
 });
 
 /** Bán tại quầy. JSON only (the content type also keeps cross-site form posts out). */
@@ -46,9 +50,20 @@ export async function POST(request: NextRequest) {
   try {
     const branch = await currentBranch(user);
     const branchId = branch.current?.id ?? null;
-    const { exchange, ...saleInput } = parsed.data;
+    const { exchange, customerOrderId, ...saleInput } = parsed.data;
+    if (exchange && customerOrderId) return NextResponse.json({ error: "Không đổi hàng cùng lúc với lập hóa đơn từ đơn đặt." }, { status: 422 });
     const canOverride = user.role === "ADMIN" || user.role === "MANAGER";
     const { sale, exchanged } = await prisma.$transaction(async (tx) => {
+      if (customerOrderId) {
+        const { order, prices, deposit } = await beginInvoiceFromOrder(tx, customerOrderId, saleInput.customerId);
+        const items = saleInput.items.map((item) => {
+          const price = prices.get(`${item.productId}:${item.unitId || ""}`);
+          return price === undefined || item.optionIds.length ? item : { ...item, price };
+        });
+        const created = await createPosSale(tx, { ...saleInput, items, customerId: order.customerId, branchId, prepaid: deposit, prepaidMethod: DEPOSIT_METHOD, prepaidNote: `Trừ tiền cọc đơn đặt ${order.code}` }, user.id);
+        const settled = await finishInvoiceFromOrder(tx, order, deposit, created, user.id);
+        return { sale: { ...created, fromOrder: { code: order.code, deposit, excess: settled.excess } }, exchanged: null };
+      }
       if (!exchange) return { sale: await createPosSale(tx, { ...saleInput, branchId }, user.id), exchanged: null };
       // Đổi hàng: nhập lại hàng trả trước (đổi đúng mẫu khác size vẫn đủ tồn), rồi bán hóa đơn mới được trừ tiền hàng trả.
       const quote = await quoteCounterReturn(tx, { ...exchange, branchId }, canOverride);

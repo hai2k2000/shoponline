@@ -49,7 +49,7 @@ function sectionData(section: Section, formData: FormData): StoreSettingInput {
       const rawDays = text(formData, "returnDays");
       const returnDays = rawDays ? Math.trunc(Number(rawDays)) : null;
       if (returnDays !== null && (!Number.isFinite(returnDays) || returnDays < 0 || returnDays > 3650)) throw new AdminFormError("VALIDATION_ERROR", "Thời hạn đổi trả từ 0 đến 3650 ngày (bỏ trống = không giới hạn).");
-      return { shippingFee: money(formData, "shippingFee"), returnDays };
+      return { shippingFee: money(formData, "shippingFee"), returnDays, allowOrderOutOfStock: formData.get("allowOrderOutOfStock") === "on" };
     }
     case "payment": {
       const bankBin = text(formData, "bankBin") || null;
