@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, ChevronLeft, ChevronRight, Pencil, Plus } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Pencil, Plus, Wallet } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatCard, StatusBadge, type Tone } from "@/components/admin/ui";
 
 type TableOption = { id: string; name: string; seats: number; area: string | null; busy: boolean };
@@ -19,6 +19,10 @@ type Row = {
   status: string;
   cancelReason: string | null;
   tables: Array<{ id: string; name: string }>;
+  deposit: number;
+  depositFund: string | null;
+  depositStatus: string;
+  tabOpen: boolean;
 };
 
 const STATUS: Record<string, { label: string; tone: Tone }> = {
@@ -29,6 +33,13 @@ const STATUS: Record<string, { label: string; tone: Tone }> = {
   NO_SHOW: { label: "Khách không đến", tone: "red" },
 };
 const ACTIVE = ["PENDING", "CONFIRMED"];
+const DEPOSIT: Record<string, { label: string; tone: Tone }> = {
+  HELD: { label: "Đang giữ cọc", tone: "amber" },
+  APPLIED: { label: "Đã trừ vào hóa đơn", tone: "emerald" },
+  REFUNDED: { label: "Đã hoàn cọc", tone: "slate" },
+  FORFEITED: { label: "Khách mất cọc", tone: "red" },
+};
+const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const DAY_MS = 86_400_000;
 const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
 /** ISO instant -> "YYYY-MM-DDTHH:mm" in Vietnam time, for datetime-local inputs. */
@@ -52,27 +63,18 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
   const [status, setStatus] = useState("active");
   const [editing, setEditing] = useState<Row | "new" | null>(null);
   const [arriving, setArriving] = useState<Row | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [depositing, setDepositing] = useState<Row | null>(null);
+  const [closing, setClosing] = useState<{ row: Row; action: "cancel" | "noShow" | "settle" } | null>(null);
   const [now] = useState(() => Date.now());
   const term = query.trim().toLowerCase();
   const filtered = rows.filter((row) => (status === "active" ? ACTIVE.includes(row.status) : !status || row.status === status) && (!term || row.customerName.toLowerCase().includes(term) || (row.phone || "").includes(term) || row.code.toLowerCase().includes(term)));
   const activeRows = rows.filter((row) => ACTIVE.includes(row.status));
+  const heldTotal = rows.filter((row) => row.depositStatus === "HELD").reduce((sum, row) => sum + row.deposit, 0);
 
   function go(next: string) {
     router.push(`/admin/reservations?date=${next}`);
   }
 
-  async function close(row: Row, action: "cancel" | "noShow") {
-    const reason = action === "cancel" ? window.prompt(`Lý do hủy đặt bàn của ${row.customerName}?`, "Khách báo hủy") : "";
-    if (reason === null) return;
-    setBusy(true);
-    setError("");
-    const result = await post({ action, id: row.id, reason: reason || null });
-    setBusy(false);
-    if (result.error) setError(result.error);
-    router.refresh();
-  }
 
   return (
     <AdminPage>
@@ -86,9 +88,8 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
         <StatCard label="Đặt bàn trong ngày" value={rows.filter((row) => row.status !== "CANCELLED").length} tone="blue" hint={`${rows.filter((row) => row.status !== "CANCELLED").reduce((sum, row) => sum + row.guests, 0)} khách`} />
         <StatCard label="Chờ xếp bàn" value={rows.filter((row) => row.status === "PENDING").length} tone="amber" />
         <StatCard label="Đã nhận bàn" value={rows.filter((row) => row.status === "ARRIVED").length} tone="emerald" />
-        <StatCard label="Sắp tới (mọi ngày)" value={upcoming} hint="Chưa đến giờ, chưa hủy" />
+        <StatCard label="Sắp tới (mọi ngày)" value={upcoming} hint={`Chưa đến giờ, chưa hủy${heldTotal ? ` · đang giữ cọc ${money(heldTotal)}` : ""}`} />
       </section>
-      {error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p> : null}
       <FilterBar resultText={`${filtered.length} / ${rows.length} lượt đặt`}>
         <div className="grid gap-1 text-xs font-semibold text-slate-600">
           Ngày đến
@@ -108,7 +109,7 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
       </FilterBar>
       <p className="text-sm font-semibold capitalize text-slate-600">{dateLabel(date)}</p>
       <DataPanel>
-        <table className="w-full min-w-[1000px] text-left text-sm">
+        <table className="w-full min-w-[1120px] text-left text-sm">
           <thead className="bg-slate-100 text-slate-600">
             <tr>
               <th className="px-4 py-3 font-semibold">Giờ đến</th>
@@ -116,6 +117,7 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
               <th className="px-4 py-3 text-right font-semibold">Số khách</th>
               <th className="px-4 py-3 font-semibold">Bàn</th>
               <th className="px-4 py-3 font-semibold">Ghi chú</th>
+              <th className="px-4 py-3 text-right font-semibold">Tiền cọc</th>
               <th className="px-4 py-3 font-semibold">Trạng thái</th>
               <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
             </tr>
@@ -131,15 +133,19 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
                   <td className="px-4 py-3 text-right">{row.guests}</td>
                   <td className="px-4 py-3">{row.tables.length ? row.tables.map((table) => table.name).join(", ") : <span className="text-amber-700">Chưa xếp</span>}</td>
                   <td className="max-w-xs px-4 py-3 text-slate-600">{row.note}{row.cancelReason ? <p className="text-xs text-red-600">{row.cancelReason}</p> : null}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-right">{row.depositStatus !== "NONE" ? <><strong>{money(row.deposit)}</strong><p className="mt-1"><StatusBadge tone={DEPOSIT[row.depositStatus]?.tone || "slate"}>{DEPOSIT[row.depositStatus]?.label || row.depositStatus}</StatusBadge></p></> : <span className="text-slate-400">-</span>}</td>
                   <td className="px-4 py-3"><StatusBadge tone={item.tone}>{item.label}</StatusBadge>{late ? <p className="mt-1 text-xs font-semibold text-red-600">Quá giờ hẹn</p> : null}</td>
                   <td className="px-4 py-3">
                     {canWrite && ACTIVE.includes(row.status) ? (
                       <div className="flex flex-wrap justify-end gap-2">
-                        <button type="button" disabled={busy} onClick={() => setArriving(row)} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800">Nhận bàn</button>
-                        <button type="button" disabled={busy} onClick={() => setEditing(row)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50"><Pencil className="size-4" />Sửa</button>
-                        {late ? <button type="button" disabled={busy} onClick={() => void close(row, "noShow")} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50">Không đến</button> : null}
-                        <button type="button" disabled={busy} onClick={() => void close(row, "cancel")} className="inline-flex min-h-9 items-center rounded-lg border border-red-200 bg-white px-3 font-semibold text-red-600 hover:bg-red-50">Hủy</button>
+                        <button type="button" onClick={() => setArriving(row)} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg bg-teal-700 px-3 font-semibold text-white hover:bg-teal-800">Nhận bàn</button>
+                        {row.depositStatus === "NONE" ? <button type="button" onClick={() => setDepositing(row)} className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50"><Wallet className="size-4" />Thu cọc</button> : null}
+                        <button type="button" onClick={() => setEditing(row)} className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50"><Pencil className="size-4" />Sửa</button>
+                        {late ? <button type="button" onClick={() => setClosing({ row, action: "noShow" })} className="inline-flex min-h-9 items-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50">Không đến</button> : null}
+                        <button type="button" onClick={() => setClosing({ row, action: "cancel" })} className="inline-flex min-h-9 items-center rounded-lg border border-red-200 bg-white px-3 font-semibold text-red-600 hover:bg-red-50">Hủy</button>
                       </div>
+                    ) : canWrite && row.depositStatus === "HELD" && row.status === "ARRIVED" && !row.tabOpen ? (
+                      <div className="flex justify-end"><button type="button" onClick={() => setClosing({ row, action: "settle" })} className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50"><Wallet className="size-4" />Xử lý cọc</button></div>
                     ) : null}
                   </td>
                 </tr>
@@ -150,6 +156,8 @@ export function ReservationsClient({ rows, tables, date, today, upcoming, canWri
         {!filtered.length ? <EmptyState title="Không có lượt đặt bàn" description="Bấm Đặt bàn để ghi nhận khách đặt trước." /> : null}
       </DataPanel>
       {editing ? <ReservationModal row={editing === "new" ? null : editing} date={date} tables={tables} dayRows={activeRows} onClose={() => setEditing(null)} onSaved={(nextDate) => { setEditing(null); if (nextDate !== date) go(nextDate); else router.refresh(); }} /> : null}
+      {depositing ? <DepositModal row={depositing} onClose={() => setDepositing(null)} onDone={() => { setDepositing(null); router.refresh(); }} /> : null}
+      {closing ? <CloseModal row={closing.row} action={closing.action} onClose={() => setClosing(null)} onDone={() => { setClosing(null); router.refresh(); }} /> : null}
       {arriving ? <ArriveModal row={arriving} tables={tables} onClose={() => setArriving(null)} onDone={() => { setArriving(null); router.push("/admin/pos/tables"); }} /> : null}
     </AdminPage>
   );
@@ -259,6 +267,80 @@ function ArriveModal({ row, tables, onClose, onDone }: { row: Row; tables: Table
             {tables.map((table) => <option key={table.id} value={table.id} disabled={table.busy}>{table.name} ({table.seats} ghế){table.busy ? " · đang có khách" : row.tables.some((item) => item.id === table.id) ? " · đã xếp" : ""}</option>)}
           </select>
         </label>
+        {error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function DepositModal({ row, onClose, onDone }: { row: Row; onClose: () => void; onDone: () => void }) {
+  const [amount, setAmount] = useState("");
+  const [fund, setFund] = useState("CASH");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const value = Math.round(Number(amount.replace(/[^0-9]/g, "")) || 0);
+
+  async function save() {
+    if (busy) return;
+    if (!(value > 0)) return setError("Nhập số tiền cọc.");
+    setBusy(true);
+    setError("");
+    const result = await post({ action: "deposit", id: row.id, amount: value, fund });
+    setBusy(false);
+    if (result.error) setError(result.error);
+    else onDone();
+  }
+
+  return (
+    <ModalShell title={`Thu cọc: ${row.customerName}`} onClose={onClose} width="max-w-md" footer={<><Button variant="outline" onClick={onClose}>Bỏ qua</Button><Button disabled={busy} onClick={() => void save()}>{busy ? "Đang lưu..." : "Thu cọc"}</Button></>}>
+      <div className="grid gap-3 text-sm">
+        <p className="text-slate-600">{row.code} · {row.guests} khách · hẹn {time(row.arriveAt)}. Tiền cọc được lập phiếu thu vào Sổ quỹ và tự trừ vào hóa đơn khi thanh toán bàn.</p>
+        <Field label="Tiền cọc *"><input className={inputClass} inputMode="numeric" autoFocus value={amount} placeholder="200.000" onChange={(event) => setAmount(event.target.value)} /></Field>
+        <Field label="Hình thức">
+          <select className={inputClass} value={fund} onChange={(event) => setFund(event.target.value)}>
+            <option value="CASH">Tiền mặt</option>
+            <option value="BANK">Chuyển khoản</option>
+          </select>
+        </Field>
+        {value > 0 ? <p className="font-semibold">Thu {money(value)}đ</p> : null}
+        {error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function CloseModal({ row, action, onClose, onDone }: { row: Row; action: "cancel" | "noShow" | "settle"; onClose: () => void; onDone: () => void }) {
+  const held = row.depositStatus === "HELD";
+  const [reason, setReason] = useState(action === "cancel" ? "Khách báo hủy" : action === "noShow" ? "Khách không đến" : "");
+  // Khách báo hủy thường được hoàn cọc; khách không đến thường mất cọc.
+  const [deposit, setDeposit] = useState<"REFUND" | "FORFEIT">(action === "noShow" ? "FORFEIT" : "REFUND");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const title = action === "cancel" ? `Hủy đặt bàn: ${row.customerName}` : action === "noShow" ? `Khách không đến: ${row.customerName}` : `Xử lý cọc: ${row.customerName}`;
+
+  async function save() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const result = action === "settle"
+      ? await post({ action: "settleDeposit", id: row.id, deposit })
+      : await post({ action, id: row.id, reason: reason.trim() || null, deposit: held ? deposit : null });
+    setBusy(false);
+    if (result.error) setError(result.error);
+    else onDone();
+  }
+
+  return (
+    <ModalShell title={title} onClose={onClose} width="max-w-md" footer={<><Button variant="outline" onClick={onClose}>Bỏ qua</Button><Button disabled={busy} onClick={() => void save()}>{busy ? "Đang lưu..." : "Xác nhận"}</Button></>}>
+      <div className="grid gap-3 text-sm">
+        {action !== "settle" ? <Field label={action === "cancel" ? "Lý do hủy" : "Ghi chú"}><input className={inputClass} value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} /></Field> : <p className="text-slate-600">Bàn của khách đã đóng mà chưa thanh toán, tiền cọc vẫn đang giữ.</p>}
+        {held ? (
+          <fieldset className="grid gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <legend className="px-1 font-semibold text-amber-900">Tiền cọc {money(row.deposit)}đ ({row.depositFund === "BANK" ? "chuyển khoản" : "tiền mặt"})</legend>
+            <label className="flex items-start gap-2"><input type="radio" name="deposit" checked={deposit === "REFUND"} onChange={() => setDeposit("REFUND")} className="mt-1" /><span><strong>Hoàn cọc cho khách</strong><br /><span className="text-slate-600">Lập phiếu chi {money(row.deposit)}đ trong Sổ quỹ.</span></span></label>
+            <label className="flex items-start gap-2"><input type="radio" name="deposit" checked={deposit === "FORFEIT"} onChange={() => setDeposit("FORFEIT")} className="mt-1" /><span><strong>Giữ cọc (khách mất cọc)</strong><br /><span className="text-slate-600">Không hoàn tiền, ghi vào thu nhập khác trên báo cáo tài chính.</span></span></label>
+          </fieldset>
+        ) : null}
         {error ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 font-semibold text-red-700">{error}</p> : null}
       </div>
     </ModalShell>

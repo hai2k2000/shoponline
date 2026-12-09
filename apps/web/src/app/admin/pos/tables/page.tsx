@@ -52,6 +52,9 @@ export default async function TablePosPage() {
   });
   const reservedByTable = new Map<string, { at: string; name: string; guests: number }>();
   for (const row of reservations) for (const table of row.tables) if (!reservedByTable.has(table.id)) reservedByTable.set(table.id, { at: row.arriveAt.toISOString(), name: row.customerName, guests: row.guests });
+  const openTabIds = tables.flatMap((table) => table.tabs.map((tab) => tab.id));
+  const deposits = openTabIds.length ? await prisma.reservation.findMany({ where: { tableOrderId: { in: openTabIds }, depositStatus: "HELD" }, select: { tableOrderId: true, depositAmount: true } }) : [];
+  const depositByTab = new Map(deposits.map((row) => [row.tableOrderId as string, Number(row.depositAmount)]));
   return (
     <TablePosClient
       surcharges={await activeSurcharges(prisma)}
@@ -65,7 +68,7 @@ export default async function TablePosPage() {
           areaId: table.areaId,
           seats: table.seats,
           reservation: reservedByTable.get(table.id) || null,
-          tab: tab ? { id: tab.id, code: tab.code, guests: tab.guests, note: tab.note, openedAt: tab.openedAt.toISOString(), items: tab.items.map((item) => ({ ...item, price: Number(item.price) })) } : null,
+          tab: tab ? { id: tab.id, code: tab.code, deposit: depositByTab.get(tab.id) || 0, guests: tab.guests, note: tab.note, openedAt: tab.openedAt.toISOString(), items: tab.items.map((item) => ({ ...item, price: Number(item.price) })) } : null,
         };
       })}
       products={products.map((product) => ({

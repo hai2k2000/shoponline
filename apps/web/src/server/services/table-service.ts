@@ -3,6 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { resolveDishOptions } from "@/server/services/dish-option-service";
 import { createPosSale, type PosPaymentMethod, type PosSaleResult } from "@/server/services/pos-service";
+import { applyDepositToOrder, heldDepositForTab } from "@/server/services/reservation-service";
 
 /* ------------------------------------------------------------------ */
 /* Phòng bàn và phiếu gọi món tại bàn                                   */
@@ -274,11 +275,13 @@ export type TabPaymentInput = {
 };
 
 /** Thanh toán: tạo đơn bán tại quầy từ các món chưa hủy (giá lúc gọi), xuất kho, đóng phiếu và trả bàn. */
-export async function payTab(tx: Prisma.TransactionClient, tabId: string, input: TabPaymentInput, userId: string): Promise<PosSaleResult & { tableName: string }> {
+export async function payTab(tx: Prisma.TransactionClient, tabId: string, input: TabPaymentInput, userId: string): Promise<PosSaleResult & { depositRefund: number; tableName: string }> {
   const tab = await lockOpenTab(tx, tabId);
   const lines = tab.items.filter((line) => line.kitchenStatus !== "CANCELLED");
   if (!lines.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Bàn chưa có món để thanh toán.");
+  const reservation = await heldDepositForTab(tx, tabId);
   const sale = await createPosSale(tx, {
+    prepaid: reservation ? Number(reservation.depositAmount) : 0,
     items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, price: Number(line.price), note: [line.options, line.note].filter(Boolean).join(" · ") || null })),
     customerId: input.customerId,
     surchargeIds: input.surchargeIds ?? null,
@@ -291,10 +294,11 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
     branchId: input.branchId,
     fixedBranchId: tab.branchId,
   }, userId);
+  const deposit = reservation ? await applyDepositToOrder(tx, reservation, sale, userId) : null;
   await tx.tableOrderItem.updateMany({ where: { tableOrderId: tabId, kitchenStatus: "PENDING" }, data: { kitchenStatus: "SERVED" } });
   await tx.tableOrder.update({ where: { id: tabId }, data: { status: "PAID", orderId: sale.orderId, closedAt: new Date() } });
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "TableOrder", entityId: tabId, description: `Thanh toán ${tab.table.name} (${tab.code}) bằng đơn ${sale.orderCode}: ${sale.total.toLocaleString("vi-VN")}đ` } });
-  return { ...sale, tableName: tab.table.name };
+  return { ...sale, depositRefund: deposit?.excess ?? 0, tableName: tab.table.name };
 }
 
 /* ------------------------------------------------------------------ */

@@ -16,6 +16,9 @@ export const POS_PAYMENT_METHODS = [
   { value: "CARD", label: "Thẻ" },
 ] as const;
 
+/** Phương thức thanh toán nội bộ: trừ tiền cọc đặt bàn (tiền đã vào quỹ khi thu cọc). */
+export const DEPOSIT_METHOD = "DEPOSIT";
+
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
 export type PosSaleInput = {
@@ -39,6 +42,8 @@ export type PosSaleInput = {
   branchId?: string | null;
   /** Server-side only: chi nhánh bắt buộc (bàn của phiếu gọi món), thắng chi nhánh của ca. */
   fixedBranchId?: string | null;
+  /** Server-side only: tiền cọc đặt bàn đã thu trước, trừ vào số phải trả (ghi nhận thanh toán phương thức DEPOSIT). */
+  prepaid?: number | null;
   customerId: string | null;
   discount: number;
   /** Loyalty points the customer spends on this order. */
@@ -68,6 +73,8 @@ export type PosSaleResult = {
   pointsEarned: number;
   customerPoints: number | null;
   total: number;
+  /** Tiền cọc đã trừ vào hóa đơn. */
+  prepaid: number;
   paid: number;
   debt: number;
   change: number;
@@ -165,9 +172,11 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   const otherFees = surcharges.reduce((sum, line) => sum + line.amount, 0);
   const total = subtotal - discount + otherFees;
 
-  const paid = Math.round(input.amountPaid ?? total);
-  if (paid < 0 || paid > total) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
-  const debt = total - paid;
+  const prepaid = Math.min(Math.max(0, Math.round(input.prepaid || 0)), total);
+  const due = total - prepaid;
+  const paid = Math.round(input.amountPaid ?? due);
+  if (paid < 0 || paid > due) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
+  const debt = due - paid;
   if (debt > 0 && !customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách lẻ phải thanh toán đủ. Chọn khách hàng để ghi nợ.");
   const cashReceived = input.paymentMethod === "CASH" ? Math.round(input.cashReceived ?? paid) : paid;
   if (input.paymentMethod === "CASH" && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
@@ -201,7 +210,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       otherFees,
       surcharges: surcharges.length ? surcharges : undefined,
       total,
-      paymentStatus: paid >= total ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID",
+      paymentStatus: prepaid + paid >= total ? "PAID" : prepaid + paid > 0 ? "PARTIAL" : "UNPAID",
       orderStatus: "COMPLETED",
       channel: "POS",
       pointsUsed,
@@ -213,6 +222,12 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     },
   });
 
+  if (prepaid > 0) {
+    // Tiền cọc đã vào sổ quỹ lúc thu cọc: phương thức DEPOSIT không tính lại vào sổ quỹ.
+    await tx.paymentTransaction.create({
+      data: { orderId: order.id, amount: prepaid, method: DEPOSIT_METHOD, note: "Trừ tiền cọc đặt bàn", receivedById: userId },
+    });
+  }
   if (paid > 0) {
     await tx.paymentTransaction.create({
       data: { orderId: order.id, amount: paid, method: input.paymentMethod, reference: input.reference, note: "Thu tại quầy", receivedById: userId },
@@ -252,6 +267,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     pointsEarned,
     customerPoints,
     total,
+    prepaid,
     paid,
     debt,
     change: input.paymentMethod === "CASH" ? Math.max(0, cashReceived - paid) : 0,

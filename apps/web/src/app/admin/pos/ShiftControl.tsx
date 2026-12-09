@@ -13,7 +13,7 @@ type ShiftState = {
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const time = (iso: string) => new Intl.DateTimeFormat("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(iso));
-const METHOD = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ" } as Record<string, string>;
+const METHOD = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", BANK_TRANSFER: "Chuyển khoản", CARD: "Thẻ", DEPOSIT: "Trừ tiền cọc" } as Record<string, string>;
 const digits = (value: string) => Number(value.replace(/\D/g, "")) || 0;
 
 /** Ca làm việc trên màn hình Thu ngân: mở ca với tiền đầu ca, kết ca đếm tiền thực tế. */

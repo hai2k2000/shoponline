@@ -48,7 +48,8 @@ export async function listCashEntries(db: Db, bounds: Bounds): Promise<CashEntry
   const range = bounds.gte || bounds.lt ? bounds : undefined;
   const [payments, refunds, expenses, returns, vouchers, users] = await Promise.all([
     db.paymentTransaction.findMany({
-      where: range ? { createdAt: range } : {},
+      // Trừ tiền cọc (DEPOSIT): tiền đã vào quỹ bằng phiếu thu cọc, không ghi lần nữa.
+      where: { method: { not: "DEPOSIT" }, ...(range ? { createdAt: range } : {}) },
       include: { order: { select: { orderCode: true, customer: { select: { name: true } } } } },
     }),
     db.refundTransaction.findMany({
@@ -160,7 +161,7 @@ export async function cashBalanceBefore(db: Db, before: Date | undefined, fund: 
   if (!before) return 0;
   const lt = { lt: before };
   const [payments, refunds, expenses, returns, vouchers] = await Promise.all([
-    db.paymentTransaction.groupBy({ by: ["method"], where: { createdAt: lt }, _sum: { amount: true } }),
+    db.paymentTransaction.groupBy({ by: ["method"], where: { createdAt: lt, method: { not: "DEPOSIT" } }, _sum: { amount: true } }),
     db.refundTransaction.groupBy({ by: ["method"], where: { createdAt: lt }, _sum: { amount: true } }),
     db.expense.aggregate({ where: { status: { not: "ARCHIVED" }, createdAt: lt }, _sum: { amount: true } }),
     db.stockDocument.aggregate({ where: { type: "SUPPLIER_RETURN", status: "COMPLETED", completedAt: lt }, _sum: { refundAmount: true } }),
