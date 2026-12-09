@@ -57,6 +57,7 @@ async function main() {
     ["/admin/price-books", "Bảng giá"],
     ["/admin/stock-transfers", "Chuyển hàng"],
     ["/admin/internal-uses", "Xuất dùng nội bộ"],
+    ["/admin/productions", "Sản xuất"],
     ["/admin/staff/shifts", "Ca làm việc"],
     ["/admin/staff/schedule", "Lịch làm việc"],
     ["/admin/staff/timesheet", "Chấm công"],

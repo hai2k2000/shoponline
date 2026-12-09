@@ -20,7 +20,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       },
     }),
     prisma.supplier.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, inventory: { select: { quantity: true } } } }),
+    prisma.product.findMany({ where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, inventory: { select: { quantity: true } } } }),
   ]);
   const debtIds = purchases.map((row) => row.debtId).filter((id): id is string => Boolean(id));
   const debts = debtIds.length ? await prisma.debt.findMany({ where: { id: { in: debtIds } }, select: { id: true, amount: true, paidAmount: true } }) : [];

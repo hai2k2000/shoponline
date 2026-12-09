@@ -21,7 +21,7 @@ export default async function StockTransfersPage() {
       },
     }),
     prisma.product.findMany({
-      where: { status: { not: "ARCHIVED" } },
+      where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, sku: true, inventory: { select: { quantity: true } }, branchStocks: { select: { branchId: true, quantity: true } } },
     }),

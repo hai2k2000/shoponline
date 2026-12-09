@@ -2,6 +2,7 @@ import type { Prisma, StockDocType } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { adjustStock, defaultBranchId, exportAvailableStock, importStock } from "@/server/services/inventory-service";
 import { assertPeriodOpen } from "@/server/services/period-lock";
+import { isStocked } from "@/server/services/recipe-service";
 
 /**
  * Phiếu kho kiểu KiotViet:
@@ -17,9 +18,10 @@ export const STOCK_DOC_META: Record<StockDocType, { prefix: string; label: strin
   WRITE_OFF: { prefix: "XH", label: "phiếu xuất hủy", entityType: "WriteOff", path: "/admin/write-offs" },
   SUPPLIER_RETURN: { prefix: "THN", label: "phiếu trả hàng nhập", entityType: "SupplierReturn", path: "/admin/supplier-returns" },
   INTERNAL_USE: { prefix: "XDNB", label: "phiếu xuất dùng nội bộ", entityType: "InternalUse", path: "/admin/internal-uses" },
+  PRODUCTION: { prefix: "PSX", label: "phiếu sản xuất", entityType: "Production", path: "/admin/productions" },
 };
 
-const EXPORT_NOTES: Record<StockDocType, string> = { STOCKTAKE: "Cân bằng kho", WRITE_OFF: "Xuất hủy", SUPPLIER_RETURN: "Trả hàng nhập", INTERNAL_USE: "Xuất dùng nội bộ" };
+const EXPORT_NOTES: Record<StockDocType, string> = { STOCKTAKE: "Cân bằng kho", WRITE_OFF: "Xuất hủy", SUPPLIER_RETURN: "Trả hàng nhập", INTERNAL_USE: "Xuất dùng nội bộ", PRODUCTION: "Sản xuất" };
 
 export type StockDocItemInput = { productId: string; quantity?: number | null; actualQuantity?: number | null; unitCost?: number | null };
 
@@ -69,6 +71,7 @@ function mergeItems(type: StockDocType, items: StockDocItemInput[]) {
 /** Tạo hoặc sửa phiếu tạm; complete=true thì hoàn thành luôn trong cùng transaction. */
 export async function saveStockDocument(tx: Prisma.TransactionClient, input: StockDocInput, userId: string, currentBranchId: string | null = null): Promise<StockDocResult> {
   const meta = STOCK_DOC_META[input.type];
+  if (input.type === "PRODUCTION") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu sản xuất lập ở màn Sản xuất.");
   // An existing draft keeps its branch; a new one belongs to the user's current branch.
   const existingBranch = input.id ? (await tx.stockDocument.findUnique({ where: { id: input.id }, select: { branchId: true } }))?.branchId : null;
   const branchId = existingBranch || currentBranchId || (await defaultBranchId(tx));
@@ -92,13 +95,14 @@ export async function saveStockDocument(tx: Prisma.TransactionClient, input: Sto
 
   const products = await tx.product.findMany({
     where: { id: { in: items.map((item) => item.productId) } },
-    select: { id: true, name: true, sku: true, status: true, costPrice: true, branchStocks: { where: { branchId }, select: { quantity: true } } },
+    select: { id: true, name: true, sku: true, status: true, productType: true, costPrice: true, branchStocks: { where: { branchId }, select: { quantity: true } } },
   });
   const productMap = new Map(products.map((product) => [product.id, product]));
 
   const rows = items.map((item) => {
     const product = productMap.get(item.productId);
     if (!product || product.status === "ARCHIVED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không hợp lệ hoặc đã ngừng kinh doanh.");
+    if (!isStocked(product.productType)) throw new AdminFormError("BUSINESS_RULE_ERROR", `${product.name} không có tồn kho riêng (món chế biến hoặc dịch vụ).`);
     const systemQuantity = product.branchStocks[0]?.quantity || 0;
     const unitCost = input.type === "SUPPLIER_RETURN" && item.unitCost != null ? item.unitCost : Number(product.costPrice);
     const quantity = input.type === "STOCKTAKE" ? (item.actualQuantity || 0) - systemQuantity : item.quantity || 0;
@@ -156,6 +160,7 @@ function sumRows(rows: Array<{ quantity: number; total: number }>) {
 export async function completeStockDocument(tx: Prisma.TransactionClient, id: string, userId: string): Promise<StockDocResult> {
   const doc = await lockStockDoc(tx, id);
   const meta = STOCK_DOC_META[doc.type];
+  if (doc.type === "PRODUCTION") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu sản xuất xử lý ở màn Sản xuất.");
   if (doc.status !== "DRAFT") throw new AdminFormError("BUSINESS_RULE_ERROR", `${capitalize(meta.label)} ${doc.code} đã ${doc.status === "COMPLETED" ? "hoàn thành" : "bị hủy"}.`);
 
   const updated: Array<{ quantity: number; total: number }> = [];
@@ -191,6 +196,7 @@ export async function completeStockDocument(tx: Prisma.TransactionClient, id: st
 export async function cancelStockDocument(tx: Prisma.TransactionClient, id: string, userId: string): Promise<StockDocResult> {
   const doc = await lockStockDoc(tx, id);
   const meta = STOCK_DOC_META[doc.type];
+  if (doc.type === "PRODUCTION") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu sản xuất hủy ở màn Sản xuất.");
   if (doc.status === "CANCELLED") return { id, code: doc.code, status: "CANCELLED" };
   if (doc.status === "COMPLETED") {
     if (doc.type === "STOCKTAKE") throw new AdminFormError("BUSINESS_RULE_ERROR", "Phiếu kiểm kho đã cân bằng không thể hủy. Hãy tạo phiếu kiểm mới để điều chỉnh.");

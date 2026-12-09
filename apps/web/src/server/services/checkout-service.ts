@@ -49,6 +49,35 @@ function normalizeCartItems(items: CheckoutCartItem[]) {
   return Array.from(byProduct, ([id, quantity]) => ({ id, quantity }));
 }
 
+/**
+ * Atomic reserve: chỉ tăng reservedQuantity nếu available >= quantity. Món chế biến giữ nguyên liệu theo
+ * định lượng (snapshot lưu trên dòng đơn), dịch vụ không giữ hàng. Kept free of "@/" runtime imports:
+ * smoke scripts load this module directly.
+ */
+async function reserveCheckoutLine(tx: Prisma.TransactionClient, product: { id: string; name: string; productType: string; costPrice: Prisma.Decimal }, quantity: number) {
+  let rows: Array<{ productId: string; quantity: number }> = [{ productId: product.id, quantity: 1 }];
+  let components: Array<{ productId: string; quantity: number }> | null = null;
+  let unitCost = Number(product.costPrice);
+  if (product.productType === "SERVICE") rows = components = [];
+  if (product.productType === "PROCESSED") {
+    const recipe = await tx.productComponent.findMany({ where: { productId: product.id }, orderBy: { componentId: "asc" }, select: { componentId: true, quantity: true, component: { select: { costPrice: true } } } });
+    if (!recipe.length) throw new CheckoutError(`Món ${product.name} chưa sẵn sàng.`);
+    rows = components = recipe.map((row) => ({ productId: row.componentId, quantity: row.quantity }));
+    unitCost = recipe.reduce((sum, row) => sum + Number(row.component.costPrice) * row.quantity, 0);
+  }
+  for (const row of rows) {
+    const need = row.quantity * quantity;
+    const reserved = await tx.$executeRaw`
+      UPDATE "Inventory"
+      SET "reservedQuantity" = "reservedQuantity" + ${need}
+      WHERE "productId" = ${row.productId}
+        AND (quantity - "reservedQuantity") >= ${need}
+    `;
+    if (reserved === 0) throw new CheckoutError(`Sản phẩm ${product.name} không đủ tồn.`);
+  }
+  return { components, unitCost };
+}
+
 export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, input: PublicCheckoutInput) {
   const validItems = normalizeCartItems(input.items);
   if (!validItems.length) throw new CheckoutError("Giỏ hàng trống.");
@@ -83,14 +112,7 @@ export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, in
     const product = await tx.product.findUnique({ where: { id: item.id } });
     if (!product || product.status !== "ACTIVE") throw new CheckoutError("Sản phẩm không hợp lệ.");
 
-    // Atomic reserve: chỉ tăng reservedQuantity nếu available >= quantity
-    const reserved = await tx.$executeRaw`
-      UPDATE "Inventory"
-      SET "reservedQuantity" = "reservedQuantity" + ${item.quantity}
-      WHERE "productId" = ${item.id}
-        AND (quantity - "reservedQuantity") >= ${item.quantity}
-    `;
-    if (reserved === 0) throw new CheckoutError(`Sản phẩm ${product.name} không đủ tồn.`);
+    const reserved = await reserveCheckoutLine(tx, product, item.quantity);
 
     const price = Number(product.promotionPrice || product.salePrice);
     subtotal += price * item.quantity;
@@ -99,9 +121,10 @@ export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, in
       productName: product.name,
       sku: product.sku,
       quantity: item.quantity,
-      costPrice: product.costPrice,
+      costPrice: reserved.unitCost,
       salePrice: price,
       total: price * item.quantity,
+      stockComponents: reserved.components ?? undefined,
     });
   }
 

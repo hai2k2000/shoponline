@@ -299,7 +299,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                   <span className="line-clamp-2 text-sm font-medium leading-5">{product.name}</span>
                   <span className="flex items-baseline justify-between gap-2 text-xs">
                     <strong className="text-sm text-teal-700">{money(basePrice(product))}</strong>
-                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : `Tồn ${product.available} ${product.unit}`}</span>
+                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : product.available >= 999_999 ? "Dịch vụ" : `Tồn ${product.available} ${product.unit}`}</span>
                   </span>
                 </button>
               );

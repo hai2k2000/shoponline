@@ -148,7 +148,7 @@ export type StockMovementRow = { productId: string; name: string; sku: string; o
 
 /** Signed change of one transaction for the branch it touched (or the shop when branchId is null). */
 function signedDelta(row: { type: string; quantity: number; beforeQuantity: number; afterQuantity: number }) {
-  if (row.type === "ADJUST") return row.afterQuantity - row.beforeQuantity;
+  if (row.type === "ADJUST" || row.type === "PRODUCTION") return row.afterQuantity - row.beforeQuantity;
   if (row.type === "EXPORT" || row.type === "TRANSFER_OUT") return -row.quantity;
   return row.quantity;
 }

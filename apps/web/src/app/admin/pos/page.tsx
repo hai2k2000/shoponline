@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
 import { priceBookActiveWhere } from "@/server/services/catalog-advanced-service";
 import { branchQuantityOf, defaultBranchId } from "@/server/services/inventory-service";
+import { processedAvailable, UNTRACKED_STOCK } from "@/server/services/recipe-service";
 import { currentShift } from "@/server/services/staff-service";
 import { PosClient } from "./PosClient";
 
@@ -20,7 +21,7 @@ export default async function PosPage() {
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "HIDDEN"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } } },
+      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } }, productType: true, components: { select: { componentId: true, quantity: true } } },
     }),
     prisma.customer.findMany({
       where: { status: { not: "ARCHIVED" } },
@@ -30,6 +31,20 @@ export default async function PosPage() {
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
     prisma.priceBook.findMany({ where: priceBookActiveWhere(new Date()), orderBy: { name: "asc" }, include: { items: { select: { productId: true, price: true } } } }),
   ]);
+
+  // Món chế biến: bán được bao nhiêu tính từ tồn nguyên liệu tại chi nhánh bán.
+  const componentIds = [...new Set(products.flatMap((product) => product.components.map((row) => row.componentId)))];
+  const componentStocks = componentIds.length
+    ? await prisma.product.findMany({ where: { id: { in: componentIds } }, select: { id: true, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } } } })
+    : [];
+  const stockOf = (row: { inventory: { quantity: number; reservedQuantity: number } | null; branchStocks: Array<{ branchId: string; quantity: number }> }) =>
+    Math.max(0, Math.min((row.inventory?.quantity || 0) - (row.inventory?.reservedQuantity || 0), branchQuantityOf(row.branchStocks, saleBranchId, defaultId, row.inventory?.quantity || 0)));
+  const componentAvailable = new Map(componentStocks.map((row) => [row.id, stockOf(row)]));
+  const availableOf = (product: (typeof products)[number]) => {
+    if (product.productType === "SERVICE") return UNTRACKED_STOCK;
+    if (product.productType === "PROCESSED") return processedAvailable(product.components.map((row) => ({ quantity: row.quantity, available: componentAvailable.get(row.componentId) || 0 })));
+    return stockOf(product);
+  };
 
   return (
     <PosClient
@@ -62,7 +77,7 @@ export default async function PosPage() {
         categoryName: product.category?.name || null,
         unit: product.unit,
         units: product.units.map((unit) => ({ id: unit.id, name: unit.name, conversion: unit.conversion, price: Number(unit.salePrice), sku: unit.sku })),
-        available: Math.max(0, Math.min((product.inventory?.quantity || 0) - (product.inventory?.reservedQuantity || 0), branchQuantityOf(product.branchStocks, saleBranchId, defaultId, product.inventory?.quantity || 0))),
+        available: availableOf(product),
       }))}
     />
   );
