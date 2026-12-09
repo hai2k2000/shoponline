@@ -1,6 +1,6 @@
 # Handoff for the next coding agent (Codex)
 
-Updated 2026-12-09. Read `AGENTS.md`, this file, `memory-bank/activeContext.md` and the newest entries at the end of `progress.md` before starting.
+Updated 2026-12-09. For the fashion round status (parts 1–4 merged, 5–8 left) and Windows local setup, read `memory-bank/handoff-local.md` first. Read `AGENTS.md`, this file, `memory-bank/activeContext.md` and the newest entries at the end of `progress.md` before starting.
 
 ## What the project is now
 
