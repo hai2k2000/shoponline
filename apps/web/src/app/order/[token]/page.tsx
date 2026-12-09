@@ -24,7 +24,7 @@ export default async function QrOrderPage({ params }: { params: Promise<{ token:
   }
   const [products, tab] = await Promise.all([
     prisma.product.findMany({
-      where: { status: "ACTIVE" },
+      where: { status: "ACTIVE", soldOutAt: null },
       orderBy: { name: "asc" },
       take: 500,
       select: { id: true, name: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, shortDescription: true, categoryId: true, category: { select: { name: true } } },

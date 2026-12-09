@@ -24,14 +24,14 @@ export default async function TablePosPage() {
         tabs: {
           where: { status: "OPEN" },
           take: 1,
-          select: { id: true, code: true, guests: true, note: true, openedAt: true, items: { orderBy: { createdAt: "asc" }, select: { id: true, productId: true, productName: true, unitName: true, quantity: true, price: true, options: true, note: true, kitchenStatus: true, source: true } } },
+          select: { id: true, code: true, guests: true, note: true, openedAt: true, items: { orderBy: { createdAt: "asc" }, select: { id: true, productId: true, productName: true, unitName: true, quantity: true, price: true, options: true, note: true, kitchenStatus: true, source: true, cancelReason: true, cancelSource: true } } },
         },
       },
     }),
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "HIDDEN"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, categoryId: true, category: { select: { name: true } }, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, salePrice: true } } },
+      select: { id: true, name: true, sku: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, categoryId: true, soldOutAt: true, category: { select: { name: true } }, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, salePrice: true } } },
     }),
   ]);
   const optionGroups = await optionGroupsByProduct(prisma, products);
@@ -59,6 +59,7 @@ export default async function TablePosPage() {
         categoryName: product.category?.name || "Khác",
         units: product.units.map((unit) => ({ id: unit.id, name: unit.name, price: Number(unit.salePrice) })),
         optionGroups: optionGroups.get(product.id) || [],
+        soldOut: Boolean(product.soldOutAt),
       }))}
     />
   );

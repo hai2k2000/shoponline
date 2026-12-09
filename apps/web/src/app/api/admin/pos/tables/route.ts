@@ -4,7 +4,7 @@ import { handleAdminJson } from "@/lib/admin-json";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { dispatchQueuedMessages } from "@/server/services/messaging-service";
-import { addTabItems, cancelTab, moveTab, openTab, payTab, sendTabToKitchen, updateTabItem } from "@/server/services/table-service";
+import { addTabItems, cancelTab, moveTab, openTab, payTab, sendTabToKitchen, setProductsSoldOut, updateTabItem } from "@/server/services/table-service";
 
 const id = z.string().min(1).max(64);
 const money = z.number().finite().min(0).max(1_000_000_000_000);
@@ -12,7 +12,8 @@ const item = z.object({ productId: id, unitId: id.nullable().default(null), quan
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("open"), tableId: id, guests: z.number().int().min(1).max(500).default(1), note: z.string().trim().max(200).nullable().default(null), items: z.array(item).max(100).default([]) }),
   z.object({ action: z.literal("addItems"), tabId: id, items: z.array(item).min(1).max(100) }),
-  z.object({ action: z.literal("updateItem"), itemId: id, quantity: z.number().int().min(0).max(1000), note: z.string().trim().max(120).nullable().default(null) }),
+  z.object({ action: z.literal("updateItem"), itemId: id, quantity: z.number().int().min(0).max(1000), note: z.string().trim().max(120).nullable().default(null), reason: z.string().trim().max(200).nullable().default(null) }),
+  z.object({ action: z.literal("soldOut"), productIds: z.array(id).min(1).max(200), soldOut: z.boolean() }),
   z.object({ action: z.literal("sendKitchen"), tabId: id }),
   z.object({ action: z.literal("move"), tabId: id, toTableId: id }),
   z.object({ action: z.literal("cancel"), tabId: id, reason: z.string().trim().max(200).nullable().default(null) }),
@@ -41,7 +42,8 @@ export async function POST(request: NextRequest) {
             return { tabId: tab.id };
           }
           case "addItems": return addTabItems(tx, input.tabId, input.items, "STAFF", user.id);
-          case "updateItem": return updateTabItem(tx, input.itemId, { quantity: input.quantity, note: input.note || null }, user.id);
+          case "updateItem": return updateTabItem(tx, input.itemId, { quantity: input.quantity, note: input.note || null, reason: input.reason }, user.id);
+          case "soldOut": return setProductsSoldOut(tx, input.productIds, input.soldOut, user.id);
           case "sendKitchen": return sendTabToKitchen(tx, input.tabId, user.id);
           case "move": return moveTab(tx, input.tabId, input.toTableId, user.id);
           case "cancel": return cancelTab(tx, input.tabId, input.reason || null, user.id).then(() => ({ ok: true }));

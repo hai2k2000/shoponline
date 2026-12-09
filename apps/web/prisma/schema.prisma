@@ -446,6 +446,8 @@ model Product {
   /// Đơn vị tính cơ bản (tồn kho luôn tính theo đơn vị này).
   unit             String                 @default("Cái")
   productType      ProductType            @default(GOODS)
+  /// Hết món tạm thời (bếp báo hết); bật lại khi có hàng.
+  soldOutAt        DateTime?
   /// Hàng hóa cùng loại: biến thể trỏ về hàng cha. Mỗi biến thể có mã, giá và tồn kho riêng.
   parentId         String?
   parent           Product?               @relation("ProductVariants", fields: [parentId], references: [id])
@@ -1080,10 +1082,17 @@ model TableOrderItem {
   source        String        @default("STAFF")
   sentAt        DateTime?
   readyAt       DateTime?
+  /// Lý do hủy món (bắt buộc với món đã báo bếp).
+  cancelReason  String?
+  /// CASHIER (thu ngân hủy) hoặc KITCHEN (bếp trả món).
+  cancelSource  String?
+  cancelledAt   DateTime?
+  cancelledById String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   @@index([kitchenStatus])
+  @@index([cancelledAt])
 }
 
 /// Kết nối dịch vụ bên ngoài (hóa đơn điện tử, tin nhắn Zalo/SMS). Thông tin bí mật được mã hóa (AES-256-GCM).

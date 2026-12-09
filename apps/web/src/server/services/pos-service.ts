@@ -102,6 +102,10 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (products.length !== productIds.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không còn tồn tại.");
   const inactive = products.find((product) => product.status === "ARCHIVED" || product.status === "DRAFT");
   if (inactive) throw new AdminFormError("BUSINESS_RULE_ERROR", `Hàng ${inactive.name} đang ngừng kinh doanh.`);
+  // Món gọi từ phiếu (giá đã chốt) vẫn thanh toán được dù sau đó bếp báo hết món.
+  const counterIds = new Set([...quantities.values()].filter((entry) => entry.fixedAmount === null).map((entry) => entry.productId));
+  const soldOut = products.find((product) => product.soldOutAt && counterIds.has(product.id));
+  if (soldOut) throw new AdminFormError("BUSINESS_RULE_ERROR", `${soldOut.name} đang hết món.`);
   const productById = new Map(products.map((product) => [product.id, product]));
 
   const customer = input.customerId ? await tx.customer.findUnique({ where: { id: input.customerId } }) : null;

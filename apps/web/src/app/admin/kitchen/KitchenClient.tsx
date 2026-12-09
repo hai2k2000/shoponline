@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, ChefHat, CheckCheck, Flame, HandPlatter, Volume2, VolumeX } from "lucide-react";
+import { Ban, Check, ChefHat, CheckCheck, Flame, HandPlatter, Undo2, Volume2, VolumeX } from "lucide-react";
+import { CancelReasonModal, SoldOutModal, type SoldOutProduct } from "@/components/admin/DishCancel";
 
 type Item = {
   id: string;
@@ -37,13 +38,16 @@ function beep() {
   }
 }
 
-export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: boolean }) {
+export function KitchenClient({ items, canWrite, menu }: { items: Item[]; canWrite: boolean; menu: SoldOutProduct[] }) {
   const router = useRouter();
   const [mode, setMode] = useState<"ticket" | "dish">("ticket");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sound, setSound] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [returning, setReturning] = useState<Item | null>(null);
+  const [soldOutOpen, setSoldOutOpen] = useState(false);
+  const soldOutCount = menu.filter((product) => product.soldOut).length;
   const waiting = items.filter((item) => item.status === "SENT" || item.status === "COOKING");
   const ready = items.filter((item) => item.status === "READY");
   const seen = useRef(new Set(items.filter((item) => item.status === "SENT").map((item) => item.id)));
@@ -78,6 +82,22 @@ export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: bo
     }
   }
 
+  async function returnDish(item: Item, input: { quantity: number; reason: string; markSoldOut: boolean }) {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/admin/kitchen", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "return", itemId: item.id, ...input }) });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) setError(data.error || "Không thể trả món.");
+      else setReturning(null);
+    } catch {
+      setError("Mất kết nối, vui lòng thử lại.");
+    } finally {
+      setBusy(false);
+      router.refresh();
+    }
+  }
+
   return (
     <div className="grid min-h-[calc(100vh-2rem)] grid-rows-[auto_1fr] gap-3 p-4">
       <header className="flex flex-wrap items-center gap-3">
@@ -87,7 +107,12 @@ export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: bo
           <button type="button" onClick={() => setMode("ticket")} className={`rounded-md px-3 py-1.5 ${mode === "ticket" ? "bg-white shadow-sm" : "text-slate-600"}`}>Ưu tiên theo phiếu</button>
           <button type="button" onClick={() => setMode("dish")} className={`rounded-md px-3 py-1.5 ${mode === "dish" ? "bg-white shadow-sm" : "text-slate-600"}`}>Ưu tiên theo món</button>
         </div>
-        <button type="button" onClick={() => { setSound(!sound); if (!sound) beep(); }} className="ml-auto inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50">
+        {canWrite ? (
+          <button type="button" onClick={() => setSoldOutOpen(true)} className="ml-auto inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50">
+            <Ban className="size-4 text-red-600" />Hết món{soldOutCount ? <span className="rounded-full bg-red-100 px-2 text-red-700">{soldOutCount}</span> : null}
+          </button>
+        ) : null}
+        <button type="button" onClick={() => { setSound(!sound); if (!sound) beep(); }} className={`${canWrite ? "" : "ml-auto "}inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:bg-slate-50`}>
           {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}{sound ? "Đang bật chuông" : "Bật chuông món mới"}
         </button>
         {error ? <p role="alert" className="w-full rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-red-700">{error}</p> : null}
@@ -96,7 +121,7 @@ export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: bo
         <section className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white">
           <h2 className="flex items-center gap-2 border-b border-slate-200 px-4 py-3 font-bold"><Flame className="size-5 text-orange-500" />Chờ chế biến <span className="rounded-full bg-orange-100 px-2 text-sm text-orange-700">{waiting.reduce((sum, item) => sum + item.quantity, 0)}</span></h2>
           <div className="flex-1 overflow-y-auto p-3">
-            {mode === "ticket" ? <Tickets items={waiting} now={now} busy={busy} canWrite={canWrite} onUpdate={update} stage="waiting" /> : <Dishes items={waiting} now={now} busy={busy} canWrite={canWrite} onUpdate={update} />}
+            {mode === "ticket" ? <Tickets items={waiting} now={now} busy={busy} canWrite={canWrite} onUpdate={update} onReturn={setReturning} stage="waiting" /> : <Dishes items={waiting} now={now} busy={busy} canWrite={canWrite} onUpdate={update} />}
             {!waiting.length ? <p className="py-16 text-center text-slate-500">Không có món chờ chế biến.</p> : null}
           </div>
         </section>
@@ -108,6 +133,8 @@ export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: bo
           </div>
         </section>
       </div>
+      {returning ? <CancelReasonModal title="Trả món" productName={`${returning.tableName}: ${returning.productName}${returning.note ? ` (${returning.note})` : ""}`} max={returning.quantity} confirmText="Trả món" withSoldOut onClose={() => setReturning(null)} onConfirm={(input) => returnDish(returning, input)} /> : null}
+      {soldOutOpen ? <SoldOutModal products={menu} endpoint="/api/admin/kitchen" onClose={() => setSoldOutOpen(false)} onChanged={() => router.refresh()} /> : null}
     </div>
   );
 }
@@ -115,7 +142,7 @@ export function KitchenClient({ items, canWrite }: { items: Item[]; canWrite: bo
 type UpdateFn = (itemIds: string[], status: "COOKING" | "READY" | "SERVED") => void;
 
 /** Phiếu báo bếp: các món của một bàn được báo cùng lúc. */
-function Tickets({ items, now, busy, canWrite, onUpdate, stage }: { items: Item[]; now: number; busy: boolean; canWrite: boolean; onUpdate: UpdateFn; stage: "waiting" | "ready" }) {
+function Tickets({ items, now, busy, canWrite, onUpdate, onReturn, stage }: { items: Item[]; now: number; busy: boolean; canWrite: boolean; onUpdate: UpdateFn; onReturn?: (item: Item) => void; stage: "waiting" | "ready" }) {
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = `${item.tabId}:${stage === "ready" ? "" : item.sentAt.slice(0, 16)}`;
@@ -147,6 +174,7 @@ function Tickets({ items, now, busy, canWrite, onUpdate, stage }: { items: Item[
                   {canWrite ? (
                     stage === "waiting" ? (
                       <div className="flex gap-1">
+                        {onReturn ? <button type="button" aria-label={`Trả món ${item.productName}`} title="Trả món" disabled={busy} onClick={() => onReturn(item)} className="grid size-8 place-items-center rounded-md border border-red-200 text-red-600 hover:bg-red-50"><Undo2 className="size-4" /></button> : null}
                         {item.status === "SENT" ? <button type="button" disabled={busy} onClick={() => onUpdate([item.id], "COOKING")} className="rounded-md border border-slate-200 px-2 py-1.5 text-xs font-semibold hover:bg-slate-50">Làm</button> : null}
                         <button type="button" aria-label={`Xong ${item.productName}`} disabled={busy} onClick={() => onUpdate([item.id], "READY")} className="grid size-8 place-items-center rounded-md bg-emerald-600 text-white hover:bg-emerald-700"><Check className="size-4" /></button>
                       </div>
