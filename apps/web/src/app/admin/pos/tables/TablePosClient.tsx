@@ -6,6 +6,7 @@ import { ArrowLeftRight, Ban, BellRing, Minus, Plus, Printer, Search, Users, X }
 import { printHref } from "@/lib/print-templates";
 import { Button, inputClass, ModalShell } from "@/components/admin/ui";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
+import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { CancelReasonModal, SoldOutModal } from "@/components/admin/DishCancel";
 
 type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string; cancelReason: string | null; cancelSource: string | null };
@@ -35,7 +36,7 @@ async function postTab(body: unknown) {
   return response.ok ? { error: null, data } : { error: data.error || "Không thể lưu phiếu gọi món.", data };
 }
 
-export function TablePosClient({ areas, tables, products, canWrite }: { areas: Array<{ id: string; name: string }>; tables: Table[]; products: Product[]; canWrite: boolean }) {
+export function TablePosClient({ areas, tables, products, canWrite, surcharges = [] }: { areas: Array<{ id: string; name: string }>; tables: Table[]; products: Product[]; canWrite: boolean; surcharges?: SurchargeView[] }) {
   const router = useRouter();
   const [view, setView] = useState<"tables" | "menu">("tables");
   const [occupancy, setOccupancy] = useState("");
@@ -247,8 +248,9 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" disabled={busy || !pendingCount} onClick={() => void run({ action: "sendKitchen", tabId: tab.id })}><BellRing className="mr-2 size-4" />Báo bếp{pendingCount ? ` (${pendingCount})` : ""}</Button>
                   <Button variant="outline" disabled={busy} onClick={() => setModal("move")}><ArrowLeftRight className="mr-2 size-4" />Chuyển, gộp bàn</Button>
+                  <Button variant="outline" disabled={busy || !activeItems.length} onClick={() => window.open(printHref("TAB_BILL", tab.id), "_blank", "noopener")}><Printer className="mr-2 size-4" />In tạm tính</Button>
                   <Button variant="outline" tone="red" disabled={busy} onClick={() => void cancelTab()}>Hủy bàn</Button>
-                  <Button disabled={busy || !activeItems.length} onClick={() => setModal("pay")}>Thanh toán</Button>
+                  <div className="col-span-2 grid"><Button disabled={busy || !activeItems.length} onClick={() => setModal("pay")}>Thanh toán</Button></div>
                 </div>
               ) : null}
             </div>
@@ -288,6 +290,7 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
         <PayModal
           tableName={selected.name}
           total={total}
+          surcharges={surcharges}
           busy={busy}
           error={error}
           onClose={() => setModal(null)}
@@ -346,13 +349,15 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
   );
 }
 
-function PayModal({ tableName, total, busy, error, onClose, onPay }: { tableName: string; total: number; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null }) => void }) {
+function PayModal({ tableName, total, surcharges, busy, error, onClose, onPay }: { tableName: string; total: number; surcharges: SurchargeView[]; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null; surchargeIds: string[] }) => void }) {
   const [discount, setDiscount] = useState("0");
+  const [surchargeIds, setSurchargeIds] = useState(() => surcharges.filter((item) => item.autoApply).map((item) => item.id));
   const [method, setMethod] = useState("CASH");
   const [cash, setCash] = useState("");
   const [reference, setReference] = useState("");
   const discountValue = Math.min(total, Number(discount.replace(/\D/g, "")) || 0);
-  const due = total - discountValue;
+  const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ id: item.id, amount: surchargeAmount(item, total - discountValue) }));
+  const due = total - discountValue + feeLines.reduce((sum, item) => sum + item.amount, 0);
   const cashValue = cash ? Number(cash.replace(/\D/g, "")) || 0 : due;
   const quick = [due, Math.ceil(due / 50_000) * 50_000, Math.ceil(due / 100_000) * 100_000, Math.ceil(due / 500_000) * 500_000].filter((value, index, list) => value > 0 && list.indexOf(value) === index);
 
@@ -361,11 +366,20 @@ function PayModal({ tableName, total, busy, error, onClose, onPay }: { tableName
       title={`Thanh toán ${tableName}`}
       onClose={onClose}
       width="max-w-md"
-      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && cashValue < due)} onClick={() => onPay({ discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
+      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && cashValue < due)} onClick={() => onPay({ discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null, surchargeIds })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
     >
       <div className="grid gap-3 text-sm">
         <div className="flex justify-between"><span>Tổng tiền hàng</span><strong>{money(total)}</strong></div>
         <label className="flex items-center justify-between gap-3">Giảm giá<input inputMode="numeric" className={`${inputClass} w-36 text-right`} value={money(Number(discount.replace(/\D/g, "")) || 0)} onChange={(event) => setDiscount(event.target.value)} /></label>
+        {surcharges.map((item) => {
+          const fee = feeLines.find((line) => line.id === item.id);
+          return (
+            <label key={item.id} className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2"><input type="checkbox" checked={surchargeIds.includes(item.id)} onChange={(event) => setSurchargeIds((current) => (event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)))} />{item.name}{item.kind === "PERCENT" ? ` ${item.value}%` : ""}</span>
+              <span>{fee ? `+${money(fee.amount)}` : ""}</span>
+            </label>
+          );
+        })}
         <div className="flex justify-between text-base"><span className="font-semibold">Khách cần trả</span><strong className="text-blue-700">{money(due)}</strong></div>
         <div className="flex gap-2">
           {[["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]].map(([value, label]) => (

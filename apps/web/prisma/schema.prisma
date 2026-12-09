@@ -79,6 +79,7 @@ enum PrintTemplateType {
   PURCHASE
   STOCK_DOC
   CASH_VOUCHER
+  TAB_BILL
 }
 
 enum PointTransactionType {
@@ -611,6 +612,10 @@ model Order {
   subtotal      Decimal              @default(0)
   shippingFee   Decimal              @default(0)
   discount      Decimal              @default(0)
+  /// Thu khác (phí dịch vụ, phụ thu...), đã cộng vào total.
+  otherFees     Decimal              @default(0)
+  /// Chi tiết thu khác lúc bán: [{ id, code, name, amount }].
+  surcharges    Json?
   total         Decimal              @default(0)
   paymentStatus PaymentStatus        @default(UNPAID)
   orderStatus   OrderStatus          @default(NEW)
@@ -1186,4 +1191,25 @@ model MessageLog {
 
   @@index([status, createdAt])
   @@index([customerId])
+}
+
+enum SurchargeKind {
+  AMOUNT
+  PERCENT
+}
+
+/// Thu khác (KiotViet: Thiết lập › Thu khác): phí dịch vụ, phụ thu ngày lễ, phí đóng gói...
+model Surcharge {
+  id         String        @id @default(cuid())
+  code       String        @unique
+  name       String
+  kind       SurchargeKind @default(AMOUNT)
+  /// Số tiền (VND) hoặc phần trăm trên tiền hàng sau giảm giá.
+  value      Decimal
+  /// Tự động đưa vào hóa đơn (thu ngân vẫn bỏ được).
+  autoApply  Boolean       @default(false)
+  status     RecordStatus  @default(ACTIVE)
+  sortOrder  Int           @default(0)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
 }

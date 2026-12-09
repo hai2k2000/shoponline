@@ -42,10 +42,10 @@ export async function redeemPoints(tx: Prisma.TransactionClient, customerId: str
 }
 
 /** Give points for a completed order (once). */
-export async function earnOrderPoints(tx: Prisma.TransactionClient, order: { id: string; orderCode: string; customerId: string | null; total: unknown; shippingFee: unknown; pointsEarned: number }, userId: string | null) {
+export async function earnOrderPoints(tx: Prisma.TransactionClient, order: { id: string; orderCode: string; customerId: string | null; total: unknown; shippingFee: unknown; otherFees?: unknown; pointsEarned: number }, userId: string | null) {
   if (!order.customerId || order.pointsEarned > 0) return 0;
   const settings = await loyaltySettings(tx);
-  const points = pointsFor(Number(order.total) - Number(order.shippingFee), settings);
+  const points = pointsFor(Number(order.total) - Number(order.shippingFee) - Number(order.otherFees || 0), settings);
   if (!points) return 0;
   await changePoints(tx, order.customerId, points, "EARN", `Tích điểm đơn ${order.orderCode}`, userId, order.id);
   await tx.order.update({ where: { id: order.id }, data: { pointsEarned: points } });

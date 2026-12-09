@@ -2,6 +2,7 @@
 
 import { printHref } from "@/lib/print-templates";
 
+import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banknote, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
@@ -25,6 +26,8 @@ type Sale = {
   priceBookName: string | null;
   subtotal: number;
   discount: number;
+  otherFees: number;
+  surcharges: Array<{ id: string; name: string; amount: number }>;
   pointsUsed: number;
   pointsDiscount: number;
   pointsEarned: number;
@@ -52,7 +55,7 @@ function transferReference() {
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [] }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[] }) {
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -64,6 +67,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
   const [discount, setDiscount] = useState(0);
+  const [surchargeIds, setSurchargeIds] = useState<string[]>(() => surcharges.filter((item) => item.autoApply).map((item) => item.id));
   const [groupDiscountOn, setGroupDiscountOn] = useState(false);
   const [pointsToUse, setPointsToUse] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>("CASH");
@@ -116,7 +120,9 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const maxPoints = canUsePoints ? Math.min(customer!.points, Math.floor((subtotal - appliedDiscount) / loyalty.pointValue)) : 0;
   const pointsUsed = Math.min(pointsToUse, maxPoints);
   const pointsDiscount = pointsUsed * loyalty.pointValue;
-  const total = subtotal - appliedDiscount - pointsDiscount;
+  const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ ...item, amount: surchargeAmount(item, subtotal - appliedDiscount - pointsDiscount) })).filter((item) => item.amount > 0);
+  const otherFees = lines.length ? feeLines.reduce((sum, item) => sum + item.amount, 0) : 0;
+  const total = subtotal - appliedDiscount - pointsDiscount + otherFees;
   const payNow = payPartial && customer ? Math.min(Math.max(0, amountPaid), total) : total;
   const received = method === "CASH" ? cashReceived ?? payNow : payNow;
   const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
@@ -188,6 +194,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     setPriceBookId("");
     setCustomerQuery("");
     setDiscount(0);
+    setSurchargeIds(surcharges.filter((item) => item.autoApply).map((item) => item.id));
     setGroupDiscountOn(false);
     setPointsToUse(0);
     setMethod("CASH");
@@ -215,6 +222,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           customerId,
           discount: appliedDiscount,
           pointsUsed,
+          surchargeIds,
           paymentMethod: method,
           amountPaid: payNow,
           cashReceived: method === "CASH" ? received : null,
@@ -375,6 +383,20 @@ export function PosClient({ products: initialProducts, customers: initialCustome
               <label className="flex items-center justify-between gap-2"><span>Dùng điểm <span className="text-xs text-slate-500">(có {customer!.points}, tối đa {maxPoints})</span></span><input value={pointsToUse || ""} onChange={(event) => setPointsToUse(Math.min(maxPoints, Number(event.target.value.replace(/\D/g, "")) || 0))} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Dùng điểm" /></label>
             ) : null}
             {pointsDiscount ? <Row label={`Trừ tiền từ ${pointsUsed} điểm`} value={`-${money(pointsDiscount)}`} /> : null}
+            {surcharges.length ? (
+              <div className="grid gap-1">
+                <span className="text-slate-600">Thu khác</span>
+                {surcharges.map((item) => {
+                  const fee = feeLines.find((line) => line.id === item.id);
+                  return (
+                    <label key={item.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="flex items-center gap-2"><input type="checkbox" checked={surchargeIds.includes(item.id)} onChange={(event) => setSurchargeIds((current) => (event.target.checked ? [...current, item.id] : current.filter((id) => id !== item.id)))} />{item.name}{item.kind === "PERCENT" ? ` ${item.value}%` : ""}</span>
+                      <span>{fee && lines.length ? `+${money(fee.amount)}` : ""}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : null}
             <Row label="Khách cần trả" value={money(total)} strong />
             <div className="grid grid-cols-3 gap-1">
               {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
@@ -431,6 +453,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
           <Row label="Tổng tiền hàng" value={money(sale.subtotal)} />
           {sale.discount - sale.pointsDiscount ? <Row label="Giảm giá" value={`-${money(sale.discount - sale.pointsDiscount)}`} /> : null}
           {sale.pointsDiscount ? <Row label={`Dùng ${sale.pointsUsed} điểm`} value={`-${money(sale.pointsDiscount)}`} /> : null}
+          {sale.surcharges.map((item) => <Row key={item.id} label={item.name} value={`+${money(item.amount)}`} />)}
           <Row label="Khách cần trả" value={money(sale.total)} strong />
           <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />
           {sale.change ? <Row label="Tiền thừa" value={money(sale.change)} /> : null}

@@ -26,6 +26,7 @@ const schema = z.discriminatedUnion("action", [
     amountPaid: money.nullable().default(null),
     cashReceived: money.nullable().default(null),
     reference: z.string().trim().max(80).nullable().default(null),
+    surchargeIds: z.array(id).max(10).nullable().default(null),
   }),
 ]);
 

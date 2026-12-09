@@ -1227,3 +1227,12 @@
 - Trả món: the kitchen can send back a dish it cannot make (quantity, reason, optionally mark it sold out); the cashier sees "Bếp trả món: …" on the tab and gets a notification.
 - New report `/admin/reports/cancelled-dishes` (Báo cáo hủy món): totals, by reason, detail with table, value, who and reason, CSV export.
 - Verified locally: cancel without reason rejected; cancel 1 with reason splits the line; kitchen return of 2 marks the dish sold out; adding it at a table and at the counter is rejected; turning it back on works; old kitchen status payload still works; paid order excludes cancelled lines; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Other fees and provisional bill (Thu khác, In tạm tính)
+
+- KiotViet review round 3, part 4 of 8.
+- Schema (migration `20261209000004_surcharges`): `Surcharge` (code THK001…, name, AMOUNT or PERCENT of goods after discount, auto add to invoice, status, order); `Order.otherFees` (in total) and `Order.surcharges` snapshot; print type `TAB_BILL`.
+- Settings: new page `/admin/settings/surcharges` (Thiết lập › Thu khác) linked from the settings hub.
+- Selling: counter POS and table payment list the active fees with auto ones ticked; the server recomputes amounts (percent of goods after discount and points). Receipts, e-invoice lines, end-of-day report ("Thu khác") and business result report ("Thu khác trên hóa đơn") include them; loyalty points ignore them.
+- Table POS: "In tạm tính" prints the open tab with the auto fees (template "Tạm tính K80", editable in Mẫu in).
+- Verified locally: 5% auto fee on 64.000 − 4.000 = 3.000; both fees 1.600 + 3.000; none = 0; duplicate code and 150% rejected; provisional bill 96.000 + 4.800 = 100.800 and paying the tab gives the same total; lint, tsc, build, full smoke suite 18/18.

@@ -269,6 +269,8 @@ export type TabPaymentInput = {
   cashReceived: number | null;
   reference: string | null;
   branchId: string | null;
+  /** Thu khác; null = các khoản tự động đưa vào hóa đơn. */
+  surchargeIds?: string[] | null;
 };
 
 /** Thanh toán: tạo đơn bán tại quầy từ các món chưa hủy (giá lúc gọi), xuất kho, đóng phiếu và trả bàn. */
@@ -279,6 +281,7 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
   const sale = await createPosSale(tx, {
     items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity, price: Number(line.price), note: [line.options, line.note].filter(Boolean).join(" · ") || null })),
     customerId: input.customerId,
+    surchargeIds: input.surchargeIds ?? null,
     discount: input.discount,
     paymentMethod: input.paymentMethod,
     amountPaid: input.amountPaid,

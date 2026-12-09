@@ -75,6 +75,7 @@ export default async function EndOfDayPage({ searchParams }: { searchParams: Pro
                 ["Tổng tiền hàng", money(sales.subtotal)],
                 ["Giảm giá", money(-sales.discount)],
                 ["Phí giao hàng", money(sales.shippingFee)],
+                ["Thu khác", money(sales.otherFees)],
                 ["Doanh thu", money(sales.revenue), true],
                 ["Khách còn nợ", money(sales.unpaid)],
                 ["Đơn đã hủy", `${sales.cancelledOrders} đơn · ${money(sales.cancelledValue)}`],

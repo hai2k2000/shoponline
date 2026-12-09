@@ -7,7 +7,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sanitizeTemplate } from "@/lib/print-templates";
 
-const type = z.enum(["ORDER", "PURCHASE", "STOCK_DOC", "CASH_VOUCHER"]);
+const type = z.enum(["ORDER", "PURCHASE", "STOCK_DOC", "CASH_VOUCHER", "TAB_BILL"]);
 const id = z.string().min(1).max(64);
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
