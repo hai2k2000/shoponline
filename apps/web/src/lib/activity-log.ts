@@ -50,6 +50,8 @@ const featureLabels: Record<string, string> = {
   IntegrationSetting: "Kết nối dịch vụ",
   MessageLog: "Tin nhắn Zalo, SMS",
   Production: "Sản xuất",
+  Reservation: "Đặt bàn",
+  Surcharge: "Thu khác",
   DishOptionGroup: "Ghi chú món",
   SupplierReturn: "Trả hàng nhập",
   RefundTransaction: "Hoàn tiền",

@@ -11,7 +11,7 @@ import { CancelReasonModal, SoldOutModal } from "@/components/admin/DishCancel";
 
 type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string; cancelReason: string | null; cancelSource: string | null };
 type Tab = { id: string; code: string; guests: number; note: string | null; openedAt: string; items: Item[] };
-type Table = { id: string; name: string; areaId: string | null; seats: number; tab: Tab | null };
+type Table = { id: string; name: string; areaId: string | null; seats: number; tab: Tab | null; reservation?: { at: string; name: string; guests: number } | null };
 type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }>; optionGroups: DishOptionGroupView[]; soldOut: boolean };
 type Sale = { orderId: string; orderCode: string; tableName: string; total: number; paid: number; change: number; subtotal: number; discount: number };
 
@@ -159,6 +159,7 @@ export function TablePosClient({ areas, tables, products, canWrite, surcharges =
                       className={`relative flex aspect-square flex-col items-center justify-center rounded-xl border-2 p-2 text-center transition ${table.id === selectedId ? "border-blue-500 ring-2 ring-blue-200" : "border-transparent"} ${table.tab ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
                     >
                       {qrNew ? <span className="absolute right-1.5 top-1.5 rounded bg-amber-400 px-1 text-[10px] font-bold text-slate-900">QR</span> : null}
+                      {table.reservation ? <span title={`${table.reservation.name}, ${table.reservation.guests} khách`} className="absolute left-1.5 top-1.5 rounded bg-violet-600 px-1 text-[10px] font-bold text-white">Đặt {new Date(table.reservation.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" })}</span> : null}
                       <strong className="text-base">{table.name}</strong>
                       {table.tab ? (
                         <>

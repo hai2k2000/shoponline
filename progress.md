@@ -1236,3 +1236,12 @@
 - Selling: counter POS and table payment list the active fees with auto ones ticked; the server recomputes amounts (percent of goods after discount and points). Receipts, e-invoice lines, end-of-day report ("Thu khác") and business result report ("Thu khác trên hóa đơn") include them; loyalty points ignore them.
 - Table POS: "In tạm tính" prints the open tab with the auto fees (template "Tạm tính K80", editable in Mẫu in).
 - Verified locally: 5% auto fee on 64.000 − 4.000 = 3.000; both fees 1.600 + 3.000; none = 0; duplicate code and 150% rejected; provisional bill 96.000 + 4.800 = 100.800 and paying the tab gives the same total; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Table reservations (Đặt bàn, lễ tân)
+
+- KiotViet review round 3, part 5 of 8.
+- Schema (migration `20261209000005_reservations`): `Reservation` (code DB…, customer link, name, phone, guests, arrival time, hold minutes, note, status Chờ xếp bàn / Đã xếp bàn / Đã nhận bàn / Đã hủy / Khách không đến, tables m2m, tab link, reminder time).
+- `reservation-service.ts`: save with table locks and overlap check (each booking holds its tables for its own duration), links an existing customer by phone, cancel with reason, no-show only after the time, "Nhận bàn" opens a tab on the booked (or chosen) table with guests and a note, reminder notifications 30 minutes before (created once when the reception or table POS page is opened).
+- New page `/admin/reservations` (Bán hàng › Đặt bàn): day view with previous/next day, stats, search, status filter, booking modal with a table picker that flags clashes, arrive modal. Table POS marks booked tables "Đặt HH:mm".
+- `Field` labels can now shrink inside grids (`min-w-0`).
+- Verified locally: booking on Bàn 3 at +20 min and +3 h; +4 h clash rejected naming the other guest; missing phone and past time rejected; one reminder only; no-show before time rejected; arrive refused while the table is busy, then opens a tab with 4 guests and the note; second arrive rejected; cancel keeps the reason; lint, tsc, build, full smoke suite 18/18.

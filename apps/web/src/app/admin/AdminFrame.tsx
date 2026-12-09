@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
+import { Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -18,6 +18,7 @@ const navGroups: NavGroup[] = [
       { label: "Thu ngân phòng bàn", href: "/admin/pos/tables", icon: UtensilsCrossed, permission: "orders:read" },
       { label: "Màn hình bếp", href: "/admin/kitchen", icon: ChefHat, permission: "orders:read" },
       { label: "Phòng bàn", href: "/admin/tables", icon: Armchair, permission: "orders:read" },
+      { label: "Đặt bàn", href: "/admin/reservations", icon: CalendarClock, permission: "orders:read" },
       { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
       { label: "Vận chuyển", href: "/admin/shipments", icon: Truck, permission: "shipments:read" },
       { label: "Trả hàng", href: "/admin/returns", icon: ReceiptText, permission: "returns:read" },
