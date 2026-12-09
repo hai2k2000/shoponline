@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
+import { Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -64,6 +64,7 @@ const navGroups: NavGroup[] = [
       { label: "Báo cáo bán hàng", href: "/admin/reports/sales", icon: BarChart3, permission: "reports:read" },
       { label: "Báo cáo hàng hóa", href: "/admin/reports/products", icon: Package, permission: "reports:read" },
       { label: "Báo cáo kênh bán", href: "/admin/reports/channels", icon: Store, permission: "reports:read" },
+      { label: "Báo cáo hủy món", href: "/admin/reports/cancelled-dishes", icon: Ban, permission: "reports:read" },
       { label: "Báo cáo tài chính", href: "/admin/reports/finance", icon: WalletCards, permission: "reports:read" },
       { label: "Ca làm việc", href: "/admin/staff/shifts", icon: Timer, permission: "finance:read" },
       { label: "Báo cáo nhân viên", href: "/admin/reports/staff", icon: UserCheck, permission: "reports:read" },

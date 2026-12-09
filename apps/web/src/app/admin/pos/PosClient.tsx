@@ -10,7 +10,7 @@ import { ShiftControl } from "./ShiftControl";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
-type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[] };
+type Product = { id: string; name: string; sku: string; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean };
 type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
 type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
 type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number };
@@ -133,6 +133,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
 
   function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null) {
     setError("");
+    if (product.soldOut) return setError(`${product.name} đang hết món.`);
     if (!picked && product.optionGroups.length) return setPicking(product);
     const optionIds = [...(picked?.optionIds || [])].sort();
     const key = lineKey({ productId: product.id, unitId, optionIds });
@@ -293,7 +294,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           </div>
           <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {results.map((product) => {
-              const out = product.available <= 0;
+              const out = product.available <= 0 || product.soldOut;
               return (
                 <button key={product.id} type="button" disabled={out} onClick={() => addProduct(product)} className="grid gap-1 rounded-lg border border-slate-200 p-2 text-left transition hover:border-teal-400 hover:shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
                   <div className="grid aspect-[4/3] place-items-center overflow-hidden rounded bg-slate-50">
@@ -303,7 +304,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                   <span className="line-clamp-2 text-sm font-medium leading-5">{product.name}</span>
                   <span className="flex items-baseline justify-between gap-2 text-xs">
                     <strong className="text-sm text-teal-700">{money(basePrice(product))}</strong>
-                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{out ? "Hết hàng" : product.available >= 999_999 ? "Dịch vụ" : `Tồn ${product.available} ${product.unit}`}</span>
+                    <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{product.soldOut ? "Hết món" : out ? "Hết hàng" : product.available >= 999_999 ? "Dịch vụ" : `Tồn ${product.available} ${product.unit}`}</span>
                   </span>
                 </button>
               );

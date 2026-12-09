@@ -2,15 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeftRight, BellRing, Minus, Plus, Printer, Search, Users, X } from "lucide-react";
+import { ArrowLeftRight, Ban, BellRing, Minus, Plus, Printer, Search, Users, X } from "lucide-react";
 import { printHref } from "@/lib/print-templates";
 import { Button, inputClass, ModalShell } from "@/components/admin/ui";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
+import { CancelReasonModal, SoldOutModal } from "@/components/admin/DishCancel";
 
-type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string };
+type Item = { id: string; productId: string; productName: string; unitName: string; quantity: number; price: number; options: string | null; note: string | null; kitchenStatus: string; source: string; cancelReason: string | null; cancelSource: string | null };
 type Tab = { id: string; code: string; guests: number; note: string | null; openedAt: string; items: Item[] };
 type Table = { id: string; name: string; areaId: string | null; seats: number; tab: Tab | null };
-type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }>; optionGroups: DishOptionGroupView[] };
+type Product = { id: string; name: string; sku: string; price: number; unit: string; thumbnail: string | null; categoryName: string; units: Array<{ id: string; name: string; price: number }>; optionGroups: DishOptionGroupView[]; soldOut: boolean };
 type Sale = { orderId: string; orderCode: string; tableName: string; total: number; paid: number; change: number; subtotal: number; discount: number };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
@@ -46,6 +47,9 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
   const [error, setError] = useState("");
   const [modal, setModal] = useState<"pay" | "move" | null>(null);
   const [picking, setPicking] = useState<Product | null>(null);
+  const [cancelling, setCancelling] = useState<Item | null>(null);
+  const [soldOutOpen, setSoldOutOpen] = useState(false);
+  const soldOutCount = products.filter((product) => product.soldOut).length;
   const [sale, setSale] = useState<Sale | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const selected = tables.find((table) => table.id === selectedId) || null;
@@ -63,10 +67,10 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(Date.now());
-      if (!modal && !busy && document.visibilityState === "visible") router.refresh();
+      if (!modal && !cancelling && !soldOutOpen && !busy && document.visibilityState === "visible") router.refresh();
     }, 15_000);
     return () => window.clearInterval(timer);
-  }, [busy, modal, router]);
+  }, [busy, modal, cancelling, soldOutOpen, router]);
 
   async function run(body: Record<string, unknown>) {
     if (busy) return null;
@@ -112,6 +116,11 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
             <button type="button" onClick={() => setView("tables")} className={`rounded-md px-3 py-1.5 ${view === "tables" ? "bg-white shadow-sm" : "text-slate-600"}`}>Phòng bàn</button>
             <button type="button" onClick={() => setView("menu")} className={`rounded-md px-3 py-1.5 ${view === "menu" ? "bg-white shadow-sm" : "text-slate-600"}`}>Thực đơn</button>
           </div>
+          {canWrite ? (
+            <button type="button" onClick={() => setSoldOutOpen(true)} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-semibold hover:bg-slate-50">
+              <Ban className="size-4 text-red-600" />Hết món{soldOutCount ? <span className="rounded-full bg-red-100 px-1.5 text-xs text-red-700">{soldOutCount}</span> : null}
+            </button>
+          ) : null}
           {view === "tables" ? (
             <div className="ml-auto flex flex-wrap gap-1 text-sm">
               {[["", `Tất cả (${tables.length})`], ["busy", `Sử dụng (${busyCount})`], ["free", `Còn trống (${tables.length - busyCount})`]].map(([value, label]) => (
@@ -164,7 +173,8 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3">
               {menu.map((product) => (
-                <button key={product.id} type="button" disabled={busy || !canWrite} onClick={() => void addProduct(product)} className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left hover:border-blue-400 disabled:opacity-60">
+                <button key={product.id} type="button" disabled={busy || !canWrite || product.soldOut} onClick={() => void addProduct(product)} className="relative flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-left hover:border-blue-400 disabled:opacity-60">
+                  {product.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">Hết món</span> : null}
                   <span className="grid aspect-[4/3] place-items-center bg-slate-50 text-2xl font-bold text-slate-300">
                     {/* eslint-disable-next-line @next/next/no-img-element -- product thumbnails are arbitrary URLs */}
                     {product.thumbnail ? <img src={product.thumbnail} alt="" className="size-full object-cover" /> : product.name.slice(0, 1)}
@@ -205,11 +215,12 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
                           {item.options ? <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-800">{item.options}</span> : null}
                           {item.note ? <span className="text-slate-500">{item.note}</span> : null}
                         </p>
+                        {cancelled && item.cancelReason ? <p className="mt-0.5 text-xs font-semibold text-red-600">{item.cancelSource === "KITCHEN" ? "Bếp trả món" : "Lý do hủy"}: {item.cancelReason}</p> : null}
                       </div>
                       {!cancelled && canWrite ? (
                         <div className="flex items-center gap-1">
                           <button type="button" aria-label={`Giảm ${item.productName}`} disabled={busy} onClick={() => {
-                            if (item.kitchenStatus !== "PENDING" && !confirm(`${item.productName} đã báo bếp. Hủy 1 phần?`)) return;
+                            if (item.kitchenStatus !== "PENDING") return setCancelling(item);
                             void run({ action: "updateItem", itemId: item.id, quantity: item.quantity - 1, note: item.note });
                           }} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50"><Minus className="size-3.5" /></button>
                           <span className="w-7 text-center font-semibold">{item.quantity}</span>
@@ -291,6 +302,24 @@ export function TablePosClient({ areas, tables, products, canWrite }: { areas: A
           }}
         />
       ) : null}
+
+      {cancelling ? (
+        <CancelReasonModal
+          title="Hủy món đã báo bếp"
+          productName={`${cancelling.productName}${cancelling.options ? ` (${cancelling.options})` : ""}`}
+          max={cancelling.quantity}
+          initialQuantity={1}
+          confirmText="Hủy món"
+          onClose={() => setCancelling(null)}
+          onConfirm={async (input) => {
+            const item = cancelling;
+            setCancelling(null);
+            await run({ action: "updateItem", itemId: item.id, quantity: item.quantity - input.quantity, note: item.note, reason: input.reason });
+          }}
+        />
+      ) : null}
+
+      {soldOutOpen ? <SoldOutModal products={products.map((product) => ({ id: product.id, name: product.name, category: product.categoryName || null, soldOut: product.soldOut }))} endpoint="/api/admin/pos/tables" onClose={() => setSoldOutOpen(false)} onChanged={() => router.refresh()} /> : null}
 
       {picking ? (
         <DishOptionPicker

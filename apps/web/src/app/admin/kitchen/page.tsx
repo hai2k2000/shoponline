@@ -2,6 +2,7 @@ import { hasPermission } from "@/lib/admin-api";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
+import { menuForSoldOut } from "@/server/services/table-service";
 import { KitchenClient } from "./KitchenClient";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +26,11 @@ export default async function KitchenPage() {
     take: 500,
     select: { id: true, productId: true, productName: true, unitName: true, quantity: true, options: true, note: true, kitchenStatus: true, source: true, sentAt: true, readyAt: true, tableOrder: { select: { id: true, code: true, table: { select: { name: true } } } } },
   });
+  const menu = await menuForSoldOut(prisma);
   return (
     <KitchenClient
       canWrite={hasPermission(user, "orders:write")}
+      menu={menu}
       items={items.map((item) => ({
         id: item.id,
         productId: item.productId,

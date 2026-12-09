@@ -1217,3 +1217,13 @@
 - Selling: counter POS, table POS and QR ordering show a picker before adding a dish; extra prices are added to the line price; identical dish + options merge into one line (order of picks does not matter); the note reaches the kitchen screen, the order item and the printed receipt.
 - New page `/admin/dish-options` (Thực đơn › Ghi chú món).
 - Verified locally: counter sale "Thêm shot +10.000, Ít đá" priced 40.000; two picks in a single-choice group rejected; option not applying to the dish rejected; table tab merges same options in another order (qty 2, 38.000) and the paid order keeps "Kem cheese +8.000, Nhiều đá · ít ngọt"; lint, tsc, build, full smoke suite 18/18.
+
+## 2026-12-09 Sold-out dishes, cancel reasons, kitchen returns (Hết món, Lý do hủy món, Trả món)
+
+- KiotViet review round 3, part 3 of 8.
+- Schema (migration `20261209000003_dish_cancel_soldout`): `Product.soldOutAt` (hết món tạm thời); `TableOrderItem.cancelReason`, `cancelSource` (CASHIER / KITCHEN), `cancelledAt`, `cancelledById`.
+- Hết món: toggle from the kitchen screen or the table POS ("Hết món" button, search, only sold-out filter). Sold-out dishes cannot be added at the counter, at tables or by QR (hidden from the QR menu); lines already ordered can still be paid.
+- Hủy món: cutting a dish already sent to the kitchen asks for the quantity and a reason (presets Khách đổi món, Khách chờ lâu, Nhập nhầm món, Hết món, Món bị lỗi, or free text); cancelling a whole tab records "Hủy phiếu: …".
+- Trả món: the kitchen can send back a dish it cannot make (quantity, reason, optionally mark it sold out); the cashier sees "Bếp trả món: …" on the tab and gets a notification.
+- New report `/admin/reports/cancelled-dishes` (Báo cáo hủy món): totals, by reason, detail with table, value, who and reason, CSV export.
+- Verified locally: cancel without reason rejected; cancel 1 with reason splits the line; kitchen return of 2 marks the dish sold out; adding it at a table and at the counter is rejected; turning it back on works; old kitchen status payload still works; paid order excludes cancelled lines; lint, tsc, build, full smoke suite 18/18.
