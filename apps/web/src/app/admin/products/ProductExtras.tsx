@@ -87,9 +87,59 @@ export function UnitsPanel({ product }: { product: VariantProduct }) {
 
 /* ------------------------------- Biến thể -------------------------------- */
 
-export function VariantsPanel({ product, variants, parentName }: { product: VariantProduct; variants: VariantProduct[]; parentName: string | null }) {
+type StandardAttribute = { name: string; values: string[] };
+
+/** Xếp giá trị theo thứ tự của thuộc tính chuẩn (S, M, L...), giá trị lạ xếp sau theo ABC. */
+function orderValues(values: string[], standard: string[] | undefined) {
+  const order = new Map((standard || []).map((value, index) => [value.toLowerCase(), index]));
+  return [...new Set(values)].sort((left, right) => (order.get(left.toLowerCase()) ?? 999) - (order.get(right.toLowerCase()) ?? 999) || left.localeCompare(right, "vi"));
+}
+
+/** Lưới tồn kho theo 2 thuộc tính đầu (ví dụ Màu × Size); thuộc tính thứ 3 được gộp vào cùng ô. */
+export function StockMatrix({ variants, standards }: { variants: VariantProduct[]; standards: StandardAttribute[] }) {
+  const keys = [...new Set(variants.flatMap((variant) => Object.keys(variant.attributes || {})))];
+  if (!variants.length || !keys.length) return null;
+  const standardOf = (key: string) => standards.find((item) => item.name.toLowerCase() === key.toLowerCase())?.values;
+  const [rowKey, colKey] = keys;
+  const rowValues = orderValues(variants.map((variant) => variant.attributes?.[rowKey] || "-"), standardOf(rowKey));
+  const colValues = colKey ? orderValues(variants.map((variant) => variant.attributes?.[colKey] || "-"), standardOf(colKey)) : ["Tồn"];
+  const cell = (rowValue: string, colValue: string) => variants.filter((variant) => (variant.attributes?.[rowKey] || "-") === rowValue && (!colKey || (variant.attributes?.[colKey] || "-") === colValue));
+  const rowTotal = (rowValue: string) => variants.filter((variant) => (variant.attributes?.[rowKey] || "-") === rowValue).reduce((sum, variant) => sum + variant.quantity, 0);
+  const colTotal = (colValue: string) => variants.filter((variant) => !colKey || (variant.attributes?.[colKey] || "-") === colValue).reduce((sum, variant) => sum + variant.quantity, 0);
+  return (
+    <div className="grid gap-2">
+      <strong className="text-slate-700">Tồn kho theo {rowKey}{colKey ? ` × ${colKey}` : ""}</strong>
+      <div className="overflow-x-auto rounded-lg border border-slate-200">
+        <table className="w-full text-center">
+          <thead className="bg-slate-50 text-slate-600"><tr><th className="px-3 py-2 text-left">{rowKey}{colKey ? ` / ${colKey}` : ""}</th>{colValues.map((value) => <th key={value} className="px-3 py-2">{value}</th>)}{colKey ? <th className="px-3 py-2">Tổng</th> : null}</tr></thead>
+          <tbody>
+            {rowValues.map((rowValue) => (
+              <tr key={rowValue} className="border-t border-slate-100">
+                <th className="px-3 py-2 text-left font-semibold">{rowValue}</th>
+                {colValues.map((colValue) => {
+                  const items = cell(rowValue, colValue);
+                  const quantity = items.reduce((sum, variant) => sum + variant.quantity, 0);
+                  return <td key={colValue} title={items.map((variant) => variant.sku).join(", ")} className={`px-3 py-2 ${!items.length ? "text-slate-300" : quantity <= 0 ? "bg-red-50 font-semibold text-red-600" : ""}`}>{items.length ? quantity : "·"}</td>;
+                })}
+                {colKey ? <td className="px-3 py-2 font-semibold">{rowTotal(rowValue)}</td> : null}
+              </tr>
+            ))}
+            {colKey ? <tr className="border-t border-slate-200 bg-slate-50 font-semibold"><th className="px-3 py-2 text-left">Tổng</th>{colValues.map((colValue) => <td key={colValue} className="px-3 py-2">{colTotal(colValue)}</td>)}<td className="px-3 py-2">{variants.reduce((sum, variant) => sum + variant.quantity, 0)}</td></tr> : null}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-500">Ô đỏ là hết hàng, dấu chấm là chưa có biến thể. Rê chuột vào ô để xem mã hàng.</p>
+    </div>
+  );
+}
+
+export function VariantsPanel({ product, variants, parentName, standards = [] }: { product: VariantProduct; variants: VariantProduct[]; parentName: string | null; standards?: StandardAttribute[] }) {
   const router = useRouter();
-  const [attributes, setAttributes] = useState([{ name: "Màu", values: "" }, { name: "Size", values: "" }]);
+  const [attributes, setAttributes] = useState(() => {
+    const color = standards.find((item) => item.name.toLowerCase() === "màu");
+    const size = standards.find((item) => item.name.toLowerCase() === "size");
+    return [{ name: color?.name || "Màu", values: "" }, { name: size?.name || "Size", values: "" }];
+  });
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
 
@@ -118,13 +168,31 @@ export function VariantsPanel({ product, variants, parentName }: { product: Vari
 
   return (
     <section className="grid gap-4 text-sm">
-      <p className="text-slate-600">Mỗi biến thể là một hàng hóa riêng (mã, giá, tồn kho riêng), sao chép giá và nhóm hàng từ hàng gốc. Nhập giá trị cách nhau bằng dấu phẩy.</p>
+      <p className="text-slate-600">Mỗi biến thể là một hàng hóa riêng (mã, giá, tồn kho riêng), sao chép giá, nhóm hàng và thương hiệu từ hàng gốc. Nhập giá trị cách nhau bằng dấu phẩy, hoặc bấm giá trị chuẩn bên dưới.</p>
+      <StockMatrix variants={variants} standards={standards} />
       <div className="grid gap-2">
         {attributes.map((attribute, index) => (
           <div key={index} className="grid gap-2 md:grid-cols-[10rem_minmax(0,1fr)_2.5rem]">
             <input aria-label="Tên thuộc tính" className={inputClass} value={attribute.name} maxLength={30} onChange={(event) => setAttributes((current) => current.map((item, i) => (i === index ? { ...item, name: event.target.value } : item)))} placeholder="Thuộc tính" />
             <input aria-label={`Giá trị ${attribute.name || "thuộc tính"}`} className={inputClass} value={attribute.values} onChange={(event) => setAttributes((current) => current.map((item, i) => (i === index ? { ...item, values: event.target.value } : item)))} placeholder="Đỏ, Xanh, Đen" />
             <button type="button" aria-label="Xóa thuộc tính" onClick={() => setAttributes((current) => current.filter((_, i) => i !== index))} className="grid size-10 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="size-4" /></button>
+            {(() => {
+              const standard = standards.find((item) => item.name.toLowerCase() === attribute.name.trim().toLowerCase());
+              if (!standard) return null;
+              const chosen = attribute.values.split(",").map((value) => value.trim()).filter(Boolean);
+              const toggle = (value: string) => {
+                const next = chosen.some((item) => item.toLowerCase() === value.toLowerCase()) ? chosen.filter((item) => item.toLowerCase() !== value.toLowerCase()) : orderValues([...chosen, value], standard.values);
+                setAttributes((current) => current.map((item, i) => (i === index ? { ...item, values: next.join(", ") } : item)));
+              };
+              return (
+                <div className="flex flex-wrap gap-1.5 md:col-start-2">
+                  {standard.values.map((value) => {
+                    const active = chosen.some((item) => item.toLowerCase() === value.toLowerCase());
+                    return <button key={value} type="button" aria-pressed={active} onClick={() => toggle(value)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${active ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white hover:bg-slate-50"}`}>{value}</button>;
+                  })}
+                </div>
+              );
+            })()}
           </div>
         ))}
       </div>

@@ -106,6 +106,10 @@ export async function createVariants(tx: Prisma.TransactionClient, parentId: str
       metaDescription: null,
       tags: parent.tags,
       unit: parent.unit,
+      brandId: parent.brandId,
+      location: parent.location,
+      maxStock: parent.maxStock,
+      weightGram: parent.weightGram,
     }, userId);
     await tx.product.update({ where: { id: variant.id }, data: { parentId: parent.id, attributes: combo } });
     created.push(variant.sku);

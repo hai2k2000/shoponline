@@ -5,7 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { upsertProduct } from "@/server/services/catalog-service";
 
-const productSchema = z.object({ mode: z.enum(["create", "update"]), id: optionalText, name: requiredText, slug: optionalText, sku: optionalText, categoryId: optionalText, shortDescription: optionalText, description: optionalText, costPrice: moneyValue, salePrice: moneyValue, promotionPrice: z.preprocess((v) => String(v || "").trim() ? Number(v) : null, z.number().min(0).nullable()), thumbnail: optionalText, status: z.enum(["ACTIVE", "DRAFT", "HIDDEN", "ARCHIVED"]).default("DRAFT"), minStock: nonNegativeIntValue, stockQuantity: nonNegativeIntValue, metaTitle: optionalText, metaDescription: optionalText, tags: optionalText, unit: optionalText });
+// Trường số tùy chọn: bỏ trống = null (không giới hạn / chưa nhập).
+const optionalInt = z.preprocess((v) => (String(v ?? "").trim() ? Number(v) : null), z.number().int().min(0).max(100_000_000).nullable());
+const productSchema = z.object({ mode: z.enum(["create", "update"]), id: optionalText, name: requiredText, slug: optionalText, sku: optionalText, categoryId: optionalText, shortDescription: optionalText, description: optionalText, costPrice: moneyValue, salePrice: moneyValue, promotionPrice: z.preprocess((v) => String(v || "").trim() ? Number(v) : null, z.number().min(0).nullable()), thumbnail: optionalText, status: z.enum(["ACTIVE", "DRAFT", "HIDDEN", "ARCHIVED"]).default("DRAFT"), minStock: nonNegativeIntValue, stockQuantity: nonNegativeIntValue, metaTitle: optionalText, metaDescription: optionalText, tags: optionalText, unit: optionalText, brandId: optionalText, location: optionalText, maxStock: optionalInt, weightGram: optionalInt });
 
 export async function POST(request: NextRequest) {
   try {

@@ -6,16 +6,17 @@ import { ProductsClient } from "./ProductsClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ search?: string; categoryId?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ search?: string; categoryId?: string; brandId?: string }> }) {
   await requireAdminPageUser("products:read", "/admin/products");
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [rows, categories] = await Promise.all([
+  const [rows, categories, brands, attributes] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
         category: { select: { name: true } },
+        brand: { select: { name: true } },
         inventory: true,
         images: { orderBy: { sortOrder: "asc" } },
         units: { orderBy: { conversion: "asc" } },
@@ -29,6 +30,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true },
     }),
+    prisma.brand.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    prisma.productAttribute.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { name: true, values: true } }),
   ]);
 
   return (
@@ -36,7 +39,10 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       sessionToken={sessionToken}
       initialQuery={params.search || ""}
       initialCategoryId={params.categoryId || ""}
+      initialBrandId={params.brandId || ""}
       categories={categories}
+      brands={brands}
+      attributes={attributes}
       rows={rows.map((row) => ({
         id: row.id,
         name: row.name,
@@ -49,6 +55,11 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         salePrice: Number(row.salePrice),
         promotionPrice: row.promotionPrice === null ? null : Number(row.promotionPrice),
         minStock: row.minStock,
+        maxStock: row.maxStock,
+        brandId: row.brandId,
+        brandName: row.brand?.name || null,
+        location: row.location,
+        weightGram: row.weightGram,
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
         categoryId: row.categoryId,

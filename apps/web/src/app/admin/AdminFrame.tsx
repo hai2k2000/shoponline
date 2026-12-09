@@ -30,6 +30,7 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Sản phẩm", href: "/admin/products", icon: Package, permission: "products:read" },
       { label: "Danh mục", href: "/admin/categories", icon: Boxes, permission: "categories:read" },
+      { label: "Thuộc tính, thương hiệu", href: "/admin/products/attributes", icon: Tags, permission: "products:read" },
       { label: "Bảng giá", href: "/admin/price-books", icon: Tags, permission: "products:read" },
       { label: "Ghi chú món", href: "/admin/dish-options", icon: ListChecks, permission: "products:read" },
       { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
