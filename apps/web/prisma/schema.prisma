@@ -380,18 +380,49 @@ model CashierShift {
 }
 
 model Category {
+  id           String            @id @default(cuid())
+  parentId     String?
+  parent       Category?         @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]        @relation("CategoryTree")
+  name         String
+  slug         String            @unique
+  description  String?
+  sortOrder    Int               @default(0)
+  status       RecordStatus      @default(ACTIVE)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  products     Product[]
+  optionGroups DishOptionGroup[] @relation("DishOptionGroupCategories")
+}
+
+/// Ghi chú món (Tùy chọn): nhóm lựa chọn khi gọi món như "Đá" (ít đá, nhiều đá) hoặc "Topping" (có giá thêm).
+model DishOptionGroup {
   id          String       @id @default(cuid())
-  parentId    String?
-  parent      Category?    @relation("CategoryTree", fields: [parentId], references: [id])
-  children    Category[]   @relation("CategoryTree")
   name        String
-  slug        String       @unique
-  description String?
-  sortOrder   Int          @default(0)
+  /// true: chọn nhiều; false: chọn tối đa một lựa chọn trong nhóm.
+  multiple    Boolean      @default(true)
+  /// Áp dụng cho mọi món; nếu false thì theo danh mục và món được chọn.
+  allProducts Boolean      @default(false)
   status      RecordStatus @default(ACTIVE)
+  sortOrder   Int          @default(0)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
-  products    Product[]
+  options     DishOption[]
+  categories  Category[]   @relation("DishOptionGroupCategories")
+  products    Product[]    @relation("DishOptionGroupProducts")
+}
+
+model DishOption {
+  id        String          @id @default(cuid())
+  groupId   String
+  group     DishOptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  name      String
+  /// Giá cộng thêm vào món (0 = ghi chú không tính tiền).
+  price     Decimal         @default(0)
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+
+  @@index([groupId])
 }
 
 model Product {
@@ -436,6 +467,7 @@ model Product {
   /// Định lượng: nguyên liệu tạo nên món chế biến / hàng sản xuất.
   components       ProductComponent[]     @relation("ProductRecipe")
   usedIn           ProductComponent[]     @relation("ComponentUsedIn")
+  optionGroups     DishOptionGroup[]      @relation("DishOptionGroupProducts")
 
   @@index([parentId])
 }
@@ -726,6 +758,8 @@ model OrderItem {
   unitConversion  Int      @default(1)
   /// Món chế biến: nguyên liệu đã trừ cho mỗi đơn vị cơ bản [{productId, quantity}], dùng khi hoàn kho.
   stockComponents Json?
+  /// Tùy chọn và ghi chú món, ví dụ "Ít đá, Thêm shot".
+  note            String?
 }
 
 model Expense {
@@ -1038,6 +1072,8 @@ model TableOrderItem {
   unitName      String
   quantity      Int
   price         Decimal
+  /// Tùy chọn đã chọn (tên, giá đã cộng vào price), ví dụ "Ít đá, Trân châu +5.000".
+  options       String?
   note          String?
   kitchenStatus KitchenStatus @default(PENDING)
   /// STAFF (nhân viên gọi) hoặc QR (khách tự gọi).

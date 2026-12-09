@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { submitQrOrderAction } from "./actions";
 
-type Product = { id: string; name: string; price: number; listPrice: number; unit: string; thumbnail: string | null; description: string | null; categoryName: string };
+type OptionGroup = { id: string; name: string; multiple: boolean; options: Array<{ id: string; name: string; price: number }> };
+type Product = { id: string; name: string; price: number; listPrice: number; unit: string; thumbnail: string | null; description: string | null; categoryName: string; optionGroups: OptionGroup[] };
+type CartLine = { productId: string; optionIds: string[]; label: string; extra: number; quantity: number; note: string };
 type Ordered = { id: string; name: string; quantity: number; price: number; status: string; note: string | null };
 
 const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(value || 0))}đ`;
@@ -15,7 +17,8 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
   const router = useRouter();
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState<Map<string, { quantity: number; note: string }>>(() => new Map());
+  const [cart, setCart] = useState<Map<string, CartLine>>(() => new Map());
+  const [picking, setPicking] = useState<Product | null>(null);
   const [showCart, setShowCart] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -23,20 +26,28 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
   const byId = useMemo(() => new Map(products.map((product) => [product.id, product])), [products]);
   const term = search.trim().toLowerCase();
   const visible = products.filter((product) => (!category || product.categoryName === category) && (!term || product.name.toLowerCase().includes(term)));
-  const lines = [...cart.entries()].map(([id, line]) => ({ product: byId.get(id)!, ...line })).filter((line) => line.product);
+  const lines = [...cart.entries()].map(([key, line]) => ({ key, product: byId.get(line.productId)!, ...line })).filter((line) => line.product);
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const total = lines.reduce((sum, line) => sum + line.quantity * line.product.price, 0);
+  const total = lines.reduce((sum, line) => sum + line.quantity * (line.product.price + line.extra), 0);
+  const countOf = (productId: string) => lines.filter((line) => line.productId === productId).reduce((sum, line) => sum + line.quantity, 0);
   const orderedTotal = ordered.reduce((sum, item) => sum + item.quantity * item.price, 0);
 
-  function change(id: string, delta: number) {
+  /** key = món + tùy chọn đã chọn; mỗi tổ hợp tùy chọn là một dòng riêng. */
+  function change(key: string, delta: number, init?: Omit<CartLine, "quantity" | "note">) {
     setCart((current) => {
       const next = new Map(current);
-      const line = next.get(id) || { quantity: 0, note: "" };
+      const line = next.get(key) || (init ? { ...init, quantity: 0, note: "" } : null);
+      if (!line) return current;
       const quantity = Math.min(20, line.quantity + delta);
-      if (quantity <= 0) next.delete(id);
-      else next.set(id, { ...line, quantity });
+      if (quantity <= 0) next.delete(key);
+      else next.set(key, { ...line, quantity });
       return next;
     });
+  }
+
+  function addPlain(product: Product, delta: number) {
+    if (product.optionGroups.length && delta > 0) return setPicking(product);
+    change(product.id, delta, { productId: product.id, optionIds: [], label: "", extra: 0 });
   }
 
   function setNote(id: string, note: string) {
@@ -52,7 +63,7 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
     if (!lines.length || pending) return;
     setMessage(null);
     startTransition(async () => {
-      const result = await submitQrOrderAction({ token, items: lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, note: line.note.trim() || null })) }).catch(() => ({ ok: false as const, error: "Mất kết nối, vui lòng thử lại." }));
+      const result = await submitQrOrderAction({ token, items: lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, note: line.note.trim() || null, optionIds: line.optionIds })) }).catch(() => ({ ok: false as const, error: "Mất kết nối, vui lòng thử lại." }));
       if (result.ok) {
         setCart(new Map());
         setShowCart(false);
@@ -94,7 +105,8 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
 
       <ul className="mt-3 grid gap-2 px-4">
         {visible.map((product) => {
-          const quantity = cart.get(product.id)?.quantity || 0;
+          const quantity = countOf(product.id);
+          const simple = !product.optionGroups.length;
           return (
             <li key={product.id} className="flex gap-3 rounded-xl border border-slate-200 bg-white p-3">
               <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-lg bg-slate-100 text-2xl font-bold text-slate-300">
@@ -106,13 +118,18 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
                 {product.description ? <p className="line-clamp-2 text-xs text-slate-500">{product.description}</p> : null}
                 <div className="mt-auto flex items-center justify-between pt-1">
                   <p className="font-semibold text-teal-700">{money(product.price)}{product.listPrice > product.price ? <span className="ml-1 text-xs font-normal text-slate-400 line-through">{money(product.listPrice)}</span> : null}</p>
-                  {quantity ? (
+                  {quantity && simple ? (
                     <div className="flex items-center gap-2">
-                      <button type="button" aria-label={`Bớt ${product.name}`} onClick={() => change(product.id, -1)} className="grid size-8 place-items-center rounded-full border border-slate-300"><Minus className="size-4" /></button>
+                      <button type="button" aria-label={`Bớt ${product.name}`} onClick={() => addPlain(product, -1)} className="grid size-8 place-items-center rounded-full border border-slate-300"><Minus className="size-4" /></button>
                       <span className="w-5 text-center font-bold">{quantity}</span>
-                      <button type="button" aria-label={`Thêm ${product.name}`} onClick={() => change(product.id, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>
+                      <button type="button" aria-label={`Thêm ${product.name}`} onClick={() => addPlain(product, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>
                     </div>
-                  ) : <button type="button" aria-label={`Chọn ${product.name}`} onClick={() => change(product.id, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>}
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      {quantity ? <span className="rounded-full bg-teal-50 px-2 text-sm font-bold text-teal-800">{quantity}</span> : null}
+                      <button type="button" aria-label={`Chọn ${product.name}`} onClick={() => addPlain(product, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>
+                    </div>
+                  )}
                 </div>
               </div>
             </li>
@@ -140,14 +157,14 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
             </div>
             <ul className="grid gap-3">
               {lines.map((line) => (
-                <li key={line.product.id} className="rounded-lg border border-slate-200 p-3">
+                <li key={line.key} className="rounded-lg border border-slate-200 p-3">
                   <div className="flex items-center gap-2">
-                    <p className="flex-1 font-semibold">{line.product.name}</p>
-                    <button type="button" aria-label={`Bớt ${line.product.name}`} onClick={() => change(line.product.id, -1)} className="grid size-8 place-items-center rounded-full border border-slate-300"><Minus className="size-4" /></button>
+                    <p className="flex-1 font-semibold">{line.product.name}{line.label ? <span className="block text-xs font-normal text-teal-800">{line.label}</span> : null}</p>
+                    <button type="button" aria-label={`Bớt ${line.product.name}`} onClick={() => change(line.key, -1)} className="grid size-8 place-items-center rounded-full border border-slate-300"><Minus className="size-4" /></button>
                     <span className="w-5 text-center font-bold">{line.quantity}</span>
-                    <button type="button" aria-label={`Thêm ${line.product.name}`} onClick={() => change(line.product.id, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>
+                    <button type="button" aria-label={`Thêm ${line.product.name}`} onClick={() => change(line.key, 1)} className="grid size-8 place-items-center rounded-full bg-teal-700 text-white"><Plus className="size-4" /></button>
                   </div>
-                  <input className="mt-2 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm" value={line.note} maxLength={120} onChange={(event) => setNote(line.product.id, event.target.value)} placeholder="Ghi chú: ít đá, không hành..." aria-label={`Ghi chú ${line.product.name}`} />
+                  <input className="mt-2 h-9 w-full rounded-lg border border-slate-200 px-3 text-sm" value={line.note} maxLength={120} onChange={(event) => setNote(line.key, event.target.value)} placeholder="Ghi chú: ít đá, không hành..." aria-label={`Ghi chú ${line.product.name}`} />
                 </li>
               ))}
             </ul>
@@ -158,6 +175,51 @@ export function QrOrderClient({ token, storeName, tableName, areaName, products,
           </div>
         </div>
       ) : null}
+      {picking ? (
+        <OptionSheet
+          product={picking}
+          onClose={() => setPicking(null)}
+          onAdd={(picked) => {
+            const optionIds = [...picked.optionIds].sort();
+            change(`${picking.id}|${optionIds.join(",")}`, 1, { productId: picking.id, optionIds, label: picked.label, extra: picked.extra });
+            setPicking(null);
+          }}
+        />
+      ) : null}
     </main>
+  );
+}
+
+function OptionSheet({ product, onClose, onAdd }: { product: Product; onClose: () => void; onAdd: (picked: { optionIds: string[]; label: string; extra: number }) => void }) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const chosen = product.optionGroups.flatMap((group) => group.options).filter((option) => picked.includes(option.id));
+  const extra = chosen.reduce((sum, option) => sum + option.price, 0);
+  function toggle(group: OptionGroup, id: string) {
+    setPicked((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      return [...(group.multiple ? current : current.filter((item) => !group.options.some((option) => option.id === item))), id];
+    });
+  }
+  return (
+    <div className="fixed inset-0 z-40 flex items-end bg-slate-950/40" role="dialog" aria-modal="true" aria-label={`Tùy chọn ${product.name}`}>
+      <div className="mx-auto max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl bg-white p-4">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-lg font-bold">{product.name}</h2>
+          <button type="button" aria-label="Đóng" onClick={onClose} className="grid size-9 place-items-center rounded-full hover:bg-slate-100"><X className="size-5" /></button>
+        </div>
+        {product.optionGroups.map((group) => (
+          <section key={group.id} className="mb-4">
+            <h3 className="mb-2 font-semibold">{group.name} <span className="text-xs font-normal text-slate-500">{group.multiple ? "chọn nhiều" : "chọn một"}</span></h3>
+            <div className="flex flex-wrap gap-2">
+              {group.options.map((option) => {
+                const active = picked.includes(option.id);
+                return <button key={option.id} type="button" aria-pressed={active} onClick={() => toggle(group, option.id)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${active ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300 bg-white"}`}>{option.name}{option.price ? ` +${money(option.price)}` : ""}</button>;
+              })}
+            </div>
+          </section>
+        ))}
+        <button type="button" onClick={() => onAdd({ optionIds: picked, label: chosen.map((option) => (option.price ? `${option.name} +${money(option.price)}` : option.name)).join(", "), extra })} className="w-full rounded-xl bg-teal-700 py-3 text-base font-bold text-white">Thêm vào giỏ · {money(product.price + extra)}</button>
+      </div>
+    </div>
   );
 }

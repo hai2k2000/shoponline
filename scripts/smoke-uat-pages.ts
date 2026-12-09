@@ -49,6 +49,7 @@ async function main() {
   const adminPages: Array<[string, string]> = [
     ["/admin/dashboard", "Dashboard điều hành"],
     ["/admin/products", "Sản phẩm"],
+    ["/admin/dish-options", "Ghi chú món (Tùy chọn)"],
     ["/admin/categories", "Danh mục"],
     ["/admin/inventory", "Kho hàng"],
     ["/admin/orders", "Đơn hàng"],

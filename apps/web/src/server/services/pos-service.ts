@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { exportAvailableStock } from "@/server/services/inventory-service";
+import { resolveDishOptions } from "@/server/services/dish-option-service";
 import { expandStockLines, stockPlans } from "@/server/services/recipe-service";
 import { priceBookForSale } from "@/server/services/catalog-advanced-service";
 import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/services/loyalty-service";
@@ -18,7 +19,17 @@ export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
 export type PosSaleInput = {
   /** quantity is in the chosen unit (unitId), or the base unit when unitId is empty. */
-  items: Array<{ productId: string; quantity: number; unitId?: string | null; /** Server-side only (phiếu gọi món): giá đã chốt lúc gọi món. */ price?: number | null }>;
+  items: Array<{
+    productId: string;
+    quantity: number;
+    unitId?: string | null;
+    /** Ghi chú món (Tùy chọn) chọn tại quầy; giá thêm lấy từ DB. */
+    optionIds?: string[] | null;
+    /** Server-side only (phiếu gọi món): giá đã chốt lúc gọi món. */
+    price?: number | null;
+    /** Server-side only (phiếu gọi món): tùy chọn và ghi chú đã chốt. */
+    note?: string | null;
+  }>;
   /** Bảng giá áp dụng; empty = giá bán chung. */
   priceBookId?: string | null;
   /** Chi nhánh đang làm việc (dùng khi chưa mở ca; có ca thì theo chi nhánh của ca). */
@@ -43,7 +54,7 @@ export type PosSaleResult = {
   orderCode: string;
   createdAt: string;
   customerName: string | null;
-  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number }>;
+  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
   priceBookName: string | null;
   subtotal: number;
   discount: number;
@@ -65,11 +76,13 @@ const MAX_LINES = 200;
  * stock is exported immediately and the payment is recorded in the same transaction.
  */
 export async function createPosSale(tx: Prisma.TransactionClient, input: PosSaleInput, userId: string): Promise<PosSaleResult> {
-  const quantities = new Map<string, { productId: string; unitId: string | null; quantity: number; fixedAmount: number | null }>();
+  const quantities = new Map<string, { productId: string; unitId: string | null; quantity: number; fixedAmount: number | null; optionIds: string[]; note: string | null }>();
   for (const item of input.items) {
     if (!item.productId || !Number.isInteger(item.quantity) || item.quantity <= 0) throw new AdminFormError("VALIDATION_ERROR", "Số lượng hàng không hợp lệ.");
     if (item.price != null && !(item.price >= 0)) throw new AdminFormError("VALIDATION_ERROR", "Giá hàng không hợp lệ.");
-    const key = `${item.productId}:${item.unitId || ""}`;
+    const optionIds = [...new Set(item.optionIds || [])].sort();
+    const note = item.note?.trim() || null;
+    const key = `${item.productId}:${item.unitId || ""}:${optionIds.join(",")}:${note || ""}`;
     const current = quantities.get(key);
     const fixed = item.price != null ? item.price * item.quantity : null;
     quantities.set(key, {
@@ -77,6 +90,8 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       unitId: item.unitId || null,
       quantity: (current?.quantity || 0) + item.quantity,
       fixedAmount: current && current.fixedAmount === null ? null : fixed === null ? null : (current?.fixedAmount || 0) + fixed,
+      optionIds,
+      note,
     });
   }
   if (!quantities.size) throw new AdminFormError("VALIDATION_ERROR", "Chưa có hàng trong đơn.");
@@ -94,13 +109,20 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   const plans = await stockPlans(tx, productIds);
   const priceBook = input.priceBookId ? await priceBookForSale(tx, input.priceBookId, customer?.groupId ?? null) : null;
 
-  const lines = [...quantities.values()].map((entry) => {
+  // Ghi chú món chọn tại quầy: giá thêm và nhãn lấy từ DB (dòng phiếu gọi món đã chốt giá và ghi chú).
+  const picked = new Map<string, { extra: number; label: string | null }>();
+  for (const [key, entry] of quantities) {
+    if (entry.optionIds.length && entry.fixedAmount === null) picked.set(key, await resolveDishOptions(tx, productById.get(entry.productId)!, entry.optionIds));
+  }
+
+  const lines = [...quantities.entries()].map(([key, entry]) => {
     const product = productById.get(entry.productId)!;
+    const options = picked.get(key);
     const unit = entry.unitId ? product.units.find((candidate) => candidate.id === entry.unitId) : null;
     if (entry.unitId && !unit) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn vị tính của ${product.name} không còn tồn tại.`);
     const conversion = unit?.conversion ?? 1;
     const basePrice = priceBook?.prices.get(product.id) ?? Number(product.promotionPrice || product.salePrice);
-    const unitPrice = entry.fixedAmount !== null ? entry.fixedAmount / entry.quantity : unit ? Number(unit.salePrice) : basePrice;
+    const unitPrice = entry.fixedAmount !== null ? entry.fixedAmount / entry.quantity : (unit ? Number(unit.salePrice) : basePrice) + (options?.extra || 0);
     const total = unitPrice * entry.quantity;
     const baseQuantity = entry.quantity * conversion;
     return {
@@ -113,6 +135,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       salePrice: total / baseQuantity,
       costPrice: plans.get(product.id)?.unitCost ?? Number(product.costPrice),
       components: plans.get(product.id)?.components ?? null,
+      note: [options?.label, entry.note].filter(Boolean).join(" · ") || null,
       total,
     };
   });
@@ -172,7 +195,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       priceBookId: priceBook?.id ?? null,
       note: input.note,
       items: {
-        create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total, unitName: line.unitName, unitQuantity: line.unitQuantity, unitConversion: line.conversion, stockComponents: line.components ?? undefined })),
+        create: lines.map((line) => ({ productId: line.product.id, productName: line.product.name, sku: line.product.sku, quantity: line.quantity, costPrice: line.costPrice, salePrice: line.salePrice, total: line.total, unitName: line.unitName, unitQuantity: line.unitQuantity, unitConversion: line.conversion, stockComponents: line.components ?? undefined, note: line.note })),
       },
     },
   });
@@ -205,7 +228,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     orderCode: code,
     createdAt: order.createdAt.toISOString(),
     customerName: customer?.name ?? null,
-    items: lines.map((line) => ({ name: line.product.name, sku: line.product.sku, quantity: line.unitQuantity, unit: line.unitName, price: line.unitPrice, total: line.total })),
+    items: lines.map((line) => ({ name: line.product.name, sku: line.product.sku, quantity: line.unitQuantity, unit: line.unitName, price: line.unitPrice, total: line.total, note: line.note })),
     priceBookName: priceBook?.name ?? null,
     subtotal,
     discount,

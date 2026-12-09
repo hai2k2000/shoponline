@@ -19,6 +19,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/dashboard", title: "Dashboard điều hành", requireText: ["Doanh thu", "Đơn hàng"] },
   { path: "/admin/orders", title: "Đơn hàng", table: true, createText: "Tạo đơn hàng" },
   { path: "/admin/products", title: "Sản phẩm", table: true, createText: "Tạo sản phẩm" },
+  { path: "/admin/dish-options", title: "Ghi chú món (Tùy chọn)", table: true },
   { path: "/admin/categories", title: "Quản lý danh mục", table: true, createText: "Tạo danh mục" },
   { path: "/admin/inventory", title: "Kho hàng", table: true },
   { path: "/admin/customers", title: "Khách hàng", table: true, createText: "Tạo khách hàng" },
