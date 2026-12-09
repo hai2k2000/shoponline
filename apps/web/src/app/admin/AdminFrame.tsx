@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
+import { Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 
 type AdminUser = { name: string; email: string; role: string } | null;
@@ -77,6 +77,7 @@ const navGroups: NavGroup[] = [
       { label: "Lịch làm việc", href: "/admin/staff/schedule", icon: CalendarDays, permission: "users:read" },
       { label: "Chấm công", href: "/admin/staff/timesheet", icon: Fingerprint, permission: "users:read" },
       { label: "Bảng lương", href: "/admin/staff/payroll", icon: Banknote, permission: "finance:read" },
+      { label: "Bảng hoa hồng", href: "/admin/staff/commissions", icon: Percent, permission: "users:read" },
     ],
   },
   {

@@ -18,8 +18,8 @@ export function StaffReportClient({ rows, filters, ranges, branches }: { rows: S
   const total = visible.reduce((sum, row) => ({ orders: sum.orders + row.orders, net: sum.net + row.netSales, returns: sum.returns + row.returns, commission: sum.commission + row.commission }), { orders: 0, net: 0, returns: 0, commission: 0 });
 
   function exportCsv() {
-    const header = ["Nhân viên", "Vai trò", "Số đơn", "Doanh thu", "Trả hàng", "Doanh thu thuần", "% hoa hồng", "Hoa hồng"];
-    const body = visible.map((row) => [row.name, ROLE[row.role] || row.role, row.orders, row.grossSales, row.returns, row.netSales, row.commissionPercent, row.commission]);
+    const header = ["Nhân viên", "Vai trò", "Số đơn", "Doanh thu", "Trả hàng", "Doanh thu thuần", "Mức hoa hồng", "Hoa hồng"];
+    const body = visible.map((row) => [row.name, ROLE[row.role] || row.role, row.orders, row.grossSales, row.returns, row.netSales, row.commissionTable || `${row.commissionPercent}%`, row.commission]);
     const csv = [header, ...body].map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([`﻿${csv}`], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -34,7 +34,7 @@ export function StaffReportClient({ rows, filters, ranges, branches }: { rows: S
       <PageHeader
         eyebrow="Admin / Báo cáo / Nhân viên"
         title="Báo cáo nhân viên"
-        description="Doanh số và hoa hồng theo nhân viên bán. Tính trên đơn hoàn thành (tiền hàng trừ giảm giá, không gồm phí giao), trừ tiền đã hoàn trả. % hoa hồng đặt ở Quản lý người dùng."
+        description="Doanh số và hoa hồng theo nhân viên bán. Tính trên đơn hoàn thành (tiền hàng trừ giảm giá, không gồm phí giao), trừ tiền đã hoàn trả. Hoa hồng theo bảng hoa hồng của nhân viên (Nhân viên › Bảng hoa hồng), nếu không có thì theo % đặt ở Quản lý người dùng."
         action={<button type="button" onClick={exportCsv} className="inline-flex min-h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-sm font-semibold hover:bg-slate-50"><Download className="size-4" />Xuất CSV</button>}
       />
       <RangeFilter ranges={ranges} range={filters.range} from={filters.from} to={filters.to}><BranchSelect branches={branches} value={filters.branch} /></RangeFilter>
@@ -50,7 +50,7 @@ export function StaffReportClient({ rows, filters, ranges, branches }: { rows: S
       </FilterBar>
       <DataPanel>
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Nhân viên</th><th className="px-4 py-3 text-right">Số đơn</th><th className="px-4 py-3 text-right">Doanh thu</th><th className="px-4 py-3 text-right">Trả hàng</th><th className="px-4 py-3 text-right">Doanh thu thuần</th><th className="px-4 py-3 text-right">% hoa hồng</th><th className="px-4 py-3 text-right">Hoa hồng</th></tr></thead>
+          <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Nhân viên</th><th className="px-4 py-3 text-right">Số đơn</th><th className="px-4 py-3 text-right">Doanh thu</th><th className="px-4 py-3 text-right">Trả hàng</th><th className="px-4 py-3 text-right">Doanh thu thuần</th><th className="px-4 py-3 text-right">Mức hoa hồng</th><th className="px-4 py-3 text-right">Hoa hồng</th></tr></thead>
           <tbody>
             {visible.map((row) => (
               <tr key={row.userId} className="border-t border-slate-100">
@@ -59,7 +59,7 @@ export function StaffReportClient({ rows, filters, ranges, branches }: { rows: S
                 <td className="px-4 py-3 text-right">{money(row.grossSales)}</td>
                 <td className="px-4 py-3 text-right">{row.returns ? `-${money(row.returns)}` : "0"}</td>
                 <td className="px-4 py-3 text-right font-semibold">{money(row.netSales)}</td>
-                <td className="px-4 py-3 text-right">{row.commissionPercent}%</td>
+                <td className="px-4 py-3 text-right">{row.commissionTable ? <span className="rounded bg-violet-50 px-1.5 py-0.5 text-violet-700">{row.commissionTable}</span> : `${row.commissionPercent}%`}</td>
                 <td className="px-4 py-3 text-right font-semibold text-teal-700">{money(row.commission)}</td>
               </tr>
             ))}
