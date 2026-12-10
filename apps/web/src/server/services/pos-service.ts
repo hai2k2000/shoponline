@@ -9,6 +9,8 @@ import { earnOrderPoints, loyaltySettings, redeemPoints } from "@/server/service
 import { orderCode } from "@/server/services/order-service";
 import { enqueueEventMessage, orderMessageVariables } from "@/server/services/messaging-service";
 import { currentShift } from "@/server/services/staff-service";
+import { applyPromotions, PromotionError, type AppliedPromotion } from "@/server/services/promotion-engine";
+import { loadSalePromotions, recordSalePromotions } from "@/server/services/promotion-service";
 
 export const POS_PAYMENT_METHODS = [
   { value: "CASH", label: "Tiền mặt" },
@@ -24,6 +26,8 @@ export const NON_CASH_METHODS = ["DEPOSIT", "EXCHANGE"];
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
 export type PosSaleInput = {
+  promotionIds?: string[] | null;
+  voucherCode?: string | null;
   /** quantity is in the chosen unit (unitId), or the base unit when unitId is empty. */
   items: Array<{
     productId: string;
@@ -63,11 +67,12 @@ export type PosSaleInput = {
 };
 
 export type PosSaleResult = {
+  promotions: AppliedPromotion[];
   orderId: string;
   orderCode: string;
   createdAt: string;
   customerName: string | null;
-  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
+  items: Array<{ productId: string; baseQuantity: number; name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
   priceBookName: string | null;
   subtotal: number;
   discount: number;
@@ -92,7 +97,7 @@ const MAX_LINES = 200;
  * Bán tại quầy (POS): the customer takes the goods now, so the order is created COMPLETED,
  * stock is exported immediately and the payment is recorded in the same transaction.
  */
-export async function createPosSale(tx: Prisma.TransactionClient, input: PosSaleInput, userId: string): Promise<PosSaleResult> {
+export async function preparePosCart(tx: Prisma.TransactionClient, input: Pick<PosSaleInput, "items" | "customerId" | "priceBookId">) {
   const quantities = new Map<string, { productId: string; unitId: string | null; quantity: number; fixedAmount: number | null; optionIds: string[]; note: string | null }>();
   for (const item of input.items) {
     if (!item.productId || !Number.isInteger(item.quantity) || item.quantity <= 0) throw new AdminFormError("VALIDATION_ERROR", "Số lượng hàng không hợp lệ.");
@@ -115,7 +120,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (quantities.size > MAX_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_LINES} mặt hàng mỗi đơn.`);
 
   const productIds = [...new Set([...quantities.values()].map((entry) => entry.productId))];
-  const products = await tx.product.findMany({ where: { id: { in: productIds } }, include: { units: true } });
+  const products = await tx.product.findMany({ where: { id: { in: productIds } }, include: { units: true, parent: { select: { categoryId: true, brandId: true } } } });
   if (products.length !== productIds.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không còn tồn tại.");
   const inactive = products.find((product) => product.status === "ARCHIVED" || product.status === "DRAFT");
   if (inactive) throw new AdminFormError("BUSINESS_RULE_ERROR", `Hàng ${inactive.name} đang ngừng kinh doanh.`);
@@ -144,9 +149,11 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     const conversion = unit?.conversion ?? 1;
     const basePrice = priceBook?.prices.get(product.id) ?? Number(product.promotionPrice || product.salePrice);
     const unitPrice = entry.fixedAmount !== null ? entry.fixedAmount / entry.quantity : (unit ? Number(unit.salePrice) : basePrice) + (options?.extra || 0);
-    const total = unitPrice * entry.quantity;
+    const total = Math.round(unitPrice * entry.quantity);
     const baseQuantity = entry.quantity * conversion;
     return {
+      key,
+      fixedPrice: entry.fixedAmount !== null,
       product,
       unitName: unit?.name ?? product.unit,
       unitQuantity: entry.quantity,
@@ -160,19 +167,48 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       total,
     };
   });
+  return { lines, customer, priceBook, productById };
+}
+
+export async function createPosSale(tx: Prisma.TransactionClient, input: PosSaleInput, userId: string): Promise<PosSaleResult> {
+  const { lines, customer, priceBook, productById } = await preparePosCart(tx, input);
+  const shift = await currentShift(tx, userId);
+  const saleBranchId = input.fixedBranchId ?? shift?.branchId ?? input.branchId ?? null;
+  const loaded = await loadSalePromotions(tx, input.voucherCode);
+  const cart = promotionCart(lines, { now: new Date(), branchId: saleBranchId, customerGroupId: customer?.groupId ?? null });
+  let applied;
+  try { applied = applyPromotions(cart, loaded.promotions, input.promotionIds ?? [], loaded.voucher); }
+  catch (error) { if (error instanceof PromotionError) throw new AdminFormError("BUSINESS_RULE_ERROR", error.message); throw error; }
+  for (const line of lines) {
+    const reduction = applied.lineDiscounts[line.key] ?? 0;
+    line.total -= reduction;
+    line.salePrice = line.total / line.quantity;
+    line.unitPrice = line.total / line.unitQuantity;
+  }
+  if (applied.gifts.length) {
+    const giftIds = [...new Set(applied.gifts.map(g => g.productId))];
+    const gifts = await tx.product.findMany({ where: { id: { in: giftIds } }, include: { units: true, parent: { select: { categoryId: true, brandId: true } } } });
+    const plans = await stockPlans(tx, giftIds);
+    for (const gift of applied.gifts) {
+      const product = gifts.find(p => p.id === gift.productId);
+      if (!product || product.status === "ARCHIVED" || product.status === "DRAFT" || product.soldOutAt) throw new AdminFormError("BUSINESS_RULE_ERROR", `Hàng tặng ${product?.name ?? ""} không còn khả dụng.`);
+      productById.set(product.id, product);
+      lines.push({ key: `gift:${gift.promotionId}`, fixedPrice: true, product, unitName: product.unit, unitQuantity: gift.quantity, conversion: 1, quantity: gift.quantity, unitPrice: 0, salePrice: 0, costPrice: plans.get(product.id)?.unitCost ?? Number(product.costPrice), components: plans.get(product.id)?.components ?? null, note: gift.note, total: 0 });
+    }
+  }
   const subtotal = lines.reduce((sum, line) => sum + line.total, 0);
-  const manualDiscount = Math.min(Math.max(0, Math.round(input.discount || 0)), subtotal);
+  const manualDiscount = Math.min(Math.max(0, Math.round(input.discount || 0)), subtotal - applied.invoiceDiscount);
   const pointsUsed = Math.max(0, Math.floor(input.pointsUsed || 0));
   const settings = await loyaltySettings(tx);
   if (pointsUsed > 0) {
     if (!customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chọn khách hàng để dùng điểm.");
     if (!settings.enabled) throw new AdminFormError("BUSINESS_RULE_ERROR", "Cửa hàng chưa bật tích điểm.");
     if (pointsUsed > customer.points) throw new AdminFormError("BUSINESS_RULE_ERROR", `Khách chỉ còn ${customer.points} điểm.`);
-    const maxPoints = Math.floor((subtotal - manualDiscount) / settings.pointValue);
+    const maxPoints = Math.floor((subtotal - applied.invoiceDiscount - manualDiscount) / settings.pointValue);
     if (pointsUsed > maxPoints) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn này dùng tối đa ${maxPoints} điểm.`);
   }
   const pointsDiscount = pointsUsed * settings.pointValue;
-  const discount = manualDiscount + pointsDiscount;
+  const discount = applied.invoiceDiscount + manualDiscount + pointsDiscount;
   const surcharges = await resolveSurcharges(tx, input.surchargeIds, subtotal - discount);
   const otherFees = surcharges.reduce((sum, line) => sum + line.amount, 0);
   const total = subtotal - discount + otherFees;
@@ -188,8 +224,6 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
 
   const code = orderCode();
   if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
-  const shift = await currentShift(tx, userId);
-  const saleBranchId = input.fixedBranchId ?? shift?.branchId ?? input.branchId ?? null;
   // Món chế biến trừ nguyên liệu theo định lượng; dịch vụ không trừ kho.
   for (const row of expandStockLines(lines.map((line) => ({ productId: line.product.id, quantity: line.quantity, components: line.components })))) {
     try {
@@ -227,6 +261,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     },
   });
 
+  await recordSalePromotions(tx, order.id, applied.orderPromotions, userId);
   if (prepaid > 0) {
     // Tiền cọc đã vào sổ quỹ lúc thu cọc: phương thức DEPOSIT không tính lại vào sổ quỹ.
     await tx.paymentTransaction.create({
@@ -257,11 +292,12 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   if (customer) await enqueueEventMessage(tx, "ORDER_COMPLETED", { customerId: customer.id, orderId: order.id, dedupeKey: `ORDER_COMPLETED:${order.id}`, variables: orderMessageVariables({ customerName: customer.name, orderCode: code, total, points: customerPoints }), userId });
 
   return {
+    promotions: applied.orderPromotions,
     orderId: order.id,
     orderCode: code,
     createdAt: order.createdAt.toISOString(),
     customerName: customer?.name ?? null,
-    items: lines.map((line) => ({ name: line.product.name, sku: line.product.sku, quantity: line.unitQuantity, unit: line.unitName, price: line.unitPrice, total: line.total, note: line.note })),
+    items: lines.map((line) => ({ productId: line.product.id, baseQuantity: line.quantity, name: line.product.name, sku: line.product.sku, quantity: line.unitQuantity, unit: line.unitName, price: line.unitPrice, total: line.total, note: line.note })),
     priceBookName: priceBook?.name ?? null,
     subtotal,
     discount,
@@ -277,5 +313,12 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     debt,
     change: input.paymentMethod === "CASH" ? Math.max(0, cashReceived - paid) : 0,
     paymentMethod: input.paymentMethod,
+  };
+}
+
+export function promotionCart(lines: Awaited<ReturnType<typeof preparePosCart>>["lines"], context: { now: Date; branchId: string | null; customerGroupId: string | null }) {
+  return {
+    context: { ...context, subtotal: lines.reduce((sum, line) => sum + line.total, 0) },
+    lines: lines.map(line => ({ key: line.key, productId: line.product.id, parentId: line.product.parentId, categoryId: line.product.categoryId, brandId: line.product.brandId, parentCategoryId: line.product.parent?.categoryId, parentBrandId: line.product.parent?.brandId, quantity: line.quantity, unitPrice: line.salePrice, fixedPrice: line.fixedPrice })),
   };
 }

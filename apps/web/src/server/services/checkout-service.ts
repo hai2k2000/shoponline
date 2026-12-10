@@ -136,12 +136,14 @@ export async function createPublicCheckoutOrder(tx: Prisma.TransactionClient, in
     const now = new Date();
     const promotion = await tx.promotion.findUnique({ where: { code: couponCode } });
     if (!promotion || promotion.status !== "ACTIVE") throw new CheckoutError("Mã giảm giá không hợp lệ.");
+    if (promotion.kind !== "INVOICE" || promotion.timeFrom !== null || promotion.timeTo !== null || promotion.weekdays.length || promotion.branchIds.length || promotion.customerGroupIds.length) throw new CheckoutError("Chương trình này áp dụng tại quầy.");
     if (promotion.startsAt && promotion.startsAt > now) throw new CheckoutError("Mã giảm giá chưa bắt đầu.");
     if (promotion.endsAt && promotion.endsAt < now) throw new CheckoutError("Mã giảm giá đã hết hạn.");
     if (promotion.usageLimit != null && promotion.usedCount >= promotion.usageLimit) throw new CheckoutError("Mã giảm giá đã hết lượt sử dụng.");
     discount = calcDiscount(promotion, subtotal);
     if (discount <= 0) throw new CheckoutError("Đơn hàng chưa đủ điều kiện áp dụng mã giảm giá.");
-    await tx.promotion.update({ where: { id: promotion.id }, data: { usedCount: { increment: 1 } } });
+    const used = await tx.promotion.updateMany({ where: { id: promotion.id, status: "ACTIVE", OR: [{ usageLimit: null }, { usedCount: { lt: tx.promotion.fields.usageLimit } }] }, data: { usedCount: { increment: 1 } } });
+    if (!used.count) throw new CheckoutError("Mã giảm giá đã hết lượt sử dụng.");
   }
 
   const order = await tx.order.create({

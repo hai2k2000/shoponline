@@ -36,7 +36,9 @@ export async function GET(request: NextRequest) {
     prisma.printTemplate.findMany({ where: { type }, orderBy: [{ isDefault: "desc" }, { name: "asc" }], select: { id: true, name: true } }),
   ]);
   const paper = paperSize(template.paperSize);
-  const body = renderTemplate(template.content, loaded.data);
+  const promotions = type === "ORDER" ? await prisma.orderPromotion.findMany({ where: { orderId: id }, orderBy: { createdAt: "asc" } }) : [];
+  const promotionDetails = promotions.length ? `<section><h3>Khuyến mại</h3>${promotions.map(p => `<p>${escapeHtml(p.name)}${p.kind === "BUY_X_GET_Y" ? " (giá trị quà tặng)" : " (đã áp dụng)"}: ${new Intl.NumberFormat("vi-VN").format(Number(p.amount))} đ</p>`).join("")}</section>` : "";
+  const body = renderTemplate(template.content, loaded.data) + promotionDetails;
   const nonce = randomBytes(16).toString("base64");
   const autoPrint = params.get("auto") !== "0";
   const base = `/api/admin/print?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`;
