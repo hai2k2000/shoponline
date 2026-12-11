@@ -10,11 +10,14 @@ export default async function PromotionsPage() {
   await requireAdminPageUser("promotions:read", "/admin/promotions");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const rows = await prisma.promotion.findMany({ orderBy: { updatedAt: "desc" } });
+  const [rows, products, categories, brands, branches, customerGroups] = await Promise.all([prisma.promotion.findMany({ orderBy: { updatedAt: "desc" } }), prisma.product.findMany({ where: { status: { notIn: ["ARCHIVED", "DRAFT"] } }, select: { id: true, name: true } }), prisma.category.findMany({ select: { id: true, name: true } }), prisma.brand.findMany({ select: { id: true, name: true } }), prisma.branch.findMany({ select: { id: true, name: true } }), prisma.customerGroup.findMany({ select: { id: true, name: true } })]);
   return (
     <PromotionsClient
       sessionToken={sessionToken}
+      options={{ products, categories, brands, branches, customerGroups }}
       rows={rows.map((row) => ({
+        ...row,
+        tiers: Array.isArray(row.tiers) ? row.tiers as { minQuantity: number; percent: number }[] : null,
         id: row.id,
         code: row.code,
         name: row.name,

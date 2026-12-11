@@ -48,6 +48,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/reports/products", title: "Báo cáo hàng hóa", requireText: ["Mối quan tâm", "Xuất file"] },
   { path: "/admin/reports/products?view=stock", title: "Báo cáo hàng hóa", requireText: ["Tồn đầu kỳ", "Xuất file"] },
   { path: "/admin/reports/channels", title: "Báo cáo kênh bán hàng", requireText: ["Kênh bán", "Xuất file"] },
+  { path: "/admin/reports/promotions", title: "Báo cáo khuyến mại", table: true },
   { path: "/admin/reports/cancelled-dishes", title: "Báo cáo hủy món", requireText: ["Theo lý do", "Chi tiết món hủy"] },
   { path: "/admin/products/attributes", title: "Thuộc tính và thương hiệu", requireText: ["Thuộc tính", "Thương hiệu"] },
   { path: "/admin/customer-orders", title: "Đặt hàng", requireText: ["Tìm kiếm", "Đang giữ hàng"] },

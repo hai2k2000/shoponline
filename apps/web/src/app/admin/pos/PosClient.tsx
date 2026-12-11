@@ -1,10 +1,12 @@
 "use client";
 
+import { PromotionPicker, type PromotionPreview } from "./PromotionPicker";
+import type { AppliedPromotion } from "@/server/services/promotion-engine";
 import { printHref } from "@/lib/print-templates";
 
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Banknote, ClipboardList, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
 import { ShiftControl } from "./ShiftControl";
@@ -20,11 +22,12 @@ type CartLine = { productId: string; unitId: string | null; quantity: number; op
 type Loyalty = { enabled: boolean; pointValue: number };
 type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type Sale = {
+  promotions?: AppliedPromotion[];
   orderId: string;
   orderCode: string;
   createdAt: string;
   customerName: string | null;
-  items: Array<{ name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
+  items: Array<{ productId: string; baseQuantity: number; name: string; sku: string; quantity: number; unit: string; price: number; total: number; note?: string | null }>;
   priceBookName: string | null;
   subtotal: number;
   discount: number;
@@ -72,6 +75,11 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [customerOpen, setCustomerOpen] = useState(false);
+  const [promotionIds, setPromotionIds] = useState<string[]>([]);
+  const [voucherCode, setVoucherCode] = useState("");
+  const [promotionPreview, setPromotionPreview] = useState<PromotionPreview | null>(null);
+  const [promotionError, setPromotionError] = useState("");
+  const [previewPayload, setPreviewPayload] = useState("");
   const [discount, setDiscount] = useState(0);
   const [surchargeIds, setSurchargeIds] = useState<string[]>(() => surcharges.filter((item) => item.autoApply).map((item) => item.id));
   const [groupDiscountOn, setGroupDiscountOn] = useState(false);
@@ -125,16 +133,21 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     })
     .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const subtotal = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+  const rawSubtotal = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+  const promotionPayload = JSON.stringify({ items: cart.map(({ productId, unitId, quantity, optionIds }) => ({ productId, unitId, quantity, optionIds })), customerId, priceBookId: priceBook?.id || null, customerOrderId: fromOrder?.id ?? null, promotionIds, voucherCode });
+  const previewCurrent = promotionPayload === previewPayload;
+  const promotionSaving = previewCurrent ? (promotionPreview?.invoiceDiscount ?? 0) : 0;
+  const subtotal = rawSubtotal - (previewCurrent ? promotionPreview?.itemDiscount ?? 0 : 0);
+  const receivePromotionPreview = useCallback((preview: PromotionPreview | null, message: string) => { setPromotionPreview(preview); setPromotionError(message); setPreviewPayload(promotionPayload); }, [promotionPayload]);
   const groupDiscount = groupDiscountOn && customer?.groupDiscount ? Math.round((subtotal * customer.groupDiscount) / 100) : 0;
-  const appliedDiscount = Math.min(Math.max(0, groupDiscountOn ? groupDiscount : discount), subtotal);
+  const appliedDiscount = Math.min(Math.max(0, groupDiscountOn ? groupDiscount : discount), subtotal - promotionSaving);
   const canUsePoints = loyalty.enabled && !!customer && customer.points > 0;
-  const maxPoints = canUsePoints ? Math.min(customer!.points, Math.floor((subtotal - appliedDiscount) / loyalty.pointValue)) : 0;
+  const maxPoints = canUsePoints ? Math.min(customer!.points, Math.floor((subtotal - promotionSaving - appliedDiscount) / loyalty.pointValue)) : 0;
   const pointsUsed = Math.min(pointsToUse, maxPoints);
   const pointsDiscount = pointsUsed * loyalty.pointValue;
-  const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ ...item, amount: surchargeAmount(item, subtotal - appliedDiscount - pointsDiscount) })).filter((item) => item.amount > 0);
+  const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ ...item, amount: surchargeAmount(item, subtotal - promotionSaving - appliedDiscount - pointsDiscount) })).filter((item) => item.amount > 0);
   const otherFees = lines.length ? feeLines.reduce((sum, item) => sum + item.amount, 0) : 0;
-  const total = subtotal - appliedDiscount - pointsDiscount + otherFees;
+  const total = subtotal - promotionSaving - appliedDiscount - pointsDiscount + otherFees;
   /** Đổi hàng: tiền hàng trả trừ vào hóa đơn mới; phần dư trả lại khách. */
   const exchangeCredit = exchange ? Math.min(exchange.refund, total) : 0;
   const exchangeBack = exchange ? exchange.refund - exchangeCredit : 0;
@@ -245,6 +258,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     setFromOrder(null);
     setCart([]);
     setDiscount(0);
+    setPromotionIds([]); setVoucherCode(""); setPromotionPreview(null);
   }
 
   function cancelExchange() {
@@ -253,6 +267,11 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   }
 
   function resetSale() {
+    setPromotionIds([]);
+    setVoucherCode("");
+    setPromotionPreview(null);
+    setPromotionError("");
+    setPreviewPayload("");
     setExchange(null);
     setFromOrder(null);
     setCart([]);
@@ -276,6 +295,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
 
   async function checkout() {
     if (submitting || !lines.length || shortCash) return;
+    if ((promotionIds.length || voucherCode) && (!previewCurrent || promotionError)) return setError(promotionError || "Đang tính lại khuyến mại, vui lòng chờ.");
     setSubmitting(true);
     setError("");
     try {
@@ -287,6 +307,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           priceBookId: priceBook?.id || null,
           customerId,
           discount: appliedDiscount,
+          promotionIds, voucherCode,
           pointsUsed,
           surchargeIds,
           paymentMethod: method,
@@ -304,7 +325,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         return;
       }
       const sold = new Map<string, number>();
-      for (const line of lines) sold.set(line.productId, (sold.get(line.productId) || 0) + line.quantity * line.conversion);
+      for (const line of data.sale.items) sold.set(line.productId, (sold.get(line.productId) || 0) + line.baseQuantity);
       setProducts((current) => current.map((product) => (sold.has(product.id) ? { ...product, available: product.available - sold.get(product.id)! } : product)));
       setSale({ ...data.sale, exchanged: data.exchanged ?? null });
       const soldTo = data.sale;
@@ -464,6 +485,9 @@ export function PosClient({ products: initialProducts, customers: initialCustome
 
           <div className="grid gap-2 border-t border-slate-100 p-3 text-sm">
             <Row label={`Tổng tiền hàng (${itemCount})`} value={money(subtotal)} />
+            <PromotionPicker payload={promotionPayload} selected={promotionIds} voucherCode={voucherCode} onSelect={setPromotionIds} onVoucher={setVoucherCode} onPreview={receivePromotionPreview} />
+            {previewCurrent && promotionPreview?.orderPromotions.map(p => <Row key={p.promotionId} label={p.name} value={`${money(p.amount)} \u0111`} />)}
+            {previewCurrent && promotionPreview?.gifts.map(g => <Row key={`${g.productId}:${g.note}`} label={`${g.note} · ${productById.get(g.productId)?.name ?? "Quà tặng"}`} value={`${g.quantity} × 0 đ`} />)}
             <label className="flex items-center justify-between gap-2"><span>Giảm giá{groupDiscountOn && customer?.groupDiscount ? <span className="ml-1 text-xs text-teal-700">(nhóm {customer.groupName} {customer.groupDiscount}%)</span> : null}</span><input value={(groupDiscountOn ? groupDiscount : discount) || ""} onChange={(event) => { setGroupDiscountOn(false); setDiscount(Number(event.target.value.replace(/\D/g, "")) || 0); }} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Giảm giá" /></label>
             {canUsePoints ? (
               <label className="flex items-center justify-between gap-2"><span>Dùng điểm <span className="text-xs text-slate-500">(có {customer!.points}, tối đa {maxPoints})</span></span><input value={pointsToUse || ""} onChange={(event) => setPointsToUse(Math.min(maxPoints, Number(event.target.value.replace(/\D/g, "")) || 0))} inputMode="numeric" placeholder="0" className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Dùng điểm" /></label>
@@ -520,7 +544,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú đơn hàng" className="h-8 rounded border border-slate-200 px-2" aria-label="Ghi chú đơn hàng" />
             {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
             {!exchange && !fromOrder ? <button type="button" onClick={() => setSaveOrderOpen(true)} disabled={!lines.length || submitting} className="h-10 rounded-md border border-teal-600 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"><ClipboardList className="mr-2 inline size-4" />Đặt hàng (giữ hàng, nhận cọc)</button> : null}
-            <button type="button" onClick={() => void checkout()} disabled={!lines.length || submitting || shortCash} className="mt-1 h-12 rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-base font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="button" onClick={() => void checkout()} disabled={!lines.length || submitting || shortCash || ((promotionIds.length > 0 || !!voucherCode) && (!previewCurrent || !!promotionError))} className="mt-1 h-12 rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-base font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
               {submitting ? "Đang tạo đơn..." : exchange ? `Đổi hàng (F9) · ${exchangeBack ? `trả khách ${money(exchangeBack)}` : money(payNow)}` : `Thanh toán (F9) · ${money(payNow)}`}
             </button>
           </div>
@@ -556,6 +580,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
           {sale.priceBookName ? <Row label="Bảng giá" value={sale.priceBookName} /> : null}
           <Row label="Tổng tiền hàng" value={money(sale.subtotal)} />
+          {sale.promotions?.map(p => <Row key={p.promotionId} label={p.name} value={money(p.amount)} />)}
           {sale.discount - sale.pointsDiscount ? <Row label="Giảm giá" value={`-${money(sale.discount - sale.pointsDiscount)}`} /> : null}
           {sale.pointsDiscount ? <Row label={`Dùng ${sale.pointsUsed} điểm`} value={`-${money(sale.pointsDiscount)}`} /> : null}
           {sale.surcharges.map((item) => <Row key={item.id} label={item.name} value={`+${money(item.amount)}`} />)}

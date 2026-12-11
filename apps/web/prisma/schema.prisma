@@ -158,6 +158,14 @@ enum DiscountType {
   FIXED
 }
 
+enum PromotionKind {
+  INVOICE
+  ITEM_DISCOUNT
+  BUY_X_GET_Y
+  QUANTITY_TIER
+  VOUCHER
+}
+
 enum DebtType {
   CUSTOMER
   SUPPLIER
@@ -531,6 +539,7 @@ model Product {
   usedIn           ProductComponent[]     @relation("ComponentUsedIn")
   optionGroups     DishOptionGroup[]      @relation("DishOptionGroupProducts")
   customerOrderItems CustomerOrderItem[]
+  giftPromotions     Promotion[]          @relation("PromotionGiftProduct")
 
   @@index([parentId])
 }
@@ -701,6 +710,8 @@ model Order {
   shipments     Shipment[]
   returns       ReturnRequest[]
   refunds       RefundTransaction[]
+  promotions    OrderPromotion[]
+  promotionVouchers PromotionVoucher[]
 }
 
 model PaymentTransaction {
@@ -872,6 +883,7 @@ model Promotion {
   code          String       @unique
   name          String
   description   String?
+  kind          PromotionKind @default(INVOICE)
   discountType  DiscountType @default(FIXED)
   discountValue Decimal      @default(0)
   minOrder      Decimal      @default(0)
@@ -881,8 +893,50 @@ model Promotion {
   startsAt      DateTime?
   endsAt        DateTime?
   status        RecordStatus @default(ACTIVE)
+  productIds    String[] @default([])
+  categoryIds   String[] @default([])
+  brandIds      String[] @default([])
+  buyQuantity   Int?
+  giftProductId String?
+  giftProduct   Product? @relation("PromotionGiftProduct", fields: [giftProductId], references: [id])
+  giftQuantity  Int?
+  tiers         Json?
+  timeFrom      Int?
+  timeTo        Int?
+  weekdays      Int[] @default([])
+  branchIds     String[] @default([])
+  customerGroupIds String[] @default([])
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
+  vouchers      PromotionVoucher[]
+  orderPromotions OrderPromotion[]
+}
+
+model PromotionVoucher {
+  id          String @id @default(cuid())
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id], onDelete: Cascade)
+  code        String @unique
+  usedAt      DateTime?
+  orderId     String?
+  order       Order? @relation(fields: [orderId], references: [id])
+  createdAt   DateTime @default(now())
+  @@index([promotionId])
+}
+
+model OrderPromotion {
+  id          String @id @default(cuid())
+  orderId     String
+  order       Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  promotionId String
+  promotion   Promotion @relation(fields: [promotionId], references: [id])
+  voucherId   String?
+  kind        PromotionKind
+  name        String
+  amount      Decimal
+  createdAt   DateTime @default(now())
+  @@index([orderId])
+  @@index([promotionId])
 }
 
 model Debt {
