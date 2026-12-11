@@ -107,6 +107,36 @@ enum OrderStatus {
   RETURNED
 }
 
+enum SalesChannelType {
+  SHOPEE
+  TIKTOK_SHOP
+  LAZADA
+  FACEBOOK
+}
+
+enum ChannelOrderStatus {
+  NEW
+  CONFIRMED
+  SHIPPING
+  COMPLETED
+  CANCELLED
+  RETURNED
+  FAILED
+}
+
+enum ChannelSyncAction {
+  STOCK_PUSH
+  ORDER_PULL
+  STATUS_UPDATE
+  TEST
+}
+
+enum ChannelSyncStatus {
+  SUCCESS
+  FAILED
+  PARTIAL
+}
+
 enum PaymentStatus {
   UNPAID
   PARTIAL
@@ -532,6 +562,7 @@ model Product {
   inventory        Inventory?
   transactions     InventoryTransaction[]
   orderItems       OrderItem[]
+  channelProductLinks ChannelProductLink[]
   purchaseItems    PurchaseOrderItem[]
   stockDocItems    StockDocumentItem[]
   /// Định lượng: nguyên liệu tạo nên món chế biến / hàng sản xuất.
@@ -606,6 +637,73 @@ model ProductImage {
   product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
   imageUrl  String
   sortOrder Int     @default(0)
+}
+
+model SalesChannel {
+  id              String           @id @default(cuid())
+  type            SalesChannelType @unique
+  name            String
+  enabled         Boolean          @default(false)
+  provider        String           @default("MOCK")
+  shopId          String?
+  config          Json?
+  secrets         String?
+  branchId        String?
+  autoSyncStock   Boolean          @default(false)
+  lastSyncedAt    DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  productLinks    ChannelProductLink[]
+  orders          ChannelOrder[]
+  syncLogs        ChannelSyncLog[]
+}
+
+model ChannelProductLink {
+  id                  String       @id @default(cuid())
+  channelId           String
+  channel             SalesChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  productId           String
+  product             Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  channelSku          String
+  channelItemId       String?
+  channelName         String?
+  status              RecordStatus @default(ACTIVE)
+  lastPushedQuantity  Int?
+  lastPushedAt        DateTime?
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+  @@unique([channelId, channelSku])
+  @@unique([channelId, productId])
+  @@index([productId])
+}
+
+model ChannelOrder {
+  id                String            @id @default(cuid())
+  channelId         String
+  channel            SalesChannel     @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  channelOrderCode  String
+  status            ChannelOrderStatus @default(NEW)
+  orderId           String?
+  order             Order?            @relation(fields: [orderId], references: [id])
+  raw               Json?
+  error             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  @@unique([channelId, channelOrderCode])
+  @@index([orderId])
+}
+
+model ChannelSyncLog {
+  id          String            @id @default(cuid())
+  channelId   String
+  channel     SalesChannel      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  action      ChannelSyncAction
+  status      ChannelSyncStatus
+  message     String
+  detail      Json?
+  createdById String?
+  createdAt   DateTime          @default(now())
+  @@index([channelId, createdAt])
 }
 
 model Inventory {
@@ -712,6 +810,7 @@ model Order {
   refunds       RefundTransaction[]
   promotions    OrderPromotion[]
   promotionVouchers PromotionVoucher[]
+  channelOrders ChannelOrder[]
 }
 
 model PaymentTransaction {

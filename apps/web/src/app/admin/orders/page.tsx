@@ -17,6 +17,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     prisma.order.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
+        channelOrders: { select: { channelOrderCode: true } },
         customer: { select: { name: true } },
         branch: { select: { name: true } },
         items: { select: { productId: true, productName: true, sku: true, quantity: true, salePrice: true, total: true } },
@@ -47,6 +48,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         id: row.id,
         orderCode: row.orderCode,
         channel: row.channel,
+        channelOrderCode: row.channelOrders.map(item => item.channelOrderCode).join(", "),
         branchId: row.branchId,
         branchName: row.branch?.name ?? null,
         customerName: row.customer?.name || "Khách lẻ",

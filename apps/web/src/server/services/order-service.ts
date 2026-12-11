@@ -109,6 +109,12 @@ export async function transitionOrderStatus(tx: Prisma.TransactionClient, id: st
   }
 
   const updated = await tx.order.update({ where: { id }, data: { orderStatus: nextStatus } });
+  const channelStatus = nextStatus === "PACKING" ? "CONFIRMED" : nextStatus;
+  const channelOrders = await tx.channelOrder.findMany({ where: { orderId: id }, select: { id: true } });
+  for (const channelOrder of channelOrders) {
+    await tx.channelOrder.update({ where: { id: channelOrder.id }, data: { status: channelStatus } });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "ChannelOrder", entityId: channelOrder.id, description: `Đồng bộ trạng thái đơn sàn: ${channelStatus}` } });
+  }
   await tx.activityLog.create({ data: { userId, action: "UPDATE_ORDER_STATUS", entityType: "Order", entityId: order.id, description: `Đổi trạng thái ${order.orderCode} sang ${nextStatus}` } });
   return updated;
 }
