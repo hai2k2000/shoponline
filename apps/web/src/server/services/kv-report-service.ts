@@ -117,7 +117,7 @@ function sumRows(rows: SalesRow[]) {
 
 // ---------------------------------------------------------------- Kênh bán
 
-export const CHANNEL_NAMES: Record<string, string> = { POS: "Bán tại quầy", WEB: "Website", ADMIN: "Đơn tạo ở trang quản trị", QR: "Gọi món QR" };
+export const CHANNEL_NAMES: Record<string, string> = { POS: "Bán tại quầy", WEB: "Website", ADMIN: "Đơn tạo ở trang quản trị", QR: "Gọi món QR", SHOPEE: "Shopee", TIKTOK_SHOP: "TikTok Shop", LAZADA: "Lazada", FACEBOOK: "Facebook" };
 
 export async function channelReport(db: Db, bounds: Bounds, branchId: string | null) {
   const [orders, refundRows] = await Promise.all([saleOrders(db, bounds, branchId), refunds(db, bounds, branchId)]);

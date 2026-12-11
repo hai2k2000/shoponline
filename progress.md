@@ -1336,3 +1336,12 @@
 - Sửa lỗi: khóa `pg_advisory_xact_lock` trong `delivery-partner-service.ts` và `cod-service.ts` gọi bằng `$queryRaw` làm Prisma lỗi đọc cột kiểu void (tạo đối tác và tạo phiếu đối soát trả 500); đổi sang `$executeRaw` như các service khác.
 - Kiểm thử đầu-cuối `scripts/smoke-delivery-cod.cjs` (chỉ chạy trên DB local, server `next start` 3099): 52 kiểm tra đạt. POS giao hàng khách lẻ 500.000 và 300.000 (phí shop trả 30.000, 25.000) → COD 500.000/300.000, không tạo Debt; phí khách trả 20.000 → tổng 320.000, `shippingFee` 20.000, COD 320.000; COD 500.001 trên đơn 500.000 bị chặn; phiếu sai đối tác bị chặn. COD treo của đối tác trước đối soát 800.000, sau 0. Hoàn tất phiếu: 2 PaymentTransaction TRANSFER 500.000 + 300.000, 1 phiếu chi "Phí giao hàng" 55.000 quỹ ngân hàng, ròng +745.000, phiếu 800.000/55.000/745.000 COMPLETED, 2 đơn PAID; hoàn tất lần 2 bị chặn; vận đơn đã đối soát không đổi được sang RETURNED. Adapter MOCK sinh mã `MOCK-...`, GHN báo "Cần tài khoản", cấu hình API không lộ trong response.
 - `npx tsc --noEmit -p .`, `npx eslint .`, `npm run build`, smoke đầy đủ 19/19 đạt. Chưa kiểm giao diện bằng trình duyệt.
+
+## 2026-12-10 Multi-channel framework (Khung bán online đa kênh)
+
+- Chương 7 thêm migration `20261209000015_sales_channels` với 4 kênh Shopee, TikTok Shop, Lazada và Facebook; adapter MOCK/LIVE stub, cấu hình secrets chỉ trả tên khóa đã lưu.
+- Hoàn thiện 3 trang `/admin/settings/channels`, `/products`, `/logs`: danh sách là workspace chính, có modal tạo/sửa, tìm kiếm, lọc, phân trang, trạng thái loading/lỗi/thành công; nhật ký có lọc đơn sàn, đổi trạng thái và thử lại đơn FAILED.
+- Màn đơn hàng hiển thị mã đơn sàn, lọc theo kênh (Tại quầy, Website, Shopee, TikTok Shop, Lazada, Facebook) và giữ bộ lọc khi tải CSV; hub Thiết lập có thẻ Kênh bán hàng.
+- Rà và sửa toàn bộ chuỗi tiếng Việt bị lỗi mã hóa trong các file Phần 7; không sửa `memory-bank/decisionLog.md` theo yêu cầu.
+- Đã chạy `npx prisma generate`, `npx tsc --noEmit -p .`, `npx eslint .`, `npm run build` trong `apps/web`; khởi động `next start -p 3099` và chạy `node scripts/smoke-sales-channels.cjs` trên PostgreSQL local: **29 PASS, 0 FAIL**.
+- Không commit/push, không sửa `.env`, không gọi API ngoài.
