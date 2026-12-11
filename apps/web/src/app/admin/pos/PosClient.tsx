@@ -3,6 +3,7 @@
 import { PromotionPicker, type PromotionPreview } from "./PromotionPicker";
 import type { AppliedPromotion } from "@/server/services/promotion-engine";
 import { printHref } from "@/lib/print-templates";
+import { DeliveryFields, type DeliveryFieldsValue, type DeliveryPartnerOption } from "@/components/admin/DeliveryFields";
 
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
@@ -64,7 +65,8 @@ function transferReference() {
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [] }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[] }) {
+  const [delivery, setDelivery] = useState<DeliveryFieldsValue | null>(null);
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -147,14 +149,14 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const pointsDiscount = pointsUsed * loyalty.pointValue;
   const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ ...item, amount: surchargeAmount(item, subtotal - promotionSaving - appliedDiscount - pointsDiscount) })).filter((item) => item.amount > 0);
   const otherFees = lines.length ? feeLines.reduce((sum, item) => sum + item.amount, 0) : 0;
-  const total = subtotal - promotionSaving - appliedDiscount - pointsDiscount + otherFees;
+  const total = subtotal - promotionSaving - appliedDiscount - pointsDiscount + otherFees + (delivery?.feePayer === "CUSTOMER" ? delivery.shippingFee : 0);
   /** Đổi hàng: tiền hàng trả trừ vào hóa đơn mới; phần dư trả lại khách. */
   const exchangeCredit = exchange ? Math.min(exchange.refund, total) : 0;
   const exchangeBack = exchange ? exchange.refund - exchangeCredit : 0;
   const orderCredit = fromOrder ? Math.min(fromOrder.deposit, total) : 0;
   const depositBack = fromOrder ? fromOrder.deposit - orderCredit : 0;
   const due = total - exchangeCredit - orderCredit;
-  const payNow = payPartial && customer ? Math.min(Math.max(0, amountPaid), due) : due;
+  const payNow = payPartial && (customer || delivery) ? Math.min(Math.max(0, amountPaid), due) : due;
   const received = method === "CASH" ? cashReceived ?? payNow : payNow;
   const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
   const shortCash = method === "CASH" && received < payNow;
@@ -267,6 +269,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   }
 
   function resetSale() {
+    setDelivery(null);
     setPromotionIds([]);
     setVoucherCode("");
     setPromotionPreview(null);
@@ -312,6 +315,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           surchargeIds,
           paymentMethod: method,
           amountPaid: payNow,
+          delivery,
           cashReceived: method === "CASH" ? received : null,
           reference: method === "TRANSFER" ? reference || null : null,
           note: note.trim() || null,
@@ -522,17 +526,19 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                 {depositBack ? <Row label="Hoàn cọc dư cho khách" value={money(depositBack)} strong /> : null}
               </div>
             ) : null}
+            <label className="flex gap-2"><input type="checkbox" checked={!!delivery} onChange={e => { setDelivery(e.target.checked ? { partnerId: deliveryPartners[0]?.id || null, carrier: "", shippingFee: 0, feePayer: "SHOP", receiverName: customer?.name || "", receiverPhone: customer?.phone || "", receiverAddress: "" } : null); setPayPartial(e.target.checked); setAmountPaid(0); }} />Giao hàng</label>
+            {delivery && <><DeliveryFields value={delivery} onChange={setDelivery} partners={deliveryPartners} /><Row label="Phí ship khách trả" value={money(delivery.feePayer === "CUSTOMER" ? delivery.shippingFee : 0)} /><Row label="COD" value={money(due - payNow)} /></>}
             <Row label="Khách cần trả" value={money(due)} strong />
             <div className="grid grid-cols-3 gap-1">
               {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
             </div>
-            {customer ? (
+            {customer || delivery ? (
               <label className="flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-2"><input type="checkbox" checked={payPartial} onChange={(event) => { setPayPartial(event.target.checked); setAmountPaid(0); }} className="size-4 accent-teal-700" />Ghi nợ phần còn lại</span>
+                <span className="flex items-center gap-2"><input type="checkbox" checked={payPartial} onChange={(event) => { setPayPartial(event.target.checked); setAmountPaid(0); }} className="size-4 accent-teal-700" />{delivery ? "Thu COD phần còn lại" : "Ghi nợ phần còn lại"}</span>
                 {payPartial ? <input value={amountPaid || ""} onChange={(event) => setAmountPaid(Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" placeholder="Khách trả" className="h-8 w-32 rounded border border-slate-200 px-2 text-right text-sm" aria-label="Khách trả trước" /> : null}
               </label>
             ) : null}
-            {payPartial && customer ? <Row label="Ghi nợ" value={money(total - payNow)} /> : null}
+            {payPartial && customer && !delivery ? <Row label="Ghi nợ" value={money(due - payNow)} /> : null}
             {method === "CASH" && payNow > 0 ? (
               <>
                 <label className="flex items-center justify-between gap-2"><span>Khách đưa</span><input value={cashReceived ?? ""} onChange={(event) => setCashReceived(event.target.value ? Number(event.target.value.replace(/\D/g, "")) : null)} inputMode="numeric" placeholder={money(payNow)} className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Tiền khách đưa" /></label>

@@ -16,6 +16,9 @@ type UiRoute = {
 };
 
 const adminRoutes: UiRoute[] = [
+  { path: "/admin/shipments/partners", title: "Đối tác giao hàng", table: true },
+  { path: "/admin/shipments/cod", title: "Đối soát COD", table: true },
+  { path: "/admin/reports/shipping", title: "Báo cáo giao hàng", table: true },
   { path: "/admin/dashboard", title: "Dashboard điều hành", requireText: ["Doanh thu", "Đơn hàng"] },
   { path: "/admin/orders", title: "Đơn hàng", table: true, createText: "Tạo đơn hàng" },
   { path: "/admin/products", title: "Sản phẩm", table: true, createText: "Tạo sản phẩm" },

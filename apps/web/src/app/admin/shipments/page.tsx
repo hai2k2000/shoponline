@@ -11,12 +11,12 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [shipments, orders] = await Promise.all([
+  const [shipments, orders, partners] = await Promise.all([
     prisma.shipment.findMany({
       orderBy: { updatedAt: "desc" },
       include: {
         order: { select: { orderCode: true, customer: { select: { name: true } } } },
-        createdBy: { select: { name: true } },
+        createdBy: { select: { name: true } }, partner: { select: { name: true } },
       },
     }),
     prisma.order.findMany({
@@ -24,6 +24,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
       orderBy: { updatedAt: "desc" },
       include: { customer: { select: { name: true } } },
     }),
+    prisma.deliveryPartner.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
   ]);
 
   return (
@@ -34,6 +35,8 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
         orderCode: row.order.orderCode,
         customer: row.order.customer?.name || "Khách lẻ",
         carrier: row.carrier,
+        partner: row.partner?.name || null,
+        codAmount: Number(row.codAmount), feePayer: row.feePayer, codStatus: row.codStatus,
         service: row.service,
         trackingCode: row.trackingCode,
         shippingFee: Number(row.shippingFee),
@@ -52,6 +55,7 @@ export default async function ShipmentsPage({ searchParams }: { searchParams: Pr
         total: Number(row.total),
       }))}
       sessionToken={sessionToken}
+      partners={partners}
     />
   );
 }

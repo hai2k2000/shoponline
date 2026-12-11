@@ -53,6 +53,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
 
   return (
     <PosClient
+      deliveryPartners={await prisma.deliveryPartner.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true }, orderBy: { name: "asc" } })}
       surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
       initialOrderId={initialOrderId}
