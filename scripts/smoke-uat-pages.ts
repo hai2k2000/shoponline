@@ -47,6 +47,9 @@ async function main() {
   for (const [path, expected] of publicPages) await checkPage(path, expected);
 
   const adminPages: Array<[string, string]> = [
+    ["/admin/shipments/partners", "Đối tác giao hàng"],
+    ["/admin/shipments/cod", "Đối soát COD"],
+    ["/admin/reports/shipping", "Báo cáo giao hàng"],
     ["/admin/dashboard", "Dashboard điều hành"],
     ["/admin/products", "Sản phẩm"],
     ["/admin/dish-options", "Ghi chú món (Tùy chọn)"],

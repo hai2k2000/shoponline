@@ -728,6 +728,17 @@ model PaymentTransaction {
 }
 
 model Shipment {
+  partnerId String?
+  partner DeliveryPartner? @relation(fields: [partnerId], references: [id])
+  codAmount Decimal @default(0)
+  feePayer ShippingFeePayer @default(SHOP)
+  weightGram Int?
+  receiverName String?
+  receiverPhone String?
+  receiverAddress String?
+  codStatus CodStatus @default(NONE)
+  reconciliationId String?
+  reconciliation CodReconciliation? @relation(fields: [reconciliationId], references: [id])
   id           String         @id @default(cuid())
   orderId      String
   order        Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -743,6 +754,63 @@ model Shipment {
   createdBy    User?          @relation(fields: [createdById], references: [id])
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
+}
+
+enum DeliveryPartnerType {
+  SELF
+  GHN
+  GHTK
+  VIETTEL_POST
+  OTHER
+}
+
+enum ShippingFeePayer {
+  SHOP
+  CUSTOMER
+}
+
+enum CodStatus {
+  NONE
+  PENDING
+  RECONCILED
+}
+
+enum CodReconciliationStatus {
+  DRAFT
+  COMPLETED
+  CANCELLED
+}
+
+model DeliveryPartner {
+  id String @id @default(cuid())
+  name String @unique
+  type DeliveryPartnerType
+  phone String?
+  status RecordStatus @default(ACTIVE)
+  config String?
+  note String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  shipments Shipment[]
+  reconciliations CodReconciliation[]
+}
+
+model CodReconciliation {
+  id String @id @default(cuid())
+  code String @unique
+  partnerId String
+  partner DeliveryPartner @relation(fields: [partnerId], references: [id])
+  status CodReconciliationStatus @default(DRAFT)
+  totalCod Decimal @default(0)
+  totalFee Decimal @default(0)
+  amount Decimal @default(0)
+  fund CashFund @default(BANK)
+  note String?
+  completedAt DateTime?
+  createdById String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  shipments Shipment[]
 }
 
 model ReturnRequest {

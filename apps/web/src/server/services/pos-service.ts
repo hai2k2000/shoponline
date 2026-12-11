@@ -11,6 +11,9 @@ import { enqueueEventMessage, orderMessageVariables } from "@/server/services/me
 import { currentShift } from "@/server/services/staff-service";
 import { applyPromotions, PromotionError, type AppliedPromotion } from "@/server/services/promotion-engine";
 import { loadSalePromotions, recordSalePromotions } from "@/server/services/promotion-service";
+import { deliverySchema } from "@/lib/delivery-schema";
+import type { z } from "zod";
+import { createShipment } from "./shipment-service";
 
 export const POS_PAYMENT_METHODS = [
   { value: "CASH", label: "Tiền mặt" },
@@ -26,6 +29,7 @@ export const NON_CASH_METHODS = ["DEPOSIT", "EXCHANGE"];
 export type PosPaymentMethod = (typeof POS_PAYMENT_METHODS)[number]["value"];
 
 export type PosSaleInput = {
+  delivery?: z.infer<typeof deliverySchema> | null;
   promotionIds?: string[] | null;
   voucherCode?: string | null;
   /** quantity is in the chosen unit (unitId), or the base unit when unitId is empty. */
@@ -211,13 +215,15 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
   const discount = applied.invoiceDiscount + manualDiscount + pointsDiscount;
   const surcharges = await resolveSurcharges(tx, input.surchargeIds, subtotal - discount);
   const otherFees = surcharges.reduce((sum, line) => sum + line.amount, 0);
-  const total = subtotal - discount + otherFees;
+  const delivery = input.delivery ? deliverySchema.parse(input.delivery) : null;
+  const shippingFee = delivery?.feePayer === "CUSTOMER" ? delivery.shippingFee : 0;
+  const total = subtotal - discount + otherFees + shippingFee;
 
   const prepaid = Math.min(Math.max(0, Math.round(input.prepaid || 0)), total);
   const due = total - prepaid;
   const paid = Math.round(input.amountPaid ?? due);
   if (paid < 0 || paid > due) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
-  const debt = due - paid;
+  const debt = delivery ? 0 : due - paid;
   if (debt > 0 && !customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách lẻ phải thanh toán đủ. Chọn khách hàng để ghi nợ.");
   const cashReceived = input.paymentMethod === "CASH" ? Math.round(input.cashReceived ?? paid) : paid;
   if (input.paymentMethod === "CASH" && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
@@ -244,7 +250,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       branchId: saleBranchId,
       customerId: customer?.id ?? null,
       subtotal,
-      shippingFee: 0,
+      shippingFee,
       discount,
       otherFees,
       surcharges: surcharges.length ? surcharges : undefined,
@@ -273,6 +279,8 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       data: { orderId: order.id, amount: paid, method: input.paymentMethod, reference: input.reference, note: "Thu tại quầy", receivedById: userId },
     });
   }
+
+  if (delivery) await createShipment(tx, { ...delivery, orderId: order.id, codAmount: due - paid, weightGram: delivery.weightGram ?? lines.reduce((sum, line) => sum + (line.product.weightGram || 0) * line.quantity, 0), receiverName: delivery.receiverName || customer?.name || null, receiverPhone: delivery.receiverPhone || customer?.phone || null, receiverAddress: delivery.receiverAddress || customer?.address || null, status: "PENDING", service: null, trackingCode: null, shippedAt: null, deliveredAt: null, note: input.note }, userId);
 
   let pointsEarned = 0;
   if (customer) {
