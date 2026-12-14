@@ -25,7 +25,8 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
   const todayStart = vnDateFromIso(today);
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [buildings, types, rooms, bookings, products, rates] = await Promise.all([
+  const [broken, buildings, types, rooms, bookings, products, rates] = await Promise.all([
+    prisma.roomAsset.groupBy({ by: ["roomId"], where: { status: "ACTIVE", condition: { not: "GOOD" }, roomId: { not: null } }, _count: { _all: true } }),
     prisma.roomBuilding.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, address: true } }),
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
     prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ building: { sortOrder: "asc" } }, { area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, buildingId: true, cleanStatus: true } }),
@@ -68,7 +69,7 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
         rates: rates.filter((rate) => rate.roomTypeId === type.id),
       }))}
       products={products.map((product) => ({ id: product.id, name: product.name, sku: product.sku, unit: product.unit, price: Number(product.promotionPrice || product.salePrice), units: product.units.map((unit) => ({ id: unit.id, name: unit.name, price: Number(unit.salePrice) })) }))}
-      rooms={rooms}
+      rooms={rooms.map((room) => ({ ...room, brokenAssets: broken.find((row) => row.roomId === room.id)?._count._all ?? 0 }))}
       bookings={bookings.map((row) => ({
         id: row.id, code: row.code, customerName: row.customerName, phone: row.phone, channel: row.channel,
         roomTypeId: row.roomTypeId, roomId: row.roomId, stayType: row.stayType,

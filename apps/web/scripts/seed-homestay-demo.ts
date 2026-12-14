@@ -14,6 +14,7 @@ import { createExpense } from "@/server/services/expense-service";
 import { savePurchase } from "@/server/services/purchase-service";
 import { saveRecipe } from "@/server/services/recipe-service";
 import { addStayItem, checkInBooking, checkOutBooking, closeBooking, saveBooking } from "@/server/services/room-booking-service";
+import { addRepair, saveAsset, setAssetCondition } from "@/server/services/room-asset-service";
 import { saveBuilding, savePriceBook, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
 import { createSupplier } from "@/server/services/supplier-service";
 
@@ -88,11 +89,67 @@ async function inPast<T>(days: number, fn: (tx: Tx) => Promise<T>) {
   });
 }
 
+/** Tài sản theo hạng phòng: [nhóm, tên, số lượng, tổng giá trị]. */
+const ROOM_ASSETS: Record<string, Array<[string, string, number, number]>> = {
+  double: [["Điện lạnh", "Điều hòa Daikin 9000BTU", 1, 7_500_000], ["Điện tử", "Smart TV Samsung 43 inch", 1, 6_900_000], ["Nội thất", "Giường đôi gỗ sồi 1m8", 1, 5_500_000], ["Điện lạnh", "Tủ lạnh mini Aqua 50L", 1, 3_200_000], ["Thiết bị vệ sinh", "Bình nóng lạnh Ariston 30L", 1, 2_800_000]],
+  family: [["Điện lạnh", "Điều hòa Daikin 12000BTU", 1, 9_500_000], ["Điện tử", "Smart TV Samsung 50 inch", 1, 9_200_000], ["Nội thất", "Giường đôi gỗ sồi 1m6", 2, 9_000_000], ["Điện lạnh", "Tủ lạnh mini Aqua 50L", 1, 3_200_000], ["Thiết bị vệ sinh", "Bình nóng lạnh Ariston 30L", 1, 2_800_000]],
+  vip: [["Điện lạnh", "Điều hòa Daikin 12000BTU", 1, 9_500_000], ["Điện tử", "Smart TV Sony 55 inch", 1, 14_500_000], ["Nội thất", "Giường King 2m", 1, 12_000_000], ["Thiết bị vệ sinh", "Bồn tắm nằm Caesar", 1, 18_000_000], ["Điện lạnh", "Tủ lạnh mini Aqua 90L", 1, 4_500_000], ["Điện tử", "Máy sấy tóc Panasonic", 1, 650_000]],
+  bungalow: [["Điện lạnh", "Điều hòa Daikin 9000BTU", 1, 7_500_000], ["Điện tử", "Smart TV Samsung 43 inch", 1, 6_900_000], ["Nội thất", "Giường đôi gỗ thông 1m8", 1, 6_200_000], ["Thiết bị vệ sinh", "Bình nóng lạnh Ariston 30L", 1, 2_800_000], ["Điện tử", "Quạt trần KDK", 1, 2_400_000]],
+};
+const COMMON_ASSETS: Record<string, Array<[string, string, number, number]>> = {
+  a: [["Thiết bị giặt", "Máy giặt công nghiệp Electrolux 15kg", 1, 25_000_000], ["Điện tử", "Bộ wifi mesh TP-Link", 4, 6_000_000], ["Điện tử", "Camera an ninh Hikvision", 8, 12_000_000], ["Phòng cháy", "Bình chữa cháy CO2 5kg", 10, 3_500_000]],
+  b: [["Thiết bị giặt", "Máy giặt LG 10kg", 1, 9_000_000], ["Điện", "Máy phát điện Honda 7kVA", 1, 35_000_000], ["Phòng cháy", "Bình chữa cháy CO2 5kg", 4, 1_400_000]],
+  c: [["Ngoại thất", "Bộ bàn ghế sân vườn gỗ teak", 6, 18_000_000], ["Điện", "Máy bơm nước Panasonic", 1, 4_500_000], ["Ngoại thất", "Đèn sân vườn năng lượng mặt trời", 12, 3_600_000]],
+};
+
+/** Tài sản và lịch sử sửa chữa mẫu (chỉ nạp khi chưa có tài sản nào). */
+async function seedAssets(uid: string) {
+  if (await prisma.roomAsset.count()) return false;
+  const buildings = await prisma.roomBuilding.findMany({ where: { status: "ACTIVE", name: { in: BUILDINGS.map((item) => item.name) } } });
+  const buildingId = (key: string) => buildings.find((item) => item.name === BUILDINGS.find((spec) => spec.key === key)?.name)?.id ?? null;
+  const find = (tx: Tx, room: string, code: string) => tx.roomAsset.findFirstOrThrow({ where: { room: { name: room }, name: { contains: code } } });
+  await inPast(15, async (tx) => {
+    let month = 0;
+    for (const [building, type, , names] of LAYOUT) {
+      for (const name of names) {
+        const room = await tx.room.findFirst({ where: { name: `Phòng ${name}`, status: "ACTIVE", buildingId: buildingId(building) } });
+        if (!room) continue;
+        for (const [group, title, quantity, value] of ROOM_ASSETS[type]) {
+          await saveAsset(tx, { id: null, code: null, name: title, group, roomId: room.id, buildingId: null, quantity, value, purchaseDate: new Date(`2025-${String((month++ % 9) + 3).padStart(2, "0")}-15T00:00:00+07:00`), note: null, branchId: null }, uid);
+        }
+      }
+    }
+    for (const [key, list] of Object.entries(COMMON_ASSETS)) {
+      if (!buildingId(key)) continue;
+      for (const [group, title, quantity, value] of list) await saveAsset(tx, { id: null, code: null, name: title, group, roomId: null, buildingId: buildingId(key), quantity, value, purchaseDate: new Date("2025-02-20T00:00:00+07:00"), note: null, branchId: null }, uid);
+    }
+  });
+  // Sửa chữa đã xong ở các ngày trước: chi phí vào Chi phí đúng ngày.
+  await inPast(8, async (tx) => {
+    const asset = await find(tx, "Phòng 102", "Điều hòa");
+    await setAssetCondition(tx, asset.id, "BROKEN", "Khách báo điều hòa không lạnh", uid);
+    await addRepair(tx, { assetId: asset.id, description: "Nạp gas, vệ sinh dàn lạnh", vendor: "Điện lạnh Sa Pa", cost: 650_000, fixed: true }, uid);
+  });
+  await inPast(5, async (tx) => {
+    const asset = await tx.roomAsset.findFirstOrThrow({ where: { roomId: null, name: { contains: "Máy phát điện" } } });
+    await addRepair(tx, { assetId: asset.id, description: "Bảo dưỡng định kỳ, thay dầu, lọc gió", vendor: "Honda Lào Cai", cost: 1_200_000, fixed: true }, uid);
+  });
+  // Hiện tại: 1 TV hỏng chờ sửa, 1 bình nóng lạnh đang sửa.
+  await run(async (tx) => {
+    await setAssetCondition(tx, (await find(tx, "Phòng 203", "Smart TV")).id, "BROKEN", "Mất tiếng, màn hình chập chờn", uid);
+    const heater = await find(tx, "Phòng B2", "Bình nóng lạnh");
+    await setAssetCondition(tx, heater.id, "BROKEN", "Không nóng", uid);
+    await addRepair(tx, { assetId: heater.id, description: "Thay thanh đốt, chờ linh kiện rơ-le", vendor: "Điện nước Hoàng Liên", cost: 350_000, fixed: false }, uid);
+  });
+  return true;
+}
+
 async function main() {
   const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } });
   const uid = admin.id;
   if (await prisma.roomType.findFirst({ where: { code: { in: TYPE_CODES } } })) {
-    console.log(await upgradeToBuildings(uid) ? "Đã gán phòng mẫu vào 3 tòa nhà." : "Đã có dữ liệu mẫu Homestay, bỏ qua.");
+    if (await upgradeToBuildings(uid)) console.log("Đã gán phòng mẫu vào 3 tòa nhà.");
+    console.log(await seedAssets(uid) ? "Đã nạp tài sản mẫu và lịch sử sửa chữa." : "Đã có dữ liệu mẫu Homestay, bỏ qua.");
     return;
   }
 
@@ -252,7 +309,8 @@ async function main() {
     await closeBooking(tx, cancelled.id, "CANCELLED", "Khách đổi lịch trình", null, uid);
   });
 
-  console.log(`Đã nạp dữ liệu mẫu Homestay: 4 hạng, 16 phòng, 20 hàng hóa/dịch vụ, 2 nhà cung cấp, 8 khách, ${n} lượt đã trả phòng, 4 đang ở, 4 sắp đến, 1 đã hủy.`);
+  await seedAssets(uid);
+  console.log(`Đã nạp dữ liệu mẫu Homestay (có tài sản và sửa chữa): 4 hạng, 16 phòng, 20 hàng hóa/dịch vụ, 2 nhà cung cấp, 8 khách, ${n} lượt đã trả phòng, 4 đang ở, 4 sắp đến, 1 đã hủy.`);
 }
 
 main()

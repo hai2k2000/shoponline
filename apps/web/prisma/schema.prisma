@@ -1412,6 +1412,56 @@ enum RoomCleanStatus {
   DIRTY
 }
 
+/// Tình trạng tài sản: tốt, hỏng, đang sửa.
+enum RoomAssetCondition {
+  GOOD
+  BROKEN
+  REPAIRING
+}
+
+/// Homestay: tài sản đặt trong phòng (roomId) hoặc khu chung của tòa nhà (chỉ buildingId).
+model RoomAsset {
+  id           String             @id @default(cuid())
+  code         String             @unique
+  name         String
+  group        String
+  roomId       String?
+  room         Room?              @relation(fields: [roomId], references: [id])
+  buildingId   String?
+  building     RoomBuilding?      @relation(fields: [buildingId], references: [id])
+  quantity     Int                @default(1)
+  /// Tổng giá trị (cả số lượng) lúc mua.
+  value        Decimal            @default(0)
+  purchaseDate DateTime?
+  condition    RoomAssetCondition @default(GOOD)
+  note         String?
+  branchId     String?
+  status       RecordStatus       @default(ACTIVE)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  repairs      RoomAssetRepair[]
+
+  @@index([roomId])
+  @@index([buildingId])
+  @@index([branchId])
+}
+
+/// Lần sửa chữa tài sản; chi phí > 0 tạo một Chi phí (expenseId).
+model RoomAssetRepair {
+  id          String    @id @default(cuid())
+  assetId     String
+  asset       RoomAsset @relation(fields: [assetId], references: [id])
+  description String
+  vendor      String?
+  cost        Decimal   @default(0)
+  fixed       Boolean   @default(true)
+  expenseId   String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([assetId])
+}
+
 /// Homestay: hạng phòng (Phòng đôi, Bungalow...). Giá cơ sở theo kiểu lưu trú: ngày đêm, buổi, giờ.
 model RoomType {
   id               String       @id @default(cuid())
@@ -1463,6 +1513,7 @@ model Room {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   bookings    RoomBooking[]
+  assets      RoomAsset[]
 
   @@index([roomTypeId])
   @@index([branchId])
@@ -1483,6 +1534,7 @@ model RoomBuilding {
   updatedAt DateTime     @updatedAt
   rooms     Room[]
   roomTypes RoomType[]
+  assets    RoomAsset[]
 
   @@index([branchId])
 }
