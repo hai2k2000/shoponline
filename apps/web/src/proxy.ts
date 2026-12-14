@@ -10,7 +10,7 @@ function isPublicPath(pathname: string) {
   if (/^\/order\/[A-Za-z0-9_-]{16,64}$/.test(pathname)) return true;
   if (pathname.startsWith("/api/admin/")) return true;
   if (pathname.startsWith("/api/")) return false;
-  return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml)$/.test(pathname);
+  return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|webmanifest)$/.test(pathname);
 }
 
 export function proxy(request: NextRequest) {
