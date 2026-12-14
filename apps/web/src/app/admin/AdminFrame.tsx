@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { Smartphone, Wrench, PackageCheck, Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, SlidersHorizontal, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks, BedDouble, ConciergeBell, Globe2 } from "lucide-react";
+import { ChevronDown, Smartphone, Wrench, PackageCheck, Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, SlidersHorizontal, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks, BedDouble, ConciergeBell, Globe2 } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 import { hasFeature, type FeatureKey } from "@/lib/business-types";
 
@@ -20,20 +20,24 @@ const navGroups: NavGroup[] = [
       { label: "Màn hình bếp", href: "/admin/kitchen", icon: ChefHat, permission: "orders:read", feature: "kitchen" },
       { label: "Phòng bàn", href: "/admin/tables", icon: Armchair, permission: "orders:read", feature: "tables" },
       { label: "Đặt bàn", href: "/admin/reservations", icon: CalendarClock, permission: "orders:read", feature: "reservations" },
+      { label: "Đặt hàng", href: "/admin/customer-orders", icon: PackageCheck, permission: "orders:read", feature: "customerOrders" },
+      { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
+      { label: "Trả hàng", href: "/admin/returns", icon: ReceiptText, permission: "returns:read", feature: "store" },
+      { label: "Khuyến mãi", href: "/admin/promotions", icon: WalletCards, permission: "promotions:read" },
+    ],
+  },
+  { label: "Lưu trú", items: [
       { label: "Lễ tân", href: "/admin/front-desk", icon: ConciergeBell, permission: "orders:read", feature: "rooms" },
       { label: "Kênh OTA", href: "/admin/ota", icon: Globe2, permission: "settings:read", feature: "rooms" },
       { label: "Phòng lưu trú", href: "/admin/rooms", icon: BedDouble, permission: "orders:read", feature: "rooms" },
       { label: "Tài sản", href: "/admin/room-assets", icon: Wrench, permission: "orders:read", feature: "rooms" },
       { label: "Bản mobile nhân viên", href: "/m", icon: Smartphone, permission: "orders:read", feature: "rooms" },
-      { label: "Đặt hàng", href: "/admin/customer-orders", icon: PackageCheck, permission: "orders:read", feature: "customerOrders" },
-      { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
+  ] },
+  { label: "Giao hàng", items: [
       { label: "Vận chuyển", href: "/admin/shipments", icon: Truck, permission: "shipments:read", feature: "store" },
       { label: "Đối tác giao hàng", href: "/admin/shipments/partners", icon: Truck, permission: "shipments:read", feature: "store" },
       { label: "Đối soát COD", href: "/admin/shipments/cod", icon: WalletCards, permission: "shipments:read", feature: "store" },
-      { label: "Trả hàng", href: "/admin/returns", icon: ReceiptText, permission: "returns:read", feature: "store" },
-      { label: "Khuyến mãi", href: "/admin/promotions", icon: WalletCards, permission: "promotions:read" },
-    ],
-  },
+  ] },
   {
     label: "Kho và hàng hóa",
     items: [
@@ -71,6 +75,12 @@ const navGroups: NavGroup[] = [
       { label: "Chi phí", href: "/admin/finance/expenses", icon: ReceiptText, permission: "finance:read" },
       { label: "Công nợ", href: "/admin/finance/debts", icon: BarChart3, permission: "finance:read" },
       { label: "Hóa đơn điện tử", href: "/admin/e-invoices", icon: FileCheck2, permission: "finance:read" },
+      { label: "Ca làm việc", href: "/admin/staff/shifts", icon: Timer, permission: "finance:read" },
+    ],
+  },
+  {
+    label: "Báo cáo",
+    items: [
       { label: "Báo cáo", href: "/admin/reports", icon: BarChart3, permission: "reports:read" },
       { label: "Báo cáo cuối ngày", href: "/admin/reports/end-of-day", icon: CalendarCheck, permission: "reports:read" },
       { label: "Báo cáo bán hàng", href: "/admin/reports/sales", icon: BarChart3, permission: "reports:read" },
@@ -84,7 +94,6 @@ const navGroups: NavGroup[] = [
       { label: "Báo cáo khách hàng", href: "/admin/reports/customers", icon: Users, permission: "reports:read" },
       { label: "Báo cáo nhà cung cấp", href: "/admin/reports/suppliers", icon: Truck, permission: "reports:read" },
       { label: "Báo cáo tài chính", href: "/admin/reports/finance", icon: WalletCards, permission: "reports:read" },
-      { label: "Ca làm việc", href: "/admin/staff/shifts", icon: Timer, permission: "finance:read" },
       { label: "Báo cáo nhân viên", href: "/admin/reports/staff", icon: UserCheck, permission: "reports:read" },
     ],
   },
@@ -117,6 +126,8 @@ type BranchState = { currentId: string | null; options: Array<{ id: string; name
 
 export function AdminFrame({ user, branch, businessType, children }: { user: AdminUser; branch?: BranchState; businessType?: string | null; children: ReactNode }) {
   const pathname = usePathname();
+  // Nhóm người dùng bấm mở/đóng, đảo so với mặc định (chỉ mở nhóm chứa trang đang xem).
+  const [toggled, setToggled] = useState<string[]>([]);
   if (pathname === "/admin/login") return <>{children}</>;
 
   const visibleGroups = navGroups
@@ -127,6 +138,8 @@ export function AdminFrame({ user, branch, businessType, children }: { user: Adm
     .flatMap((group) => group.items.map((item) => item.href))
     .filter((href) => pathname === href || (href !== "/admin/dashboard" && pathname.startsWith(`${href}/`)))
     .sort((left, right) => right.length - left.length)[0];
+  const activeGroup = visibleGroups.find((group) => group.items.some((item) => item.href === activeHref))?.label;
+  const toggle = (label: string) => setToggled((current) => (current.includes(label) ? current.filter((item) => item !== label) : [...current, label]));
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex">
@@ -140,22 +153,30 @@ export function AdminFrame({ user, branch, businessType, children }: { user: Adm
         </div>
         {branch?.options.length ? <BranchSwitcher branch={branch} /> : null}
 
-        <nav className="flex gap-2 overflow-x-auto px-4 pb-4 lg:grid lg:flex-1 lg:content-start lg:gap-4 lg:overflow-y-auto">
-          {visibleGroups.map((group) => (
+        <nav className="flex gap-2 overflow-x-auto px-4 pb-4 lg:grid lg:flex-1 lg:content-start lg:gap-2 lg:overflow-y-auto">
+          {visibleGroups.map((group) => {
+            const single = group.items.length === 1;
+            const open = single || (group.label === activeGroup) !== toggled.includes(group.label);
+            return (
             <div key={group.label} className="flex gap-2 lg:grid lg:gap-1">
-              <p className="hidden px-2 text-xs font-semibold uppercase text-slate-400 lg:block">{group.label}</p>
+              {single ? <p className="hidden px-2 text-xs font-semibold uppercase text-slate-400 lg:block">{group.label}</p> : (
+                <button type="button" aria-expanded={open} onClick={() => toggle(group.label)} className="hidden min-h-8 items-center justify-between rounded-lg px-2 text-xs font-semibold uppercase text-slate-500 hover:bg-slate-50 hover:text-slate-700 lg:flex">
+                  <span>{group.label}{open ? "" : ` (${group.items.length})`}</span><ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+                </button>
+              )}
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = item.href === activeHref;
                 return (
-                  <a key={item.href} href={item.href} className={`inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? activeNavClass : "text-slate-700 hover:bg-teal-50 hover:text-teal-800"}`}>
+                  <a key={item.href} href={item.href} className={`${open ? "" : "lg:hidden "}inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? activeNavClass : "text-slate-700 hover:bg-teal-50 hover:text-teal-800"}`}>
                     <Icon className="size-4" />
                     {item.label}
                   </a>
                 );
               })}
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {user ? <div className="hidden border-t border-slate-100 px-4 py-4 text-sm lg:block"><strong>{user.name}</strong><p className="mt-1 truncate text-xs text-slate-500">{user.email}</p><p className="mt-1 text-xs font-semibold text-emerald-700">{viRole(user.role)}</p></div> : null}
