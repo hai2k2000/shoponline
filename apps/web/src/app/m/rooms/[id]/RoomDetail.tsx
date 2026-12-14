@@ -14,6 +14,8 @@ type Product = { id: string; name: string; unit: string; price: number };
 type Receipt = { orderId: string; orderCode: string; total: number; paid: number; debt: number; change: number; depositRefund: number };
 
 const HOUR = 3_600_000;
+const METHODS = [["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]] as const;
+type Method = (typeof METHODS)[number][0];
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 /** "YYYY-MM-DDTHH:mm" giờ Việt Nam cho ô datetime-local. */
 const local = (time: number) => new Date(time + 7 * HOUR).toISOString().slice(0, 16);
@@ -175,7 +177,9 @@ function WalkIn({ room, type, busy, errorBox, run, onDone }: { room: { id: strin
 
 function Stay({ booking, type, products, busy, errorBox, run, onChanged, onReceipt }: { booking: Booking; type: RoomType; products: Product[]; busy: boolean; errorBox: ReactNode; run: Run; onChanged: () => void; onReceipt: (receipt: Receipt) => void }) {
   const [term, setTerm] = useState("");
-  const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
+  const [method, setMethod] = useState<Method>("CASH");
+  const [split, setSplit] = useState(false);
+  const [parts, setParts] = useState<Record<Method, string>>({ CASH: "", TRANSFER: "", CARD: "" });
   const [paid, setPaid] = useState("");
   const [discount, setDiscount] = useState("");
   const [now] = useState(() => Date.now());
@@ -186,6 +190,9 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
   const discountValue = Math.max(0, Math.round(Number(discount) || 0));
   const total = Math.max(0, charge.total + services - discountValue);
   const due = Math.max(0, total - booking.deposit);
+  const splits = METHODS.map(([value]) => ({ method: value, amount: Math.max(0, Math.round(Number(parts[value]) || 0)) })).filter((part) => part.amount > 0);
+  const splitSum = splits.reduce((sum, part) => sum + part.amount, 0);
+  const splitError = !split ? "" : splits.length < 2 ? "Nhập số tiền cho ít nhất 2 hình thức." : splitSum > due ? `Tổng ${money(splitSum)} đ vượt số cần thu.` : "";
 
   async function add(product: Product) {
     if (await run({ action: "addItem", id: booking.id, productId: product.id, unitId: null, quantity: 1 })) { setTerm(""); onChanged(); }
@@ -194,6 +201,14 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
     if (confirm(`Bỏ ${item.productName} khỏi phòng?`) && (await run({ action: "removeItem", itemId: item.id }))) onChanged();
   }
   async function checkOut() {
+    if (split) {
+      if (splitError) return;
+      const text = splits.map((part) => `${METHODS.find(([value]) => value === part.method)![1].toLowerCase()} ${money(part.amount)} đ`).join(" + ");
+      if (!confirm(`Trả phòng, thu ${text}${splitSum < due ? `, còn thiếu ${money(due - splitSum)} đ (ghi nợ)` : ""}?`)) return;
+      const result = await run({ action: "checkOut", id: booking.id, paymentMethod: splits[0].method, discount: discountValue, amountPaid: null, cashReceived: null, splits, reference: null });
+      if (result) onReceipt(result as unknown as Receipt);
+      return;
+    }
     // Để trống hoặc đưa đủ: thu đủ (máy chủ tính lại số cần thu); tiền mặt đưa dư thì trả lại; đưa thiếu thì ghi phần đã trả.
     const given = paid.trim() === "" ? null : Math.max(0, Math.round(Number(paid) || 0));
     const short = given !== null && given < due;
@@ -242,14 +257,26 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
           <p className="flex justify-between border-t border-slate-100 pt-2 text-base"><span>Cần thu</span><b>{money(due)} đ</b></p>
         </div>
         <label className="grid gap-1 text-sm font-semibold">Giảm giá (đ)<input className={field} type="number" min={0} inputMode="numeric" value={discount} placeholder="0" onChange={(event) => setDiscount(event.target.value)} /></label>
-        <div className="grid grid-cols-3 gap-2">
-          {([["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]] as const).map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)} className={`min-h-11 rounded-xl border text-sm font-semibold ${method === value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300"}`}>{label}</button>
-          ))}
-        </div>
-        <label className="grid gap-1 text-sm font-semibold">{method === "CASH" ? "Khách đưa (đ), để trống nếu đưa đủ" : "Khách trả (đ), để trống nếu trả đủ"}<input className={field} type="number" min={0} inputMode="numeric" value={paid} placeholder={String(due)} onChange={(event) => setPaid(event.target.value)} /></label>
+        <label className="flex min-h-11 items-center gap-3 text-sm font-semibold"><input type="checkbox" className="size-5 accent-teal-700" checked={split} onChange={(event) => setSplit(event.target.checked)} />Chia thanh toán (nhiều hình thức)</label>
+        {split ? (
+          <div className="grid gap-2">
+            {METHODS.map(([value, label]) => (
+              <label key={value} className="grid grid-cols-[7rem_1fr] items-center gap-2 text-sm font-semibold">{label}<input className={field} type="number" min={0} inputMode="numeric" value={parts[value]} placeholder="0" onChange={(event) => setParts({ ...parts, [value]: event.target.value })} /></label>
+            ))}
+            <p className={`text-sm ${splitError ? "text-red-700" : "text-slate-600"}`}>{splitError || `Đã nhập ${money(splitSum)} đ${splitSum < due ? ` · còn thiếu ${money(due - splitSum)} đ (ghi nợ)` : " · đủ"}`}</p>
+          </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2">
+              {METHODS.map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)} className={`min-h-11 rounded-xl border text-sm font-semibold ${method === value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300"}`}>{label}</button>
+              ))}
+            </div>
+            <label className="grid gap-1 text-sm font-semibold">{method === "CASH" ? "Khách đưa (đ), để trống nếu đưa đủ" : "Khách trả (đ), để trống nếu trả đủ"}<input className={field} type="number" min={0} inputMode="numeric" value={paid} placeholder={String(due)} onChange={(event) => setPaid(event.target.value)} /></label>
+          </>
+        )}
         {errorBox}
-        <button type="button" disabled={busy} className={primary} onClick={() => void checkOut()}><Wallet className="size-5" />{busy ? "Đang lưu..." : "Trả phòng & thu tiền"}</button>
+        <button type="button" disabled={busy || Boolean(splitError)} className={primary} onClick={() => void checkOut()}><Wallet className="size-5" />{busy ? "Đang lưu..." : "Trả phòng & thu tiền"}</button>
       </section>
     </div>
   );

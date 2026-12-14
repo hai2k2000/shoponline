@@ -66,6 +66,8 @@ export type PosSaleInput = {
   amountPaid: number | null;
   /** Cash handed over by the customer, used to compute change. */
   cashReceived: number | null;
+  /** Chia thanh toán nhiều hình thức (vd. tiền mặt + chuyển khoản): có thì thay cho paymentMethod/amountPaid/cashReceived, không tính tiền thối. */
+  splits?: Array<{ method: PosPaymentMethod; amount: number }> | null;
   reference: string | null;
   note: string | null;
 };
@@ -221,12 +223,15 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
 
   const prepaid = Math.min(Math.max(0, Math.round(input.prepaid || 0)), total);
   const due = total - prepaid;
-  const paid = Math.round(input.amountPaid ?? due);
+  const splits = input.splits?.map((split) => ({ ...split, amount: Math.round(split.amount) })).filter((split) => split.amount > 0) ?? null;
+  if (splits && splits.length < 2) throw new AdminFormError("VALIDATION_ERROR", "Chia thanh toán cần ít nhất 2 hình thức có số tiền.");
+  const paid = splits ? splits.reduce((sum, split) => sum + split.amount, 0) : Math.round(input.amountPaid ?? due);
   if (paid < 0 || paid > due) throw new AdminFormError("VALIDATION_ERROR", "Số tiền khách trả không hợp lệ.");
   const debt = delivery ? 0 : due - paid;
   if (debt > 0 && !customer) throw new AdminFormError("BUSINESS_RULE_ERROR", "Khách lẻ phải thanh toán đủ. Chọn khách hàng để ghi nợ.");
-  const cashReceived = input.paymentMethod === "CASH" ? Math.round(input.cashReceived ?? paid) : paid;
-  if (input.paymentMethod === "CASH" && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
+  const cashChange = !splits && input.paymentMethod === "CASH";
+  const cashReceived = cashChange ? Math.round(input.cashReceived ?? paid) : paid;
+  if (cashChange && cashReceived < paid) throw new AdminFormError("VALIDATION_ERROR", "Tiền khách đưa ít hơn số phải trả.");
 
   const code = orderCode();
   if (pointsUsed > 0 && customer) await redeemPoints(tx, customer.id, pointsUsed, code, userId, settings);
@@ -274,7 +279,9 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
       data: { orderId: order.id, amount: prepaid, method: input.prepaidMethod || DEPOSIT_METHOD, note: input.prepaidNote || "Trừ tiền cọc đặt bàn", receivedById: userId },
     });
   }
-  if (paid > 0) {
+  if (splits) {
+    for (const split of splits) await tx.paymentTransaction.create({ data: { orderId: order.id, amount: split.amount, method: split.method, reference: input.reference, note: "Thu tại quầy (chia thanh toán)", receivedById: userId } });
+  } else if (paid > 0) {
     await tx.paymentTransaction.create({
       data: { orderId: order.id, amount: paid, method: input.paymentMethod, reference: input.reference, note: "Thu tại quầy", receivedById: userId },
     });
@@ -319,7 +326,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     prepaid,
     paid,
     debt,
-    change: input.paymentMethod === "CASH" ? Math.max(0, cashReceived - paid) : 0,
+    change: cashChange ? Math.max(0, cashReceived - paid) : 0,
     paymentMethod: input.paymentMethod,
   };
 }

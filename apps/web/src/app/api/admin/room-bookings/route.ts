@@ -38,6 +38,7 @@ const schema = z.discriminatedUnion("action", [
     discount: z.number().int().min(0).max(1_000_000_000).default(0),
     amountPaid: z.number().int().min(0).max(10_000_000_000).nullable().default(null),
     cashReceived: z.number().int().min(0).max(10_000_000_000).nullable().default(null),
+    splits: z.array(z.object({ method: z.enum(["CASH", "TRANSFER", "CARD"]), amount: z.number().int().min(0).max(10_000_000_000) })).max(3).nullable().default(null),
     reference: z.string().trim().max(100).nullable().default(null),
   }),
   z.object({ action: z.literal("setClean"), roomId: id, clean: z.boolean() }),
