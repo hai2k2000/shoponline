@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Ban, BellRing, Minus, Plus, Printer, Search, Users, X } from "lucide-react";
 import { printHref } from "@/lib/print-templates";
+import { EMPTY_SPLIT, SplitPaymentFields, splitSummary, type SplitMethod } from "@/components/admin/SplitPayment";
 import { Button, inputClass, ModalShell } from "@/components/admin/ui";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
@@ -353,18 +354,20 @@ export function TablePosClient({ areas, tables, products, canWrite, surcharges =
   );
 }
 
-function PayModal({ tableName, total, deposit, surcharges, busy, error, onClose, onPay }: { tableName: string; total: number; deposit: number; surcharges: SurchargeView[]; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null; surchargeIds: string[] }) => void }) {
+function PayModal({ tableName, total, deposit, surcharges, busy, error, onClose, onPay }: { tableName: string; total: number; deposit: number; surcharges: SurchargeView[]; busy: boolean; error: string; onClose: () => void; onPay: (payment: { discount: number; paymentMethod: string; cashReceived: number | null; reference: string | null; surchargeIds: string[]; splits: Array<{ method: SplitMethod; amount: number }> | null }) => void }) {
   const [discount, setDiscount] = useState("0");
   const [surchargeIds, setSurchargeIds] = useState(() => surcharges.filter((item) => item.autoApply).map((item) => item.id));
   const [method, setMethod] = useState("CASH");
   const [cash, setCash] = useState("");
   const [reference, setReference] = useState("");
+  const [parts, setParts] = useState(EMPTY_SPLIT);
   const discountValue = Math.min(total, Number(discount.replace(/\D/g, "")) || 0);
   const feeLines = surcharges.filter((item) => surchargeIds.includes(item.id)).map((item) => ({ id: item.id, amount: surchargeAmount(item, total - discountValue) }));
   const billTotal = total - discountValue + feeLines.reduce((sum, item) => sum + item.amount, 0);
   const prepaid = Math.min(deposit, billTotal);
   const due = billTotal - prepaid;
   const cashValue = cash ? Number(cash.replace(/\D/g, "")) || 0 : due;
+  const split = method === "SPLIT" ? splitSummary(parts, due) : null;
   const quick = [due, Math.ceil(due / 50_000) * 50_000, Math.ceil(due / 100_000) * 100_000, Math.ceil(due / 500_000) * 500_000].filter((value, index, list) => value > 0 && list.indexOf(value) === index);
 
   return (
@@ -372,7 +375,7 @@ function PayModal({ tableName, total, deposit, surcharges, busy, error, onClose,
       title={`Thanh toán ${tableName}`}
       onClose={onClose}
       width="max-w-md"
-      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && due > 0 && cashValue < due)} onClick={() => onPay({ discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null, surchargeIds })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
+      footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button disabled={busy || (method === "CASH" && due > 0 && cashValue < due) || Boolean(split?.error)} onClick={() => onPay(split ? { discount: discountValue, paymentMethod: split.splits[0].method, cashReceived: null, reference: reference.trim() || null, surchargeIds, splits: split.splits } : { discount: discountValue, paymentMethod: method, cashReceived: method === "CASH" ? cashValue : null, reference: reference.trim() || null, surchargeIds, splits: null })}>{busy ? "Đang thanh toán..." : "Thanh toán"}</Button></>}
     >
       <div className="grid gap-3 text-sm">
         <div className="flex justify-between"><span>Tổng tiền hàng</span><strong>{money(total)}</strong></div>
@@ -395,11 +398,12 @@ function PayModal({ tableName, total, deposit, surcharges, busy, error, onClose,
         ) : null}
         <div className="flex justify-between text-base"><span className="font-semibold">Khách cần trả</span><strong className="text-blue-700">{money(due)}</strong></div>
         <div className="flex gap-2">
-          {[["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]].map(([value, label]) => (
+          {[["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"], ["SPLIT", "Chia"]].map(([value, label]) => (
             <button key={value} type="button" onClick={() => setMethod(value)} className={`flex-1 rounded-lg border px-2 py-2 font-semibold ${method === value ? "border-blue-500 bg-blue-50 text-blue-700" : "border-slate-200"}`}>{label}</button>
           ))}
         </div>
-        {method === "CASH" ? (
+        {split ? <SplitPaymentFields parts={parts} onChange={setParts} due={due} inputClass={inputClass} /> : null}
+        {method === "SPLIT" ? null : method === "CASH" ? (
           <>
             <label className="flex items-center justify-between gap-3">Khách đưa<input inputMode="numeric" className={`${inputClass} w-36 text-right`} value={cash ? money(cashValue) : ""} placeholder={money(due)} onChange={(event) => setCash(event.target.value)} /></label>
             <div className="flex flex-wrap gap-2">{quick.map((value) => <button key={value} type="button" onClick={() => setCash(String(value))} className="rounded-full border border-slate-200 px-3 py-1 hover:bg-slate-50">{money(value)}</button>)}</div>

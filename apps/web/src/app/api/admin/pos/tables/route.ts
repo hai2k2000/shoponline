@@ -26,6 +26,7 @@ const schema = z.discriminatedUnion("action", [
     paymentMethod: z.enum(["CASH", "TRANSFER", "CARD"]).default("CASH"),
     amountPaid: money.nullable().default(null),
     cashReceived: money.nullable().default(null),
+    splits: z.array(z.object({ method: z.enum(["CASH", "TRANSFER", "CARD"]), amount: money })).max(3).nullable().default(null),
     reference: z.string().trim().max(80).nullable().default(null),
     surchargeIds: z.array(id).max(10).nullable().default(null),
   }),

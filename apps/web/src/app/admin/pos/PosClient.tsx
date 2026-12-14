@@ -3,6 +3,7 @@
 import { PromotionPicker, type PromotionPreview } from "./PromotionPicker";
 import type { AppliedPromotion } from "@/server/services/promotion-engine";
 import { printHref } from "@/lib/print-templates";
+import { EMPTY_SPLIT, SPLIT_METHODS, SplitPaymentFields, splitSummary } from "@/components/admin/SplitPayment";
 import { DeliveryFields, type DeliveryFieldsValue, type DeliveryPartnerOption } from "@/components/admin/DeliveryFields";
 
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
@@ -45,6 +46,7 @@ type Sale = {
   debt: number;
   change: number;
   paymentMethod: PaymentMethod;
+  splits?: Array<{ method: string; amount: number }>;
   /** Tiền hàng trả đã trừ (đổi hàng). */
   prepaid?: number;
   exchanged?: { code: string; fromOrderCode: string; refund: number; fee: number; credit: number; cashOut: number } | null;
@@ -114,6 +116,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const [pointsToUse, setPointsToUse] = useState(0);
   const [method, setMethod] = useState<PaymentMethod>("CASH");
   const [cashReceived, setCashReceived] = useState<number | null>(null);
+  const [splitOn, setSplitOn] = useState(false);
+  const [parts, setParts] = useState(EMPTY_SPLIT);
   const [payPartial, setPayPartial] = useState(false);
   const [amountPaid, setAmountPaid] = useState(0);
   const [reference, setReference] = useState("");
@@ -186,10 +190,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const orderCredit = fromOrder ? Math.min(fromOrder.deposit, total) : 0;
   const depositBack = fromOrder ? fromOrder.deposit - orderCredit : 0;
   const due = total - exchangeCredit - orderCredit;
-  const payNow = payPartial && (customer || delivery) ? Math.min(Math.max(0, amountPaid), due) : due;
-  const received = method === "CASH" ? cashReceived ?? payNow : payNow;
-  const change = method === "CASH" ? Math.max(0, received - payNow) : 0;
-  const shortCash = method === "CASH" && received < payNow;
+  const split = splitOn ? splitSummary(parts, due) : null;
+  const payNow = split ? Math.min(split.sum, due) : payPartial && (customer || delivery) ? Math.min(Math.max(0, amountPaid), due) : due;
+  const cashPay = !split && method === "CASH";
+  const received = cashPay ? cashReceived ?? payNow : payNow;
+  const change = cashPay ? Math.max(0, received - payNow) : 0;
+  const shortCash = (cashPay && received < payNow) || Boolean(split?.error);
 
   /** Base-unit quantity of a product in the cart, optionally ignoring one line. */
   function baseInCart(productId: string, cartLines: CartLine[], skipKey?: string) {
@@ -320,6 +326,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     setPointsToUse(0);
     setMethod("CASH");
     setCashReceived(null);
+    setSplitOn(false);
+    setParts(EMPTY_SPLIT);
     setPayPartial(false);
     setAmountPaid(0);
     setReference("");
@@ -346,11 +354,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
           promotionIds, voucherCode,
           pointsUsed,
           surchargeIds,
-          paymentMethod: method,
+          paymentMethod: split ? split.splits[0].method : method,
           amountPaid: payNow,
           delivery,
-          cashReceived: method === "CASH" ? received : null,
-          reference: method === "TRANSFER" ? reference || null : null,
+          cashReceived: cashPay ? received : null,
+          splits: split?.splits ?? null,
+          reference: split ? (split.splits.some((part) => part.method === "TRANSFER") ? reference || null : null) : method === "TRANSFER" ? reference || null : null,
           note: note.trim() || null,
           exchange: exchange?.payload ?? null,
           customerOrderId: fromOrder?.id ?? null,
@@ -598,24 +607,27 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             <label className="flex gap-2"><input type="checkbox" checked={!!delivery} onChange={e => { setDelivery(e.target.checked ? { partnerId: deliveryPartners[0]?.id || null, carrier: "", shippingFee: 0, feePayer: "SHOP", receiverName: customer?.name || "", receiverPhone: customer?.phone || "", receiverAddress: "" } : null); setPayPartial(e.target.checked); setAmountPaid(0); }} />Giao hàng</label>
             {delivery && <><DeliveryFields value={delivery} onChange={setDelivery} partners={deliveryPartners} /><Row label="Phí ship khách trả" value={money(delivery.feePayer === "CUSTOMER" ? delivery.shippingFee : 0)} /><Row label="COD" value={money(due - payNow)} /></>}
             <Row label="Khách cần trả" value={money(due)} strong />
-            <div className="grid grid-cols-3 gap-1">
+            <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={splitOn} onChange={(event) => { setSplitOn(event.target.checked); setPayPartial(false); setAmountPaid(0); if (event.target.checked && !reference) setReference(transferReference()); }} className="size-4 accent-teal-700" />Chia thanh toán (nhiều hình thức)</label>
+            {split ? <SplitPaymentFields parts={parts} onChange={setParts} due={due} inputClass="h-8 rounded border border-slate-200 px-2 text-sm" shortLabel={delivery ? "thu COD" : "ghi nợ"} /> : null}
+            {split ? (() => { const transfer = split.splits.find((part) => part.method === "TRANSFER")?.amount || 0; return transfer && hasBankInfo(bank) ? <VietQrBox bank={bank} amount={transfer} orderCode={reference} /> : null; })() : null}
+            {split ? null : <div className="grid grid-cols-3 gap-1">
               {methods.map((item) => { const Icon = item.icon; return <button key={item.value} type="button" onClick={() => chooseMethod(item.value)} aria-pressed={method === item.value} className={`flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold ${method === item.value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-200 hover:bg-slate-50"}`}><Icon className="size-4" />{item.label}</button>; })}
-            </div>
-            {customer || delivery ? (
+            </div>}
+            {!split && (customer || delivery) ? (
               <label className="flex items-center justify-between gap-2 text-xs">
                 <span className="flex items-center gap-2"><input type="checkbox" checked={payPartial} onChange={(event) => { setPayPartial(event.target.checked); setAmountPaid(0); }} className="size-4 accent-teal-700" />{delivery ? "Thu COD phần còn lại" : "Ghi nợ phần còn lại"}</span>
                 {payPartial ? <input value={amountPaid || ""} onChange={(event) => setAmountPaid(Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" placeholder="Khách trả" className="h-8 w-32 rounded border border-slate-200 px-2 text-right text-sm" aria-label="Khách trả trước" /> : null}
               </label>
             ) : null}
             {payPartial && customer && !delivery ? <Row label="Ghi nợ" value={money(due - payNow)} /> : null}
-            {method === "CASH" && payNow > 0 ? (
+            {cashPay && payNow > 0 ? (
               <>
                 <label className="flex items-center justify-between gap-2"><span>Khách đưa</span><input value={cashReceived ?? ""} onChange={(event) => setCashReceived(event.target.value ? Number(event.target.value.replace(/\D/g, "")) : null)} inputMode="numeric" placeholder={money(payNow)} className="h-8 w-32 rounded border border-slate-200 px-2 text-right" aria-label="Tiền khách đưa" /></label>
                 <div className="flex flex-wrap justify-end gap-1">{quickCash.map((value) => <button key={value} type="button" onClick={() => setCashReceived(value)} className="rounded border border-slate-200 px-2 py-1 text-xs hover:bg-slate-50">{money(value)}</button>)}</div>
                 <Row label="Tiền thừa trả khách" value={money(change)} />
               </>
             ) : null}
-            {method === "TRANSFER" && payNow > 0 ? (hasBankInfo(bank) ? <VietQrBox bank={bank} amount={payNow} orderCode={reference} /> : <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa thiết lập tài khoản nhận tiền. Vào <a href="/admin/settings?tab=payment" className="font-semibold underline">Thiết lập &gt; Thanh toán mã QR</a> để hiện mã VietQR.</p>) : null}
+            {!split && method === "TRANSFER" && payNow > 0 ? (hasBankInfo(bank) ? <VietQrBox bank={bank} amount={payNow} orderCode={reference} /> : <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa thiết lập tài khoản nhận tiền. Vào <a href="/admin/settings?tab=payment" className="font-semibold underline">Thiết lập &gt; Thanh toán mã QR</a> để hiện mã VietQR.</p>) : null}
             <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú đơn hàng" className="h-8 rounded border border-slate-200 px-2" aria-label="Ghi chú đơn hàng" />
             {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
             {customerOrdersEnabled && !exchange && !fromOrder ? <button type="button" onClick={() => setSaveOrderOpen(true)} disabled={!lines.length || submitting} className="h-10 rounded-md border border-teal-600 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"><ClipboardList className="mr-2 inline size-4" />Đặt hàng (giữ hàng, nhận cọc)</button> : null}
@@ -664,7 +676,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
           {sale.exchanged?.cashOut ? <Row label="Trả lại khách" value={money(sale.exchanged.cashOut)} strong /> : null}
           {sale.fromOrder?.deposit ? <Row label={`Trừ cọc đơn đặt ${sale.fromOrder.code}`} value={`-${money(sale.fromOrder.deposit - sale.fromOrder.excess)}`} /> : null}
           {sale.fromOrder?.excess ? <Row label="Hoàn cọc dư" value={money(sale.fromOrder.excess)} strong /> : null}
-          <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />
+          {sale.splits?.length ? sale.splits.map((part) => <Row key={part.method} label={`Đã trả (${SPLIT_METHODS.find(([value]) => value === part.method)?.[1] || part.method})`} value={money(part.amount)} />) : <Row label={`Đã trả (${methodLabel(sale.paymentMethod)})`} value={money(sale.paid)} />}
           {sale.change ? <Row label="Tiền thừa" value={money(sale.change)} /> : null}
           {sale.debt ? <Row label="Ghi nợ" value={money(sale.debt)} /> : null}
           {sale.customerPoints != null && (sale.pointsEarned || sale.pointsUsed) ? <Row label={`Điểm: +${sale.pointsEarned}, còn`} value={String(sale.customerPoints)} /> : null}
