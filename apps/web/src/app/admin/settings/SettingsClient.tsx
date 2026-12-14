@@ -4,7 +4,7 @@ import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { Building2, FileCheck2, Gift, History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users, MessageSquareText, Percent } from "lucide-react";
 import { VIETQR_BANKS, bankName, vietQrImageUrl, vnDateText } from "@/lib/store-settings";
 
-export type SettingsTab = "store" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "users" | "period-lock" | "audit";
+export type SettingsTab = "store" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "users" | "period-lock" | "audit" | "channels";
 
 type Setting = {
   storeName: string;
@@ -114,6 +114,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
 
           <section className="grid gap-4">
             {notice ? <p role="status" className={`rounded-lg border px-4 py-3 text-sm font-medium ${notice.tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>{notice.text}</p> : null}
+            {tab === "channels" ? <LinkSection title="Kênh bán hàng" description="Cấu hình kênh, liên kết SKU và đồng bộ đơn hàng, tồn kho." stat="4 kênh" href="/admin/settings/channels" action="Mở kênh bán hàng" /> : null}
             {tab === "store" ? <StoreSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "sales" ? <SalesSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "payment" ? <PaymentSection setting={setting} sessionToken={sessionToken} /> : null}

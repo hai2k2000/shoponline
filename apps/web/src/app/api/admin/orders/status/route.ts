@@ -4,6 +4,7 @@ import { parseAdminForm, requiredText } from "@/lib/admin-form";
 import { prisma } from "@/lib/prisma";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { transitionOrderStatus } from "@/server/services/order-service";
+import { notifyChannelOrderStatus } from "@/server/services/sales-channel-service";
 
 type OrderStatus = "NEW" | "CONFIRMED" | "PACKING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "RETURNED";
 const orderStatusSchema = z.object({
@@ -18,6 +19,7 @@ export async function POST(request: NextRequest) {
   try {
     const input = parseAdminForm(orderStatusSchema, formData);
     await prisma.$transaction((tx) => transitionOrderStatus(tx, input.id, input.status as OrderStatus, user.id));
+    await notifyChannelOrderStatus(input.id, user.id);
   } catch (error) {
     return redirectWithAdminError(request, "/admin/orders", error);
   }

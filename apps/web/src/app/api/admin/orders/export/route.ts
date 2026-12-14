@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
   const search = (params.get("search") || "").trim().toLowerCase();
   const status = params.get("status") || "";
   const payment = params.get("payment") || "";
+  const channel = params.get("channel") || "";
 
   const rows = await prisma.order.findMany({
     orderBy: [{ updatedAt: "desc" }],
@@ -30,7 +31,8 @@ export async function GET(request: NextRequest) {
     const matchesSearch = !search || values.some((value) => value.toLowerCase().includes(search));
     const matchesStatus = !status || row.orderStatus === status;
     const matchesPayment = !payment || row.paymentStatus === payment;
-    return matchesSearch && matchesStatus && matchesPayment;
+    const matchesChannel = !channel || row.channel === channel;
+    return matchesSearch && matchesStatus && matchesPayment && matchesChannel;
   });
 
   const header = [

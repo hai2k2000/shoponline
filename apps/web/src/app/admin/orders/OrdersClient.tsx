@@ -10,7 +10,7 @@ import type { BankInfo } from "@/lib/store-settings";
 
 type OrderItemRow = { productId: string | null; productName: string; sku: string | null; quantity: number; salePrice: number; total: number };
 type ShipmentSummaryRow = { status: string; trackingCode: string | null; carrier: string; shippedAt: string | null; deliveredAt: string | null; createdAt: string };
-type OrderRow = { id: string; orderCode: string; channel?: string; branchId?: string | null; branchName?: string | null; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
+type OrderRow = { id: string; orderCode: string; channel?: string; channelOrderCode?: string; branchId?: string | null; branchName?: string | null; customerName: string; total: number; paid: number; paymentStatus: string; orderStatus: string; note: string | null; createdAt: string; shipments: ShipmentSummaryRow[]; items: OrderItemRow[] };
 type CustomerOption = { id: string; name: string; phone: string | null };
 type ProductOption = { id: string; name: string; sku: string; salePrice: number; available: number };
 type ModalState = { mode: "create" } | { mode: "detail"; row: OrderRow } | null;
@@ -24,6 +24,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
   const [status, setStatus] = useState("");
   const [payment, setPayment] = useState("");
   const [branchId, setBranchId] = useState("");
+  const [channel, setChannel] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("createdAt");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -34,11 +35,11 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
     return rows
       .filter((row) => {
         const productsText = row.items.map((item) => item.productName).join(" ");
-        const matchesTerm = !term || [row.orderCode, row.customerName, row.note || "", productsText].some((value) => value.toLowerCase().includes(term));
-        return matchesTerm && (!status || row.orderStatus === status) && (!payment || row.paymentStatus === payment) && (!branchId || row.branchId === branchId);
+        const matchesTerm = !term || [row.orderCode, row.channelOrderCode || "", row.customerName, row.note || "", productsText].some((value) => value.toLowerCase().includes(term));
+        return matchesTerm && (!channel || row.channel === channel) && (!status || row.orderStatus === status) && (!payment || row.paymentStatus === payment) && (!branchId || row.branchId === branchId);
       })
       .sort((left, right) => compareOrders(left, right, sortKey, sortDirection));
-  }, [branchId, payment, query, rows, sortDirection, sortKey, status]);
+  }, [channel, branchId, payment, query, rows, sortDirection, sortKey, status]);
 
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -62,6 +63,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
 
       <FilterBar resultText={`${filtered.length} / ${rows.length} đơn`}>
         <SearchField value={query} onChange={(value) => { setQuery(value); setPage(1); }} placeholder="Mã đơn, khách hàng, sản phẩm, ghi chú" />
+        <SelectField label="Kênh bán" value={channel} onChange={(value) => { setChannel(value); setPage(1); }}><option value="">Tất cả</option><option value="ADMIN">Tại quầy</option><option value="WEB">Website</option><option value="SHOPEE">Shopee</option><option value="TIKTOK_SHOP">TikTok Shop</option><option value="LAZADA">Lazada</option><option value="FACEBOOK">Facebook</option></SelectField>
         <SelectField label="Trạng thái đơn" value={status} onChange={(value) => { setStatus(value); setPage(1); }}><option value="">Tất cả</option>{orderStatuses.map((item) => <option key={item} value={item}>{viOrderStatus(item)}</option>)}</SelectField>
         <SelectField label="Thanh toán" value={payment} onChange={(value) => { setPayment(value); setPage(1); }}><option value="">Tất cả</option><option value="UNPAID">Chưa thanh toán</option><option value="PARTIAL">Một phần</option><option value="PAID">Đã thanh toán</option><option value="REFUNDED">Đã hoàn tiền</option></SelectField>
         {branches.length ? <SelectField label="Chi nhánh" value={branchId} onChange={(value) => { setBranchId(value); setPage(1); }}><option value="">Tất cả</option>{branches.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField> : null}
@@ -74,8 +76,8 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
       ) : null}
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
-        <span>{filtered.length} don hang dang loc</span>
-        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={orderExportHref(query, status, payment)}>Tải CSV</a>
+        <span>{filtered.length} ??n h?ng ?ang l?c</span>
+        <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50" href={orderExportHref(query, status, payment, channel)}>Tải CSV</a>
       </div>
 
       <DataPanel>
@@ -94,7 +96,7 @@ export function OrdersClient({ rows, customers, products, sessionToken, bank = n
           <tbody>
             {visibleRows.map((row) => (
               <tr key={row.id} className="border-t border-slate-100 align-top hover:bg-slate-50/70">
-                <td className="px-4 py-3"><strong>{row.orderCode}</strong>{row.channel && row.channel !== "ADMIN" ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{channelLabel(row.channel)}</span> : null}<p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}{branches.length && row.branchName ? ` · ${row.branchName}` : ""}</p></td>
+                <td className="px-4 py-3"><strong>{row.orderCode}</strong>{row.channelOrderCode && <p className="text-xs text-emerald-700">Mã sàn: {row.channelOrderCode}</p>}{row.channel && row.channel !== "ADMIN" ? <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">{channelLabel(row.channel)}</span> : null}<p className="mt-1 text-xs text-slate-500">{dateText(row.createdAt)}{branches.length && row.branchName ? ` · ${row.branchName}` : ""}</p></td>
                 <td className="px-4 py-3"><span className="font-semibold">{row.customerName}</span><p className="mt-1 max-w-56 truncate text-xs text-slate-500">{row.note || "Chưa có ghi chú"}</p></td>
                 <td className="px-4 py-3"><div className="grid gap-1">{row.items.slice(0, 2).map((item) => <span key={`${row.id}-${item.productName}-${item.sku}`} className="text-slate-700">{item.productName} <span className="font-semibold">x{item.quantity}</span></span>)}{row.items.length > 2 ? <span className="text-xs text-slate-500">+{row.items.length - 2} sản phẩm khác</span> : null}</div></td>
                 <td className="px-4 py-3 font-semibold">{money(row.total)}</td>
@@ -202,7 +204,7 @@ function Info({ label, value, wide }: { label: string; value: string | number; w
 function toggleSort(nextKey: SortKey, sortKey: SortKey, sortDirection: "asc" | "desc", setSortKey: (key: SortKey) => void, setSortDirection: (direction: "asc" | "desc") => void) { if (nextKey === sortKey) setSortDirection(sortDirection === "asc" ? "desc" : "asc"); else { setSortKey(nextKey); setSortDirection(nextKey === "createdAt" ? "desc" : "asc"); } }
 function compareOrders(left: OrderRow, right: OrderRow, key: SortKey, direction: "asc" | "desc") { const modifier = direction === "asc" ? 1 : -1; if (key === "createdAt") return (new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime()) * modifier; if (key === "total") return (left.total - right.total) * modifier; return String(left[key]).localeCompare(String(right[key]), "vi") * modifier; }
 function money(value: number) { return new Intl.NumberFormat("vi-VN").format(value || 0); }
-function orderExportHref(query: string, status: string, payment: string) { const params = new URLSearchParams(); if (query.trim()) params.set("search", query.trim()); if (status) params.set("status", status); if (payment) params.set("payment", payment); const suffix = params.toString(); return `/api/admin/orders/export${suffix ? `?${suffix}` : ""}`; }
+function orderExportHref(query: string, status: string, payment: string, channel = "") { const params = new URLSearchParams(); if (query.trim()) params.set("search", query.trim()); if (status) params.set("status", status); if (payment) params.set("payment", payment); if (channel) params.set("channel", channel); const suffix = params.toString(); return `/api/admin/orders/export${suffix ? `?${suffix}` : ""}`; }
 function dateText(value: string) { return new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
 function paymentTone(status: string): Tone { return ({ UNPAID: "amber", PARTIAL: "blue", PAID: "emerald", REFUNDED: "slate" } as Record<string, Tone>)[status] || "slate"; }
 function orderTone(status: string): Tone { return ({ NEW: "blue", CONFIRMED: "amber", PACKING: "amber", SHIPPING: "blue", COMPLETED: "emerald", CANCELLED: "red", RETURNED: "slate" } as Record<string, Tone>)[status] || "slate"; }
@@ -211,5 +213,5 @@ function viOrderStatus(status: string) { return ({ NEW: "Mới", CONFIRMED: "Đ�
 function viShipmentStatus(status: string) { return ({ PENDING: "Chờ xử lý", PACKED: "Đã đóng gói", SHIPPED: "Đã gửi", DELIVERED: "Đã giao", FAILED: "Giao lỗi", RETURNED: "Hoàn về" } as Record<string, string>)[status] || status; }
 
 function channelLabel(channel: string) {
-  return channel === "POS" ? "Tại quầy" : channel === "WEB" ? "Website" : channel;
+  return ({ ADMIN: "Tại quầy", POS: "Tại quầy", WEB: "Website", SHOPEE: "Shopee", TIKTOK_SHOP: "TikTok Shop", LAZADA: "Lazada", FACEBOOK: "Facebook" } as Record<string, string>)[channel] || channel;
 }
