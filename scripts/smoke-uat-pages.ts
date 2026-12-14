@@ -83,6 +83,7 @@ async function main() {
     ["/admin/reports/staff", "Báo cáo nhân viên"],
     ["/admin/reports/sales", "Báo cáo bán hàng"],
     ["/admin/reports/products", "Báo cáo hàng hóa"],
+    ["/admin/reports/fashion", "Báo cáo thời trang"],
     ["/admin/reports/channels", "Báo cáo kênh bán hàng"],
     ["/admin/reports/promotions", "Báo cáo khuyến mại"],
     ["/admin/reports/cancelled-dishes", "Báo cáo hủy món"],
