@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { WEEKDAY_LABELS } from "@/lib/room-pricing";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge, textareaClass } from "@/components/admin/ui";
 
 type RoomType = {
@@ -12,6 +13,8 @@ type RoomType = {
   extraHourPrice: number; extraAdultPrice: number; extraChildPrice: number;
   amenities: string | null; description: string | null; rooms: number;
 };
+type PriceItem = { roomTypeId: string; priceNight: number | null; priceSession: number | null; priceHour: number | null };
+type PriceBook = { id: string; name: string; active: boolean; priority: number; weekdays: number[]; startDate: string | null; endDate: string | null; items: PriceItem[] };
 type Room = { id: string; name: string; roomTypeId: string; area: string | null; sortOrder: number; note: string | null; cleanStatus: "CLEAN" | "DIRTY" };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
@@ -25,9 +28,10 @@ async function postRooms(body: unknown) {
   return response.ok ? null : data.error || "Không thể lưu phòng.";
 }
 
-export function RoomsClient({ types, rooms, branchName, canWrite }: { types: RoomType[]; rooms: Room[]; branchName: string | null; canWrite: boolean }) {
+export function RoomsClient({ types, rooms, books, branchName, canWrite }: { types: RoomType[]; rooms: Room[]; books: PriceBook[]; branchName: string | null; canWrite: boolean }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"rooms" | "types">(types.length ? "rooms" : "types");
+  const [tab, setTab] = useState<"rooms" | "types" | "prices">(types.length ? "rooms" : "types");
+  const [editingBook, setEditingBook] = useState<PriceBook | "new" | null>(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
   const [cleanFilter, setCleanFilter] = useState("");
@@ -56,7 +60,9 @@ export function RoomsClient({ types, rooms, branchName, canWrite }: { types: Roo
         title="Phòng lưu trú"
         description={`Hạng phòng, giá theo ngày đêm, buổi, giờ và danh sách phòng${branchName ? ` của ${branchName}` : ""}.`}
         action={canWrite ? (
-          tab === "types"
+          tab === "prices"
+            ? <Button onClick={() => (types.length ? setEditingBook("new") : setTab("types"))}><Plus className="mr-2 size-4" />Thêm bảng giá</Button>
+            : tab === "types"
             ? <Button onClick={() => setEditingType("new")}><Plus className="mr-2 size-4" />Thêm hạng phòng</Button>
             : <Button onClick={() => (types.length ? setEditingRoom("new") : setTab("types"))}><Plus className="mr-2 size-4" />Thêm phòng</Button>
         ) : null}
@@ -64,9 +70,12 @@ export function RoomsClient({ types, rooms, branchName, canWrite }: { types: Roo
       <div className="flex flex-wrap gap-2" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "rooms"} className={tabClass(tab === "rooms")} onClick={() => setTab("rooms")}>Phòng ({rooms.length})</button>
         <button type="button" role="tab" aria-selected={tab === "types"} className={tabClass(tab === "types")} onClick={() => setTab("types")}>Hạng phòng ({types.length})</button>
+        <button type="button" role="tab" aria-selected={tab === "prices"} className={tabClass(tab === "prices")} onClick={() => setTab("prices")}>Bảng giá ({books.length})</button>
       </div>
       {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
-      {tab === "rooms" ? (
+      {tab === "prices" ? (
+        <PriceBooksView books={books} types={types} canWrite={canWrite} onEdit={setEditingBook} onRun={run} />
+      ) : tab === "rooms" ? (
         <>
           <FilterBar resultText={`${filteredRooms.length} / ${rooms.length} phòng`}>
             <SearchField value={query} onChange={setQuery} placeholder="Tên phòng, khu, ghi chú" />
@@ -166,6 +175,7 @@ export function RoomsClient({ types, rooms, branchName, canWrite }: { types: Roo
           </DataPanel>
         </>
       )}
+      {editingBook ? <PriceBookModal book={editingBook === "new" ? null : editingBook} types={types} onClose={() => setEditingBook(null)} onSaved={() => { setEditingBook(null); router.refresh(); }} /> : null}
       {editingType ? <TypeModal type={editingType === "new" ? null : editingType} onClose={() => setEditingType(null)} onSaved={() => { setEditingType(null); router.refresh(); }} /> : null}
       {editingRoom ? <RoomModal room={editingRoom === "new" ? null : editingRoom} types={types} areas={[...new Set(rooms.map((room) => room.area).filter((area): area is string => Boolean(area)))]} onClose={() => setEditingRoom(null)} onSaved={() => { setEditingRoom(null); router.refresh(); }} /> : null}
     </AdminPage>
@@ -253,6 +263,127 @@ function RoomModal({ room, types, areas, onClose, onSaved }: { room: Room | null
         <Field label="Thứ tự hiển thị"><input className={inputClass} type="number" min={0} max={9999} value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} /></Field>
         <Field label="Ghi chú" wide><input className={inputClass} value={note} maxLength={200} onChange={(event) => setNote(event.target.value)} /></Field>
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700 md:col-span-2">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function bookScope(book: PriceBook) {
+  const days = book.weekdays.length ? book.weekdays.map((day) => WEEKDAY_LABELS[day]).join(", ") : "Mọi ngày";
+  const fmt = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}/${date.slice(0, 4)}`;
+  const range = book.startDate || book.endDate ? `${book.startDate ? fmt(book.startDate) : "…"} – ${book.endDate ? fmt(book.endDate) : "…"}` : "Không giới hạn ngày";
+  return `${days} · ${range}`;
+}
+
+function PriceBooksView({ books, types, canWrite, onEdit, onRun }: { books: PriceBook[]; types: RoomType[]; canWrite: boolean; onEdit: (book: PriceBook) => void; onRun: (body: unknown, question?: string) => Promise<void> }) {
+  const typeName = new Map(types.map((type) => [type.id, type.name]));
+  const price = (value: number | null) => (value == null ? "—" : money(value));
+  return (
+    <DataPanel>
+      <p className="border-b border-slate-100 px-4 py-3 text-sm text-slate-600">Giá cơ sở lấy ở tab Hạng phòng. Bảng giá áp cho ngày khớp thứ trong tuần và khoảng ngày; nhiều bảng cùng khớp thì lấy bảng có ưu tiên cao nhất. Ngày đêm tính giá riêng từng đêm.</p>
+      <table className="w-full min-w-[900px] text-left text-sm">
+        <thead className="bg-slate-100 text-slate-600">
+          <tr>
+            <th className="px-4 py-3 font-semibold">Bảng giá</th>
+            <th className="px-4 py-3 font-semibold">Hạng phòng: ngày đêm / buổi / giờ</th>
+            <th className="px-4 py-3 text-right font-semibold">Ưu tiên</th>
+            <th className="px-4 py-3 font-semibold">Trạng thái</th>
+            <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {books.map((book) => (
+            <tr key={book.id} className="border-t border-slate-100 align-top hover:bg-slate-50/60">
+              <td className="px-4 py-3"><strong>{book.name}</strong><p className="text-xs text-slate-500">{bookScope(book)}</p></td>
+              <td className="px-4 py-3">{book.items.map((item) => <p key={item.roomTypeId}>{typeName.get(item.roomTypeId) || "Hạng đã ngừng"}: {price(item.priceNight)} / {price(item.priceSession)} / {price(item.priceHour)}</p>)}</td>
+              <td className="px-4 py-3 text-right">{book.priority}</td>
+              <td className="px-4 py-3">{book.active ? <StatusBadge tone="emerald">Đang áp dụng</StatusBadge> : <StatusBadge tone="slate">Tạm ngừng</StatusBadge>}</td>
+              <td className="px-4 py-3">
+                {canWrite ? (
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className={actionClass} onClick={() => void onRun({ action: "setPriceBookActive", id: book.id, active: !book.active })}>{book.active ? "Tạm ngừng" : "Áp dụng"}</button>
+                    <button type="button" className={actionClass} onClick={() => onEdit(book)}><Pencil className="size-4" />Sửa</button>
+                    <button type="button" className={dangerClass} onClick={() => void onRun({ action: "archivePriceBook", id: book.id }, `Xóa bảng giá ${book.name}? Đặt phòng đã lưu giữ nguyên tiền dự kiến.`)}><Trash2 className="size-4" />Xóa</button>
+                  </div>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!books.length ? <EmptyState title="Chưa có bảng giá" description="Tạo bảng giá cuối tuần (T7, CN) hoặc mùa, dịp lễ (khoảng ngày) để giá tự đổi khi đặt phòng." /> : null}
+    </DataPanel>
+  );
+}
+
+function PriceBookModal({ book, types, onClose, onSaved }: { book: PriceBook | null; types: RoomType[]; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(book?.name || "");
+  const [weekdays, setWeekdays] = useState<number[]>(book?.weekdays || []);
+  const [startDate, setStartDate] = useState(book?.startDate || "");
+  const [endDate, setEndDate] = useState(book?.endDate || "");
+  const [priority, setPriority] = useState(String(book?.priority ?? 0));
+  const text = (value: number | null | undefined) => (value == null ? "" : String(value));
+  const [prices, setPrices] = useState<Record<string, { priceNight: string; priceSession: string; priceHour: string }>>(() => Object.fromEntries(types.map((type) => {
+    const item = book?.items.find((row) => row.roomTypeId === type.id);
+    return [type.id, { priceNight: text(item?.priceNight), priceSession: text(item?.priceSession), priceHour: text(item?.priceHour) }];
+  })));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const toggleDay = (day: number) => setWeekdays(weekdays.includes(day) ? weekdays.filter((value) => value !== day) : [...weekdays, day]);
+  const num = (value: string) => (value.trim() === "" ? null : Math.max(0, Math.round(Number(value) || 0)));
+
+  async function save() {
+    if (saving) return;
+    if (!name.trim()) return setError("Nhập tên bảng giá.");
+    if (startDate && endDate && endDate < startDate) return setError("Ngày kết thúc phải sau ngày bắt đầu.");
+    const items = types.map((type) => ({ roomTypeId: type.id, priceNight: num(prices[type.id].priceNight), priceSession: num(prices[type.id].priceSession), priceHour: num(prices[type.id].priceHour) })).filter((item) => item.priceNight != null || item.priceSession != null || item.priceHour != null);
+    if (!items.length) return setError("Nhập giá cho ít nhất một hạng phòng.");
+    setSaving(true);
+    setError("");
+    const failure = await postRooms({ action: "savePriceBook", id: book?.id || null, name: name.trim(), weekdays, startDate: startDate || null, endDate: endDate || null, priority: Math.min(100, Math.max(0, Number(priority) || 0)), items });
+    setSaving(false);
+    if (failure) setError(failure);
+    else onSaved();
+  }
+
+  const quick = (label: string, days: number[], level: number) => <button type="button" className={actionClass} onClick={() => { setWeekdays(days); if (!name.trim()) setName(label); setPriority(String(level)); }}>{label}</button>;
+  return (
+    <ModalShell title={book ? `Sửa ${book.name}` : "Thêm bảng giá"} onClose={onClose} width="max-w-3xl" footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu"}</Button></>}>
+      <div className="grid gap-4 text-sm">
+        <div className="flex flex-wrap gap-2">{quick("Giá cuối tuần", [5, 6], 5)}{quick("Giá mùa, dịp lễ", [], 10)}</div>
+        <div className="grid gap-3 md:grid-cols-[1fr_8rem]">
+          <Field label="Tên bảng giá *"><input className={inputClass} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Giá cuối tuần" /></Field>
+          <Field label="Ưu tiên"><input className={inputClass} type="number" min={0} max={100} value={priority} onChange={(event) => setPriority(event.target.value)} /></Field>
+        </div>
+        <fieldset className="grid gap-2">
+          <legend className="font-semibold">Thứ áp dụng (không chọn = mọi ngày)</legend>
+          <div className="flex flex-wrap gap-2">{[1, 2, 3, 4, 5, 6, 0].map((day) => (
+            <label key={day} className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 ${weekdays.includes(day) ? "border-teal-500 bg-teal-50" : "border-slate-300"}`}>
+              <input type="checkbox" checked={weekdays.includes(day)} onChange={() => toggleDay(day)} />{WEEKDAY_LABELS[day]}
+            </label>
+          ))}</div>
+          <p className="text-xs text-slate-500">Ngày đêm: giá theo ngày bắt đầu mỗi đêm (đêm Thứ sáu, Thứ bảy là cuối tuần). Buổi, giờ: theo ngày nhận phòng.</p>
+        </fieldset>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Từ ngày"><input className={inputClass} type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} /></Field>
+          <Field label="Đến ngày"><input className={inputClass} type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)} /></Field>
+        </div>
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full min-w-[560px] text-left">
+            <thead className="bg-slate-50 text-xs text-slate-600"><tr><th className="px-3 py-2">Hạng phòng</th><th className="px-3 py-2">Ngày đêm</th><th className="px-3 py-2">Buổi</th><th className="px-3 py-2">Giờ</th></tr></thead>
+            <tbody>
+              {types.map((type) => (
+                <tr key={type.id} className="border-t border-slate-100">
+                  <td className="min-w-40 px-3 py-2"><strong>{type.name}</strong><p className="whitespace-nowrap text-xs text-slate-500">Cơ sở {money(type.priceNight)} / {money(type.priceSession)} / {money(type.priceHour)}</p></td>
+                  {(["priceNight", "priceSession", "priceHour"] as const).map((key) => (
+                    <td key={key} className="px-3 py-2"><input className={inputClass} type="number" min={0} value={prices[type.id][key]} placeholder="Giá cơ sở" aria-label={`${type.name} ${key}`} onChange={(event) => setPrices({ ...prices, [type.id]: { ...prices[type.id], [key]: event.target.value } })} /></td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
       </div>
     </ModalShell>
   );

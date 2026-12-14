@@ -1438,6 +1438,7 @@ model RoomType {
   updatedAt        DateTime     @updatedAt
   rooms            Room[]
   bookings         RoomBooking[]
+  priceItems       RoomPriceBookItem[]
 }
 
 /// Homestay: phòng lưu trú, nhóm theo khu (Nhà chính, Khu vườn...).
@@ -1536,6 +1537,38 @@ model RoomBookingItem {
   createdAt   DateTime    @default(now())
 
   @@index([bookingId])
+}
+
+/// Homestay: bảng giá linh hoạt (cuối tuần, mùa, dịp lễ). Áp cho ngày khớp thứ trong tuần và khoảng ngày; nhiều bảng khớp thì lấy ưu tiên cao nhất.
+model RoomPriceBook {
+  id        String              @id @default(cuid())
+  name      String
+  /// Thứ áp dụng, 0 = Chủ nhật ... 6 = Thứ bảy, cách nhau dấu phẩy; trống = mọi ngày.
+  weekdays  String              @default("")
+  /// Khoảng ngày áp dụng (0h giờ Việt Nam, gồm cả ngày cuối); trống = không giới hạn.
+  startDate DateTime?
+  endDate   DateTime?
+  priority  Int                 @default(0)
+  branchId  String?
+  status    RecordStatus        @default(ACTIVE)
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  items     RoomPriceBookItem[]
+}
+
+/// Giá của một hạng phòng trong bảng giá; trống = dùng giá cơ sở.
+model RoomPriceBookItem {
+  id           String        @id @default(cuid())
+  bookId       String
+  book         RoomPriceBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  roomTypeId   String
+  roomType     RoomType      @relation(fields: [roomTypeId], references: [id])
+  priceNight   Decimal?
+  priceSession Decimal?
+  priceHour    Decimal?
+
+  @@unique([bookId, roomTypeId])
+  @@index([roomTypeId])
 }
 
 /// Khu vực phòng bàn (tầng, sân vườn, phòng VIP...).

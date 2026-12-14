@@ -10,7 +10,13 @@ export type RoomPrices = {
   extraAdultPrice: number; extraChildPrice: number;
   /** Phụ thu mỗi giờ trả phòng trễ (ngày đêm, buổi). */
   extraHourPrice?: number;
+  /** Bảng giá linh hoạt của hạng phòng (cuối tuần, mùa, dịp lễ). */
+  rates?: RoomRate[];
 };
+
+/** Giá theo bảng giá linh hoạt; null = dùng giá cơ sở. Ngày dạng YYYY-MM-DD giờ Việt Nam, gồm cả ngày cuối. */
+export type RoomRate = { weekdays: number[]; from: string | null; to: string | null; priority: number; night: number | null; session: number | null; hour: number | null };
+export const WEEKDAY_LABELS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
 
 /** Trả phòng trễ không quá chừng này thì chưa tính phụ thu quá giờ. */
 export const LATE_GRACE_MIN = 15;
@@ -28,14 +34,40 @@ export function stayUnits(stayType: StayType, checkInAt: Date, checkOutAt: Date)
   return 1;
 }
 
-/** Tiền phòng dự kiến: giá cơ sở × số đơn vị + phụ thu người vượt sức chứa tiêu chuẩn (theo đêm, hoặc một lần với giờ/buổi). */
+const RATE_FIELD = { NIGHT: "night", SESSION: "session", HOUR: "hour" } as const;
+const isoDay = (day: number) => new Date(day * 24 * HOUR_MS).toISOString().slice(0, 10);
+
+/** Giá một đơn vị của ngày (YYYY-MM-DD): bảng giá khớp thứ và khoảng ngày, ưu tiên cao nhất (bằng nhau thì bảng sau); không khớp = giá cơ sở. */
+export function rateOn(type: RoomPrices, stayType: StayType, date: string) {
+  const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+  const field = RATE_FIELD[stayType];
+  let best: RoomRate | null = null;
+  for (const rate of type.rates || []) {
+    if (rate[field] == null) continue;
+    if (rate.weekdays.length && !rate.weekdays.includes(weekday)) continue;
+    if ((rate.from && date < rate.from) || (rate.to && date > rate.to)) continue;
+    if (!best || rate.priority >= best.priority) best = rate;
+  }
+  return best ? (best[field] as number) : stayType === "NIGHT" ? type.priceNight : stayType === "SESSION" ? type.priceSession : type.priceHour;
+}
+
+/**
+ * Tiền phòng dự kiến. Ngày đêm: mỗi đêm lấy giá của ngày bắt đầu đêm đó; buổi, giờ: lấy giá của ngày nhận phòng.
+ * Phụ thu người vượt sức chứa tiêu chuẩn tính theo đêm, hoặc một lần với giờ / buổi.
+ */
 export function estimateStay(type: RoomPrices, stayType: StayType, checkInAt: Date, checkOutAt: Date, adults: number, children: number) {
   const units = stayUnits(stayType, checkInAt, checkOutAt);
-  const unitPrice = stayType === "NIGHT" ? type.priceNight : stayType === "SESSION" ? type.priceSession : type.priceHour;
+  const firstDay = vnDay(checkInAt.getTime());
+  const prices = stayType === "NIGHT" ? Array.from({ length: units }, (_, index) => rateOn(type, stayType, isoDay(firstDay + index))) : [rateOn(type, stayType, isoDay(firstDay))];
+  const base = stayType === "NIGHT" ? prices.reduce((sum, price) => sum + price, 0) : units * prices[0];
+  const unitLabel = UNIT_LABELS[stayType];
+  const fmt = (value: number) => value.toLocaleString("vi-VN");
+  const uniform = prices.every((price) => price === prices[0]);
+  const priceText = uniform ? `${units} ${unitLabel} × ${fmt(prices[0])}` : `${units} ${unitLabel} (${prices.map(fmt).join(" + ")})`;
   const extraAdults = Math.max(0, adults - type.standardAdults);
   const extraChildren = Math.max(0, children - type.standardChildren);
   const extra = (extraAdults * type.extraAdultPrice + extraChildren * type.extraChildPrice) * (stayType === "NIGHT" ? units : 1);
-  return { units, unitLabel: UNIT_LABELS[stayType], unitPrice, base: units * unitPrice, extra, total: units * unitPrice + extra };
+  return { units, unitLabel, unitPrice: prices[0], prices, priceText, base, extra, total: base + extra };
 }
 
 /**
