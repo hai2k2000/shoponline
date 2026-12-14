@@ -1,10 +1,11 @@
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { hasPermission } from "@/lib/admin-api";
 import { prisma } from "@/lib/prisma";
 import { CodClient } from "./CodClient";
 export const dynamic = "force-dynamic";
 export default async function Page() {
   const user = await requireAdminPageUser("shipments:read", "/admin/shipments/cod");
+  await requireAdminPageFeature("store");
   const [rows, pending, partners] = await Promise.all([
     prisma.codReconciliation.findMany({ orderBy: { createdAt: "desc" }, include: { partner: { select: { name: true } }, shipments: { include: { order: { select: { orderCode: true } } } } } }),
     prisma.shipment.findMany({ where: { status: "DELIVERED", codStatus: "PENDING", reconciliationId: null, partnerId: { not: null } }, include: { order: { select: { orderCode: true } } } }),

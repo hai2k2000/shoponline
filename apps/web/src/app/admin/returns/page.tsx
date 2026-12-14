@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { ReturnsClient } from "./ReturnsClient";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ReturnsPage() {
   await requireAdminPageUser("returns:read", "/admin/returns");
+  await requireAdminPageFeature("store");
   const cookieStore = await cookies();
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
   const [returns, orders] = await Promise.all([

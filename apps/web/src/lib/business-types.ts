@@ -12,15 +12,16 @@ export const FEATURE_LABELS = {
   weighing: "Bán theo cân",
   quickSale: "Thu ngân bán nhanh",
   rooms: "Phòng lưu trú",
+  store: "Thu ngân bán lẻ, giao hàng, trả hàng, kênh bán online",
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_LABELS;
 export type BusinessType = { label: string; features: FeatureKey[] };
 
 export const BUSINESS_TYPES: Record<string, BusinessType> = {
-  FNB: { label: "Ăn uống / Cafe", features: ["tables", "kitchen", "reservations", "dishOptions", "qrOrdering", "productions"] },
-  GROCERY: { label: "Tạp hóa", features: ["barcodeLabels", "customerOrders", "batches", "weighing", "quickSale"] },
-  FASHION: { label: "Thời trang", features: ["variants", "barcodeLabels", "customerOrders"] },
+  FNB: { label: "Ăn uống / Cafe", features: ["tables", "kitchen", "reservations", "dishOptions", "qrOrdering", "productions", "store"] },
+  GROCERY: { label: "Tạp hóa", features: ["barcodeLabels", "customerOrders", "batches", "weighing", "quickSale", "store"] },
+  FASHION: { label: "Thời trang", features: ["variants", "barcodeLabels", "customerOrders", "store"] },
   HOMESTAY: { label: "Homestay / Lưu trú", features: ["rooms"] },
 };
 

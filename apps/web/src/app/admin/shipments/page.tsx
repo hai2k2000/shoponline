@@ -1,4 +1,4 @@
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { ShipmentsClient } from "./ShipmentsClient";
 import { cookies } from "next/headers";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ShipmentsPage({ searchParams }: { searchParams: Promise<{ search?: string }> }) {
   await requireAdminPageUser("shipments:read", "/admin/shipments");
+  await requireAdminPageFeature("store");
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
