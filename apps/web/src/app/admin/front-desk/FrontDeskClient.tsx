@@ -3,17 +3,21 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BedDouble, ChevronLeft, ChevronRight, Pencil, Plus, Wallet, XCircle } from "lucide-react";
+import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, XCircle } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge } from "@/components/admin/ui";
-import { estimateStay, STAY_TYPE_LABELS, type StayType } from "@/lib/room-pricing";
+import { printHref } from "@/lib/print-templates";
+import { checkoutCharge, estimateStay, STAY_TYPE_LABELS, type StayType } from "@/lib/room-pricing";
 
-type RoomType = { id: string; name: string; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number };
+type RoomType = { id: string; name: string; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number };
+type Product = { id: string; name: string; sku: string; unit: string; price: number; units: { id: string; name: string; price: number }[] };
+type StayItem = { id: string; productName: string; unitName: string; quantity: number; price: number };
 type Room = { id: string; name: string; area: string | null; roomTypeId: string; cleanStatus: "CLEAN" | "DIRTY" };
 type Booking = {
   id: string; code: string; customerName: string; phone: string | null; channel: string;
   roomTypeId: string; roomId: string | null; stayType: StayType; checkInAt: string; checkOutAt: string;
   adults: number; children: number; estimatedAmount: number; note: string | null;
   status: string; cancelReason: string | null; deposit: number; depositStatus: string;
+  checkedInAt: string | null; orderId: string | null; items: StayItem[];
 };
 type Availability = { roomTypeId: string; name: string; total: number; taken: number; free: number; freeRooms: { id: string; name: string; area: string | null }[] };
 type View = "map" | "list" | "calendar";
@@ -41,11 +45,22 @@ async function postBooking(body: unknown) {
   return response.ok ? null : data.error || "Không thể lưu đặt phòng.";
 }
 
-export function FrontDeskClient({ view, from, today, canWrite, channels, types, rooms, bookings }: { view: View; from: string; today: string; canWrite: boolean; channels: string[]; types: RoomType[]; rooms: Room[]; bookings: Booking[] }) {
+export function FrontDeskClient({ view, from, today, canWrite, channels, types, rooms, bookings, products }: { view: View; from: string; today: string; canWrite: boolean; channels: string[]; types: RoomType[]; rooms: Room[]; bookings: Booking[]; products: Product[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<{ booking: Booking | null; roomId: string | null } | null>(null);
   const [depositFor, setDepositFor] = useState<Booking | null>(null);
   const [closing, setClosing] = useState<Booking | null>(null);
+  const [stayId, setStayId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const stay = stayId ? bookings.find((row) => row.id === stayId) || null : null;
+  /** Phòng đang ở mở cửa sổ trả phòng, còn lại mở form đặt phòng. */
+  const open = (booking: Booking) => (booking.status === "CHECKED_IN" ? setStayId(booking.id) : setEditing({ booking, roomId: null }));
+  async function markClean(room: Room) {
+    setError("");
+    const failure = await postBooking({ action: "setClean", roomId: room.id, clean: true });
+    if (failure) setError(failure);
+    else router.refresh();
+  }
   const [now] = useState(() => Date.now());
   const typeById = new Map(types.map((type) => [type.id, type]));
   const roomById = new Map(rooms.map((room) => [room.id, room]));
@@ -84,23 +99,25 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
           <StatusBadge tone="red">Chưa dọn {counts.dirty}</StatusBadge>
         </span>
       </div>
+      {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
       {!rooms.length ? (
         <DataPanel><EmptyState title="Chưa có phòng" description="Tạo hạng phòng và phòng ở trang Phòng lưu trú trước khi nhận đặt phòng." /></DataPanel>
       ) : view === "map" ? (
-        <MapView rooms={rooms} typeById={typeById} roomNow={roomNow} now={now} onOpen={(room, booking) => canWrite && setEditing({ booking: booking || null, roomId: booking ? null : room.id })} />
+        <MapView rooms={rooms} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => canWrite && (booking ? open(booking) : setEditing({ booking: null, roomId: room.id }))} />
       ) : view === "list" ? (
-        <ListView bookings={bookings} from={from} typeById={typeById} roomById={roomById} canWrite={canWrite} onEdit={(booking) => setEditing({ booking, roomId: null })} onDeposit={setDepositFor} onClose={setClosing} />
+        <ListView bookings={bookings} from={from} typeById={typeById} roomById={roomById} canWrite={canWrite} onEdit={open} onDeposit={setDepositFor} onClose={setClosing} />
       ) : (
-        <CalendarView from={from} today={today} rooms={rooms} bookings={active.concat(bookings.filter((row) => row.status === "CHECKED_OUT"))} typeById={typeById} href={(start) => href("calendar", start)} onOpen={(booking) => canWrite && setEditing({ booking, roomId: null })} />
+        <CalendarView from={from} today={today} rooms={rooms} bookings={active.concat(bookings.filter((row) => row.status === "CHECKED_OUT"))} typeById={typeById} href={(start) => href("calendar", start)} onOpen={(booking) => canWrite && open(booking)} />
       )}
-      {editing ? <BookingModal booking={editing.booking} presetRoomId={editing.roomId} types={types} rooms={rooms} channels={channels} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} onDeposit={(booking) => { setEditing(null); setDepositFor(booking); }} onCancel={(booking) => { setEditing(null); setClosing(booking); }} /> : null}
+      {editing ? <BookingModal booking={editing.booking} presetRoomId={editing.roomId} types={types} rooms={rooms} channels={channels} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} onDeposit={(booking) => { setEditing(null); setDepositFor(booking); }} onCancel={(booking) => { setEditing(null); setClosing(booking); }} onCheckedIn={(id) => { setEditing(null); setStayId(id); refresh(); }} /> : null}
+      {stay ? <StayModal booking={stay} type={typeById.get(stay.roomTypeId)} room={stay.roomId ? roomById.get(stay.roomId) : undefined} products={products} onClose={() => setStayId(null)} onChanged={refresh} /> : null}
       {depositFor ? <DepositModal booking={depositFor} onClose={() => setDepositFor(null)} onSaved={() => { setDepositFor(null); refresh(); }} /> : null}
       {closing ? <CloseModal booking={closing} onClose={() => setClosing(null)} onSaved={() => { setClosing(null); refresh(); }} /> : null}
     </AdminPage>
   );
 }
 
-function MapView({ rooms, typeById, roomNow, now, onOpen }: { rooms: Room[]; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; onOpen: (room: Room, booking: Booking | undefined) => void }) {
+function MapView({ rooms, typeById, roomNow, now, canWrite, onOpen, onClean }: { rooms: Room[]; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; canWrite: boolean; onOpen: (room: Room, booking: Booking | undefined) => void; onClean: (room: Room) => void }) {
   const areas = [...new Set(rooms.map((room) => room.area || "Chưa có khu"))];
   return (
     <div className="grid grid-cols-1 gap-5">
@@ -116,7 +133,8 @@ function MapView({ rooms, typeById, roomNow, now, onOpen }: { rooms: Room[]; typ
                 const holding = booking && Date.parse(booking.checkInAt) <= now;
                 const tone = booking?.status === "CHECKED_IN" ? "border-emerald-300 bg-emerald-50" : holding ? "border-amber-300 bg-amber-50" : booking ? "border-blue-200 bg-blue-50" : "border-slate-200 bg-white";
                 return (
-                  <button key={room.id} type="button" onClick={() => onOpen(room, booking)} className={`grid min-h-32 gap-1 rounded-lg border p-4 text-left text-sm hover:shadow ${tone}`}>
+                  <div key={room.id} className={`grid min-h-32 content-start gap-2 rounded-lg border p-4 text-sm ${tone}`}>
+                  <button type="button" onClick={() => onOpen(room, booking)} className="grid gap-1 text-left">
                     <span className="flex items-center justify-between gap-2">
                       <strong className="text-base">{room.name}</strong>
                       {room.cleanStatus === "CLEAN" ? <StatusBadge tone="emerald">Sạch</StatusBadge> : <StatusBadge tone="red">Chưa dọn</StatusBadge>}
@@ -131,6 +149,8 @@ function MapView({ rooms, typeById, roomNow, now, onOpen }: { rooms: Room[]; typ
                       <span className="text-xs text-slate-500">{type ? `${money(type.priceHour)}/giờ · ${money(type.priceNight)}/đêm` : ""}</span>
                     )}
                   </button>
+                  {canWrite && room.cleanStatus === "DIRTY" && booking?.status !== "CHECKED_IN" ? <button type="button" onClick={() => onClean(room)} className={`${actionClass} justify-self-start`}><Sparkles className="size-4" />Đã dọn</button> : null}
+                  </div>
                 );
               })}
             </div>
@@ -182,9 +202,13 @@ function ListView({ bookings, from, typeById, roomById, canWrite, onEdit, onDepo
                 <td className="px-4 py-3 text-right">{row.deposit ? money(row.deposit) : "—"}{DEPOSIT_LABELS[row.depositStatus] ? <p className="text-xs text-slate-500">{DEPOSIT_LABELS[row.depositStatus]}</p> : null}</td>
                 <td className="px-4 py-3"><StatusBadge tone={STATUS_TONES[row.status] || "slate"}>{STATUS_LABELS[row.status] || row.status}</StatusBadge>{row.cancelReason ? <p className="text-xs text-slate-500">{row.cancelReason}</p> : null}</td>
                 <td className="px-4 py-3">
+                  {canWrite && row.status === "CHECKED_IN" ? (
+                    <div className="flex justify-end gap-2"><button type="button" className={actionClass} onClick={() => onEdit(row)}><DoorOpen className="size-4" />Dịch vụ, trả phòng</button></div>
+                  ) : null}
+                  {row.orderId ? <div className="flex justify-end"><button type="button" className={actionClass} onClick={() => window.open(printHref("ORDER", row.orderId!), "_blank", "noopener")}><Printer className="size-4" />Hóa đơn</button></div> : null}
                   {canWrite && row.status === "BOOKED" ? (
                     <div className="flex justify-end gap-2">
-                      <button type="button" className={actionClass} onClick={() => onEdit(row)}><Pencil className="size-4" />Sửa</button>
+                      <button type="button" className={actionClass} onClick={() => onEdit(row)}><Pencil className="size-4" />Sửa, nhận phòng</button>
                       {row.depositStatus === "NONE" ? <button type="button" className={actionClass} onClick={() => onDeposit(row)}><Wallet className="size-4" />Thu cọc</button> : null}
                       <button type="button" className={`${actionClass} border-red-200 text-red-700 hover:bg-red-50`} onClick={() => onClose(row)}><XCircle className="size-4" />Hủy</button>
                     </div>
@@ -253,7 +277,7 @@ function defaultTimes(stayType: StayType) {
   return { checkIn: localInput(startAt), checkOut: localInput(startAt + (stayType === "HOUR" ? 2 : 4) * 3_600_000) };
 }
 
-function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, onSaved, onDeposit, onCancel }: { booking: Booking | null; presetRoomId: string | null; types: RoomType[]; rooms: Room[]; channels: string[]; onClose: () => void; onSaved: () => void; onDeposit: (booking: Booking) => void; onCancel: (booking: Booking) => void }) {
+function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, onSaved, onDeposit, onCancel, onCheckedIn }: { booking: Booking | null; presetRoomId: string | null; types: RoomType[]; rooms: Room[]; channels: string[]; onClose: () => void; onSaved: () => void; onDeposit: (booking: Booking) => void; onCancel: (booking: Booking) => void; onCheckedIn: (id: string) => void }) {
   const presetRoom = presetRoomId ? rooms.find((room) => room.id === presetRoomId) : null;
   const editable = !booking || booking.status === "BOOKED";
   const [stayType, setStayType] = useState<StayType>(booking?.stayType || "NIGHT");
@@ -324,6 +348,24 @@ function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, 
     else onSaved();
   }
 
+  async function doCheckIn() {
+    if (saving || !booking) return;
+    const changed = roomTypeId !== booking.roomTypeId || timesChanged();
+    if (changed) return setError("Lưu thay đổi trước khi nhận phòng.");
+    if (!roomId) return setError("Chọn phòng cho khách trước khi nhận phòng.");
+    const room = rooms.find((item) => item.id === roomId);
+    if (room?.cleanStatus === "DIRTY" && !confirm(`${room.name} chưa dọn. Vẫn nhận phòng?`)) return;
+    setSaving(true);
+    setError("");
+    const failure = await postBooking({ action: "checkIn", id: booking.id, roomId });
+    setSaving(false);
+    if (failure) setError(failure);
+    else onCheckedIn(booking.id);
+  }
+  function timesChanged() {
+    return !!booking && (localInput(booking.checkInAt) !== checkIn || localInput(booking.checkOutAt) !== checkOut || booking.stayType !== stayType);
+  }
+
   const stayClass = (value: StayType) => `min-h-9 rounded-lg px-3 text-sm font-semibold ${stayType === value ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`;
   return (
     <ModalShell
@@ -336,6 +378,7 @@ function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, 
           {booking && editable && booking.depositStatus === "NONE" ? <Button variant="outline" onClick={() => onDeposit(booking)}>Thu cọc</Button> : null}
           <Button variant="outline" onClick={onClose}>Đóng</Button>
           {editable ? <Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu"}</Button> : null}
+          {booking && editable ? <Button tone="emerald" onClick={() => void doCheckIn()} disabled={saving}><LogIn className="mr-2 size-4" />Nhận phòng</Button> : null}
         </>
       }
     >
@@ -458,6 +501,146 @@ function CloseModal({ booking, onClose, onSaved }: { booking: Booking; onClose: 
             </select>
           </Field>
         ) : null}
+        {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function StayModal({ booking, type, room, products, onClose, onChanged }: { booking: Booking; type: RoomType | undefined; room: Room | undefined; products: Product[]; onClose: () => void; onChanged: () => void }) {
+  const [term, setTerm] = useState("");
+  const [productId, setProductId] = useState("");
+  const [unitId, setUnitId] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [discount, setDiscount] = useState("0");
+  const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
+  const [paid, setPaid] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ orderId: string; orderCode: string; total: number; prepaid: number; paid: number; debt: number; change: number; depositRefund: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const lowered = term.trim().toLowerCase();
+  const matches = lowered ? products.filter((product) => product.name.toLowerCase().includes(lowered) || product.sku.toLowerCase().includes(lowered)).slice(0, 8) : [];
+  const product = products.find((item) => item.id === productId);
+  const charge = type ? checkoutCharge(type, { stayType: booking.stayType, checkInAt: new Date(booking.checkInAt), checkOutAt: new Date(booking.checkOutAt), checkedInAt: booking.checkedInAt ? new Date(booking.checkedInAt) : null, adults: booking.adults, children: booking.children }, new Date(now)) : null;
+  const services = booking.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const discountValue = Math.max(0, Math.round(Number(discount) || 0));
+  const total = Math.max(0, (charge?.total || 0) + services - discountValue);
+  const held = booking.depositStatus === "HELD" ? booking.deposit : 0;
+  const due = Math.max(0, total - held);
+
+  async function run(body: unknown) {
+    if (busy) return null;
+    setBusy(true);
+    setError("");
+    const failure = await postBooking(body);
+    setBusy(false);
+    if (failure) setError(failure);
+    return failure;
+  }
+  async function addItem() {
+    if (!product) return setError("Chọn hàng hóa, dịch vụ.");
+    const amount = Math.round(Number(quantity) || 0);
+    if (amount < 1) return setError("Số lượng phải lớn hơn 0.");
+    if (!(await run({ action: "addItem", id: booking.id, productId: product.id, unitId: unitId || null, quantity: amount }))) {
+      setProductId(""); setUnitId(""); setTerm(""); setQuantity("1");
+      onChanged();
+    }
+  }
+  async function removeItem(item: StayItem) {
+    if (!confirm(`Bỏ ${item.productName} khỏi phòng?`)) return;
+    if (!(await run({ action: "removeItem", itemId: item.id }))) onChanged();
+  }
+  async function checkOut() {
+    if (busy) return;
+    if (!confirm(`Trả phòng ${room?.name || ""} và lập hóa đơn ${money(total)}đ?`)) return;
+    setBusy(true);
+    setError("");
+    const amountPaid = paid.trim() === "" ? null : Math.max(0, Math.round(Number(paid) || 0));
+    const response = await fetch("/api/admin/room-bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkOut", id: booking.id, paymentMethod: method, discount: discountValue, amountPaid, cashReceived: null, reference: null }) }).catch(() => null);
+    const data = (await response?.json().catch(() => ({}))) as { error?: string } & NonNullable<typeof result>;
+    setBusy(false);
+    if (!response?.ok) return setError(data?.error || "Không thể trả phòng.");
+    setResult(data);
+    onChanged();
+  }
+
+  if (result) {
+    return (
+      <ModalShell title="Đã trả phòng" onClose={onClose} width="max-w-md" footer={<><Button variant="outline" onClick={() => window.open(printHref("ORDER", result.orderId), "_blank", "noopener")}><Printer className="mr-2 size-4" />In hóa đơn</Button><Button onClick={onClose}>Xong</Button></>}>
+        <div className="grid gap-2 text-sm">
+          <p>Hóa đơn <strong>{result.orderCode}</strong>: {money(result.total)}đ</p>
+          {result.prepaid ? <p>Đã trừ cọc {money(result.prepaid)}đ</p> : null}
+          <p>Khách trả {money(result.paid)}đ{result.debt ? `, còn nợ ${money(result.debt)}đ` : ""}</p>
+          {result.depositRefund ? <p className="font-semibold text-amber-700">Hoàn lại cọc dư {money(result.depositRefund)}đ (đã lập phiếu chi)</p> : null}
+          <p className="text-slate-500">{room?.name} chuyển sang Chưa dọn.</p>
+        </div>
+      </ModalShell>
+    );
+  }
+
+  return (
+    <ModalShell
+      title={`${room?.name || "Phòng"} · ${booking.customerName}`}
+      onClose={onClose}
+      width="max-w-3xl"
+      footer={<><Button variant="outline" onClick={onClose}>Đóng</Button><Button onClick={() => void checkOut()} disabled={busy}><DoorOpen className="mr-2 size-4" />{busy ? "Đang xử lý..." : "Trả phòng, thu tiền"}</Button></>}
+    >
+      <div className="grid gap-4 text-sm">
+        <p className="text-slate-600">{booking.code} · {booking.phone} · {STAY_TYPE_LABELS[booking.stayType]} · nhận {booking.checkedInAt ? time(booking.checkedInAt) : time(booking.checkInAt)}, trả dự kiến {time(booking.checkOutAt)}</p>
+        <section className="grid gap-2">
+          <h3 className="font-semibold">Dịch vụ, minibar</h3>
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {booking.items.map((item) => (
+              <li key={item.id} className="flex items-center gap-2 px-3 py-2">
+                <span className="flex-1">{item.productName} <span className="text-slate-500">× {item.quantity} {item.unitName}</span></span>
+                <span>{money(item.price * item.quantity)}</span>
+                <button type="button" onClick={() => void removeItem(item)} aria-label={`Bỏ ${item.productName}`} className="rounded p-1 text-red-600 hover:bg-red-50"><Trash2 className="size-4" /></button>
+              </li>
+            ))}
+            {!booking.items.length ? <li className="px-3 py-3 text-slate-500">Chưa dùng dịch vụ nào.</li> : null}
+          </ul>
+          <div className="grid gap-2 md:grid-cols-[1fr_9rem_6rem_auto] md:items-end">
+            <Field label="Hàng hóa, dịch vụ">
+              <input className={inputClass} value={product ? product.name : term} onChange={(event) => { setProductId(""); setUnitId(""); setTerm(event.target.value); }} placeholder="Tìm tên hoặc mã hàng" />
+              {!product && matches.length ? (
+                <ul className="mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200 bg-white shadow">
+                  {matches.map((item) => <li key={item.id}><button type="button" className="w-full px-3 py-2 text-left hover:bg-slate-50" onClick={() => setProductId(item.id)}>{item.name} <span className="text-xs text-slate-500">{item.sku} · {money(item.price)}</span></button></li>)}
+                </ul>
+              ) : null}
+            </Field>
+            <Field label="Đơn vị">
+              <select className={inputClass} value={unitId} onChange={(event) => setUnitId(event.target.value)} disabled={!product}>
+                <option value="">{product ? `${product.unit} · ${money(product.price)}` : "—"}</option>
+                {product?.units.map((unit) => <option key={unit.id} value={unit.id}>{unit.name} · {money(unit.price)}</option>)}
+              </select>
+            </Field>
+            <Field label="Số lượng"><input className={inputClass} type="number" min={1} value={quantity} onChange={(event) => setQuantity(event.target.value)} /></Field>
+            <Button variant="outline" onClick={() => void addItem()} disabled={busy}><Plus className="mr-1 size-4" />Thêm</Button>
+          </div>
+        </section>
+        {charge ? (
+          <section className="grid gap-1 rounded-lg bg-slate-50 p-3">
+            <p className="flex justify-between"><span>Tiền phòng: {charge.units} {charge.unitLabel} × {money(charge.unitPrice)}</span><span>{money(charge.base)}</span></p>
+            {charge.lateFee ? <p className="flex justify-between text-amber-700"><span>Quá giờ {charge.lateHours} giờ</span><span>{money(charge.lateFee)}</span></p> : null}
+            {charge.extra ? <p className="flex justify-between"><span>Phụ thu thêm người</span><span>{money(charge.extra)}</span></p> : null}
+            <p className="flex justify-between"><span>Dịch vụ</span><span>{money(services)}</span></p>
+            {discountValue ? <p className="flex justify-between"><span>Giảm giá</span><span>−{money(discountValue)}</span></p> : null}
+            <p className="flex justify-between font-semibold"><span>Tổng hóa đơn</span><span>{money(total)}</span></p>
+            {held ? <p className="flex justify-between"><span>Trừ cọc</span><span>−{money(Math.min(held, total))}</span></p> : null}
+            <p className="flex justify-between text-base font-bold"><span>Khách cần trả</span><span>{money(due)}</span></p>
+            {held > total ? <p className="text-amber-700">Cọc lớn hơn hóa đơn: hoàn lại khách {money(held - total)}đ.</p> : null}
+          </section>
+        ) : null}
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="Giảm giá"><input className={inputClass} type="number" min={0} value={discount} onChange={(event) => setDiscount(event.target.value)} /></Field>
+          <Field label="Thanh toán"><select className={inputClass} value={method} onChange={(event) => setMethod(event.target.value as "CASH" | "TRANSFER" | "CARD")}><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản</option><option value="CARD">Thẻ</option></select></Field>
+          <Field label="Khách trả"><input className={inputClass} type="number" min={0} value={paid} onChange={(event) => setPaid(event.target.value)} placeholder={money(due)} /></Field>
+        </div>
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
       </div>
     </ModalShell>

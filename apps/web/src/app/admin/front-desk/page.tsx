@@ -25,7 +25,7 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
   const todayStart = vnDateFromIso(today);
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [types, rooms, bookings] = await Promise.all([
+  const [types, rooms, bookings, products] = await Promise.all([
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
     prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, cleanStatus: true } }),
     prisma.roomBooking.findMany({
@@ -39,6 +39,13 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
       },
       orderBy: { checkInAt: "asc" },
       take: 1000,
+      include: { items: { orderBy: { createdAt: "asc" }, select: { id: true, productName: true, unitName: true, quantity: true, price: true } } },
+    }),
+    prisma.product.findMany({
+      where: { status: { in: ["ACTIVE", "HIDDEN"] }, parentId: null, variants: { none: {} }, NOT: { sku: { startsWith: "ROOM-" } } },
+      orderBy: { name: "asc" },
+      take: 2000,
+      select: { id: true, name: true, sku: true, unit: true, salePrice: true, promotionPrice: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, salePrice: true } } },
     }),
   ]);
   return (
@@ -52,8 +59,9 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
         id: type.id, name: type.name, maxAdults: type.maxAdults, maxChildren: type.maxChildren,
         standardAdults: type.standardAdults, standardChildren: type.standardChildren,
         priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
-        extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice),
+        extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice), extraHourPrice: Number(type.extraHourPrice),
       }))}
+      products={products.map((product) => ({ id: product.id, name: product.name, sku: product.sku, unit: product.unit, price: Number(product.promotionPrice || product.salePrice), units: product.units.map((unit) => ({ id: unit.id, name: unit.name, price: Number(unit.salePrice) })) }))}
       rooms={rooms}
       bookings={bookings.map((row) => ({
         id: row.id, code: row.code, customerName: row.customerName, phone: row.phone, channel: row.channel,
@@ -62,6 +70,8 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
         adults: row.adults, children: row.children, estimatedAmount: Number(row.estimatedAmount), note: row.note,
         status: row.status, cancelReason: row.cancelReason,
         deposit: Number(row.depositAmount), depositStatus: row.depositStatus,
+        checkedInAt: row.checkedInAt?.toISOString() || null, orderId: row.orderId,
+        items: row.items.map((item) => ({ ...item, price: Number(item.price) })),
       }))}
     />
   );

@@ -1508,6 +1508,9 @@ model RoomBooking {
   depositStatus    DepositStatus     @default(NONE)
   depositVoucherId String?
   depositSettledAt DateTime?
+  /// Hóa đơn lập khi trả phòng.
+  orderId          String?           @unique
+  items            RoomBookingItem[]
   createdById      String?
   createdAt        DateTime          @default(now())
   updatedAt        DateTime          @updatedAt
@@ -1516,6 +1519,23 @@ model RoomBooking {
   @@index([roomTypeId, checkInAt])
   @@index([roomId, checkInAt])
   @@index([depositStatus, depositSettledAt])
+}
+
+/// Homestay: dịch vụ, minibar khách dùng trong lúc ở; tính vào hóa đơn khi trả phòng (giá chốt lúc thêm).
+model RoomBookingItem {
+  id          String      @id @default(cuid())
+  bookingId   String
+  booking     RoomBooking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  productId   String
+  productName String
+  unitId      String?
+  unitName    String
+  quantity    Int
+  price       Decimal
+  createdById String?
+  createdAt   DateTime    @default(now())
+
+  @@index([bookingId])
 }
 
 /// Khu vực phòng bàn (tầng, sân vườn, phòng VIP...).

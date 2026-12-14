@@ -8,7 +8,12 @@ export type RoomPrices = {
   standardAdults: number; standardChildren: number;
   priceNight: number; priceSession: number; priceHour: number;
   extraAdultPrice: number; extraChildPrice: number;
+  /** Phụ thu mỗi giờ trả phòng trễ (ngày đêm, buổi). */
+  extraHourPrice?: number;
 };
+
+/** Trả phòng trễ không quá chừng này thì chưa tính phụ thu quá giờ. */
+export const LATE_GRACE_MIN = 15;
 
 const HOUR_MS = 3_600_000;
 /** Ngày theo giờ Việt Nam, tính bằng số ngày kể từ 1970. */
@@ -31,4 +36,19 @@ export function estimateStay(type: RoomPrices, stayType: StayType, checkInAt: Da
   const extraChildren = Math.max(0, children - type.standardChildren);
   const extra = (extraAdults * type.extraAdultPrice + extraChildren * type.extraChildPrice) * (stayType === "NIGHT" ? units : 1);
   return { units, unitLabel: UNIT_LABELS[stayType], unitPrice, base: units * unitPrice, extra, total: units * unitPrice + extra };
+}
+
+/**
+ * Tiền phòng lúc trả phòng. Ngày đêm, buổi: tính theo lịch đã đặt, trả trễ quá 15 phút thì phụ thu theo giờ (làm tròn lên).
+ * Theo giờ: tính theo giờ thực ở (từ lúc nhận phòng đến lúc trả).
+ */
+export function checkoutCharge(type: RoomPrices, booking: { stayType: StayType; checkInAt: Date; checkOutAt: Date; checkedInAt: Date | null; adults: number; children: number }, checkedOutAt: Date) {
+  const hourly = booking.stayType === "HOUR";
+  const start = hourly ? booking.checkedInAt || booking.checkInAt : booking.checkInAt;
+  const end = hourly ? checkedOutAt : booking.checkOutAt;
+  const stay = estimateStay(type, booking.stayType, start, end, booking.adults, booking.children);
+  const lateMs = checkedOutAt.getTime() - booking.checkOutAt.getTime();
+  const lateHours = !hourly && lateMs > LATE_GRACE_MIN * 60_000 ? Math.ceil(lateMs / 3_600_000) : 0;
+  const lateFee = lateHours * (type.extraHourPrice || 0);
+  return { ...stay, lateHours, lateFee, total: stay.total + lateFee };
 }
