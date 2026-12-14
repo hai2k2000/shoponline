@@ -6,6 +6,11 @@ import { SESSION_COOKIE } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
+/** Ngày theo giờ Việt Nam dạng YYYY-MM-DD. */
+function vnDay(date: Date) {
+  return new Date(date.getTime() + 7 * 3600_000).toISOString().slice(0, 10);
+}
+
 export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ productId?: string; quantity?: string; note?: string; search?: string }> }) {
   await requireAdminPageUser("purchases:read", "/admin/purchases");
   const cookieStore = await cookies();
@@ -16,11 +21,11 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       orderBy: { updatedAt: "desc" },
       include: {
         supplier: { select: { id: true, name: true } },
-        items: { select: { productId: true, productName: true, sku: true, quantity: true, costPrice: true, total: true } },
+        items: { select: { productId: true, productName: true, sku: true, quantity: true, costPrice: true, total: true, batchCode: true, expiryDate: true } },
       },
     }),
     prisma.supplier.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, inventory: { select: { quantity: true } } } }),
+    prisma.product.findMany({ where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, trackExpiry: true, inventory: { select: { quantity: true } } } }),
   ]);
   const debtIds = purchases.map((row) => row.debtId).filter((id): id is string => Boolean(id));
   const debts = debtIds.length ? await prisma.debt.findMany({ where: { id: { in: debtIds } }, select: { id: true, amount: true, paidAmount: true } }) : [];
@@ -43,10 +48,10 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         expectedAt: row.expectedAt?.toISOString() || null,
         receivedAt: row.receivedAt?.toISOString() || null,
         note: row.note,
-        items: row.items.map((item) => ({ productId: item.productId, productName: item.productName, sku: item.sku, quantity: item.quantity, costPrice: Number(item.costPrice), total: Number(item.total) })),
+        items: row.items.map((item) => ({ productId: item.productId, productName: item.productName, sku: item.sku, quantity: item.quantity, costPrice: Number(item.costPrice), total: Number(item.total), batchCode: item.batchCode, expiryDate: item.expiryDate ? vnDay(item.expiryDate) : null })),
       }))}
       suppliers={suppliers}
-      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice), stock: row.inventory?.quantity || 0 }))}
+      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice), stock: row.inventory?.quantity || 0, trackExpiry: row.trackExpiry }))}
       sessionToken={sessionToken}
       initialProductId={params.productId || ""}
       initialQuery={params.search || ""}

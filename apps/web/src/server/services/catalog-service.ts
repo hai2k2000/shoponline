@@ -93,6 +93,7 @@ export type ProductInput = {
   location?: string | null;
   maxStock?: number | null;
   weightGram?: number | null;
+  trackExpiry?: boolean;
   /** Mã vạch in trên tem (ASCII). undefined = giữ nguyên, null/"" = bỏ (in theo mã hàng). */
   barcode?: string | null;
 };
@@ -151,6 +152,7 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     ...(input.location !== undefined ? { location: input.location?.trim().slice(0, 60) || null } : {}),
     ...(input.maxStock !== undefined ? { maxStock: input.maxStock } : {}),
     ...(input.weightGram !== undefined ? { weightGram: input.weightGram } : {}),
+    ...(input.trackExpiry !== undefined ? { trackExpiry: input.trackExpiry } : {}),
     ...(barcode !== undefined ? { barcode } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;

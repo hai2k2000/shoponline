@@ -7,16 +7,18 @@ import { MAX_PURCHASE_LINES, receivePurchase, savePurchase } from "@/server/serv
 
 const id = z.string().min(1).max(64);
 const money = z.number().min(0).max(1e12);
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const vnDay = (value: string) => new Date(`${value}T00:00:00+07:00`);
 const payment = z.object({ paidAmount: money, fund: z.enum(["CASH", "BANK"]).default("CASH") });
 const schema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("save"),
     id: id.nullable().default(null),
     supplierId: id.nullable().default(null),
-    items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(1_000_000), costPrice: money })).min(1).max(MAX_PURCHASE_LINES),
+    items: z.array(z.object({ productId: id, quantity: z.number().int().min(1).max(1_000_000), costPrice: money, batchCode: z.string().trim().max(40).regex(/^[\w./-]*$/).nullable().default(null), expiryDate: day.nullable().default(null) })).min(1).max(MAX_PURCHASE_LINES),
     discount: money.default(0),
     shippingFee: money.default(0),
-    expectedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    expectedAt: day.nullable().default(null),
     note: z.string().trim().max(500).nullable().default(null),
     receive: payment.nullable().default(null),
   }),
@@ -32,8 +34,9 @@ export async function POST(request: NextRequest) {
         return { id: row.id, code: row.code, status: row.status };
       }
       const branch = await currentBranch(user);
-      const expectedAt = input.expectedAt ? new Date(`${input.expectedAt}T00:00:00+07:00`) : null;
-      const row = await prisma.$transaction((tx) => savePurchase(tx, { ...input, expectedAt, note: input.note || null }, user.id, branch.current?.id ?? null), { timeout: 30_000 });
+      const expectedAt = input.expectedAt ? vnDay(input.expectedAt) : null;
+      const items = input.items.map((item) => ({ ...item, expiryDate: item.expiryDate ? vnDay(item.expiryDate) : null }));
+      const row = await prisma.$transaction((tx) => savePurchase(tx, { ...input, items, expectedAt, note: input.note || null }, user.id, branch.current?.id ?? null), { timeout: 30_000 });
       return { id: row.id, code: row.code, status: row.status };
     },
     { forbidden: "Bạn không có quyền nhập hàng.", invalid: "Dữ liệu phiếu nhập không hợp lệ.", duplicate: "Mã phiếu bị trùng, vui lòng thử lại.", failed: "Không thể lưu phiếu nhập." });

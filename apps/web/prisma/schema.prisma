@@ -365,6 +365,7 @@ model Branch {
   shifts       CashierShift[]
   vouchers     CashVoucher[]
   stocks       BranchStock[]
+  batches      ProductBatch[]
   stockTxns    InventoryTransaction[]
   purchases    PurchaseOrder[]
   stockDocs    StockDocument[]
@@ -538,6 +539,9 @@ model Product {
   location         String?
   /// Trọng lượng (gram), dùng cho giao hàng.
   weightGram       Int?
+  /// Quản lý theo lô và hạn sử dụng (tạp hóa): tồn từng chi nhánh chia theo ProductBatch, xuất lô hết hạn trước.
+  trackExpiry      Boolean                @default(false)
+  batches          ProductBatch[]
   metaTitle        String?
   metaDescription  String?
   tags             String?
@@ -704,6 +708,23 @@ model ChannelSyncLog {
   createdById String?
   createdAt   DateTime          @default(now())
   @@index([channelId, createdAt])
+}
+
+/// Lô hàng tại một chi nhánh. Với hàng trackExpiry, tổng quantity các lô của chi nhánh = BranchStock.quantity.
+model ProductBatch {
+  id         String    @id @default(cuid())
+  productId  String
+  product    Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  branchId   String
+  branch     Branch    @relation(fields: [branchId], references: [id])
+  code       String
+  expiryDate DateTime?
+  quantity   Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([productId, branchId, code])
+  @@index([expiryDate])
 }
 
 model Inventory {
@@ -1009,6 +1030,9 @@ model PurchaseOrderItem {
   quantity        Int
   costPrice       Decimal       @default(0)
   total           Decimal       @default(0)
+  /// Số lô và hạn sử dụng khi nhập (chỉ hàng quản lý lô).
+  batchCode       String?
+  expiryDate      DateTime?
 }
 
 model OrderItem {

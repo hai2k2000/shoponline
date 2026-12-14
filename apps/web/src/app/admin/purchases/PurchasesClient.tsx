@@ -8,8 +8,8 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type SupplierOption = { id: string; name: string };
-type ProductOption = { id: string; name: string; sku: string; costPrice: number; stock: number };
-type PurchaseItem = { productId: string; productName: string; sku: string | null; quantity: number; costPrice: number; total: number };
+type ProductOption = { id: string; name: string; sku: string; costPrice: number; stock: number; trackExpiry: boolean };
+type PurchaseItem = { productId: string; productName: string; sku: string | null; quantity: number; costPrice: number; total: number; batchCode: string | null; expiryDate: string | null };
 type PurchaseRow = { id: string; code: string; supplierId: string | null; supplier: string; status: string; subtotal: number; discount: number; shippingFee: number; total: number; paidAmount: number; debtRemaining: number; expectedAt: string | null; receivedAt: string | null; note: string | null; items: PurchaseItem[] };
 type ModalState = { mode: "create" } | { mode: "edit"; row: PurchaseRow } | { mode: "receive"; row: PurchaseRow } | { mode: "detail"; row: PurchaseRow } | null;
 type InitialPurchase = { productId?: string; quantity?: number; note?: string };
@@ -186,7 +186,7 @@ function moneyInput(value: string) {
   return Number(value.replace(/\D/g, "")) || 0;
 }
 
-type Line = { productId: string; quantity: number; costPrice: number };
+type Line = { productId: string; quantity: number; costPrice: number; batchCode?: string | null; expiryDate?: string | null };
 
 function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: PurchaseRow | null; suppliers: SupplierOption[]; products: ProductOption[]; initial: InitialPurchase; onClose: () => void }) {
   const router = useRouter();
@@ -195,7 +195,7 @@ function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: P
   const [expectedAt, setExpectedAt] = useState(row?.expectedAt ? row.expectedAt.slice(0, 10) : "");
   const [note, setNote] = useState(row?.note ?? initial.note ?? "");
   const [lines, setLines] = useState<Line[]>(() => {
-    if (row) return row.items.map((item) => ({ productId: item.productId, quantity: item.quantity, costPrice: item.costPrice }));
+    if (row) return row.items.map((item) => ({ productId: item.productId, quantity: item.quantity, costPrice: item.costPrice, batchCode: item.batchCode, expiryDate: item.expiryDate }));
     const seed = initial.productId ? productById.get(initial.productId) : undefined;
     return seed ? [{ productId: seed.id, quantity: Math.max(1, initial.quantity || 1), costPrice: seed.costPrice }] : [];
   });
@@ -209,7 +209,7 @@ function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: P
   const matches = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return [];
-    return products.filter((product) => !lines.some((line) => line.productId === product.id) && (product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term))).slice(0, 8);
+    return products.filter((product) => (product.trackExpiry || !lines.some((line) => line.productId === product.id)) && (product.name.toLowerCase().includes(term) || product.sku.toLowerCase().includes(term))).slice(0, 8);
   }, [lines, products, search]);
   const subtotal = lines.reduce((sum, line) => sum + line.quantity * line.costPrice, 0);
   const total = Math.max(0, subtotal - discount) + shippingFee;
@@ -223,13 +223,15 @@ function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: P
     if (saving) return;
     if (!lines.length) return setError("Thêm ít nhất một mặt hàng.");
     if (lines.some((line) => line.quantity <= 0)) return setError("Số lượng nhập phải lớn hơn 0.");
+    const missingLot = lines.find((line) => productById.get(line.productId)?.trackExpiry && (!line.batchCode?.trim() || !line.expiryDate));
+    if (missingLot) return setError(`${productById.get(missingLot.productId)?.name} quản lý theo lô: nhập số lô và hạn sử dụng.`);
     if (discount > subtotal) return setError("Giảm giá không được lớn hơn tổng tiền hàng.");
     if (receive && paid > total) return setError("Tiền trả không được lớn hơn tổng phiếu nhập.");
     if (receive && paid < total && !supplierId) return setError("Chọn nhà cung cấp để ghi công nợ phần chưa trả, hoặc trả đủ.");
     if (receive && !confirm(`Hoàn thành nhập hàng? Tồn kho sẽ tăng và giá vốn được tính lại.${paid < total ? ` Ghi nợ nhà cung cấp ${money(total - paid)}.` : ""}`)) return;
     setSaving(true);
     setError("");
-    const failure = await postPurchase({ action: "save", id: row?.id || null, supplierId: supplierId || null, items: lines, discount, shippingFee, expectedAt: expectedAt || null, note: note.trim() || null, receive: receive ? { paidAmount: paid, fund } : null });
+    const failure = await postPurchase({ action: "save", id: row?.id || null, supplierId: supplierId || null, items: lines.map((line) => ({ ...line, batchCode: line.batchCode?.trim() || null, expiryDate: line.expiryDate || null })), discount, shippingFee, expectedAt: expectedAt || null, note: note.trim() || null, receive: receive ? { paidAmount: paid, fund } : null });
     setSaving(false);
     if (failure) return setError(failure);
     onClose();
@@ -268,9 +270,17 @@ function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: P
                 {lines.map((line, index) => {
                   const product = productById.get(line.productId);
                   return (
-                    <tr key={line.productId} className="border-t border-slate-100">
+                    <tr key={`${line.productId}-${index}`} className="border-t border-slate-100">
                       <td className="px-3 py-2 font-mono text-xs">{product?.sku || "-"}</td>
-                      <td className="px-3 py-2">{product?.name || "Hàng đã ngừng"}</td>
+                      <td className="px-3 py-2">
+                        {product?.name || "Hàng đã ngừng"}
+                        {product?.trackExpiry ? (
+                          <div className="mt-1 flex gap-2">
+                            <input aria-label={`Số lô ${product.name}`} placeholder="Số lô" className={`${inputClass} w-28`} value={line.batchCode || ""} onChange={(event) => update(index, { batchCode: event.target.value })} />
+                            <input aria-label={`Hạn sử dụng ${product.name}`} type="date" className={`${inputClass} w-36`} value={line.expiryDate || ""} onChange={(event) => update(index, { expiryDate: event.target.value })} />
+                          </div>
+                        ) : null}
+                      </td>
                       <td className="px-3 py-2 text-right"><input aria-label={`Số lượng ${product?.name || ""}`} className={`${inputClass} ml-auto w-20 text-right`} inputMode="numeric" value={line.quantity} onChange={(event) => update(index, { quantity: moneyInput(event.target.value) })} /></td>
                       <td className="px-3 py-2 text-right"><input aria-label={`Đơn giá ${product?.name || ""}`} className={`${inputClass} ml-auto w-28 text-right`} inputMode="numeric" value={line.costPrice} onChange={(event) => update(index, { costPrice: moneyInput(event.target.value) })} /></td>
                       <td className="px-3 py-2 text-right font-semibold">{money(line.quantity * line.costPrice)}</td>

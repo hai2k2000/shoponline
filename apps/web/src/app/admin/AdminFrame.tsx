@@ -39,6 +39,7 @@ const navGroups: NavGroup[] = [
       { label: "Ghi chú món", href: "/admin/dish-options", icon: ListChecks, permission: "products:read", feature: "dishOptions" },
       { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
       { label: "Kiểm kho", href: "/admin/stocktakes", icon: ClipboardCheck, permission: "inventory:read" },
+      { label: "Lô, hạn sử dụng", href: "/admin/inventory/batches", icon: CalendarClock, permission: "inventory:read", feature: "batches" },
       { label: "Chuyển hàng", href: "/admin/stock-transfers", icon: ArrowLeftRight, permission: "inventory:read" },
       { label: "Nhập hàng", href: "/admin/purchases", icon: ReceiptText, permission: "purchases:read" },
       { label: "Trả hàng nhập", href: "/admin/supplier-returns", icon: Undo2, permission: "purchases:read" },

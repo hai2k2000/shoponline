@@ -1352,3 +1352,11 @@
 - `StoreSetting.businessType` (chuỗi, nullable; null = tất cả tính năng như cũ), migration `20261209000016_business_type` chỉ ADD COLUMN; seed nhận `SEED_BUSINESS_TYPE`.
 - Gắn feature vào menu, page guard (`requireAdminPageFeature` → về dashboard), API guard (403 "Tính năng không bật cho ngành này"); ẩn lối vào ở thu ngân và form sản phẩm. Thiết lập có ô "Ngành kinh doanh", chỉ ADMIN lưu, ghi ActivityLog.
 - Đã kiểm: tsc, eslint, build; `smoke-business-types.ts` 83 kiểm tra; `smoke-business-types.cjs` 101 kiểm tra (tự bật server 3099, khôi phục businessType); smoke đầy đủ 19/19; đa kênh 29/29; COD 52/52. Chưa kiểm giao diện bằng trình duyệt.
+
+## 2026-12-14 Tạp hóa 1: lô và hạn sử dụng
+
+- `Product.trackExpiry` (bật ở form hàng hóa khi ngành có tính năng `batches`, gói Tạp hóa) và bảng `ProductBatch` (lô theo chi nhánh); `PurchaseOrderItem.batchCode/expiryDate`. Migration `20261214000017_product_batches` chỉ thêm cột/bảng.
+- `batch-service.ts` gắn vào các hàm đổi tồn chung (`applyBranchDelta`, `adjustStock`, chuyển hàng): tổng lô mỗi chi nhánh luôn bằng tồn chi nhánh; xuất/bán trừ lô hết hạn trước (FEFO); tồn có trước khi bật lô, trả hàng, kiểm kho tăng vào lô `CHUA-GAN-LO`.
+- Phiếu nhập: hàng quản lý lô bắt buộc số lô và hạn sử dụng, một hàng nhập được nhiều lô; cùng số lô khác hạn bị chặn.
+- Trang `/admin/inventory/batches` "Lô, hạn sử dụng": tìm kiếm, lọc trạng thái (đã hết hạn / sắp hết hạn / còn hạn), chọn số ngày cảnh báo, chi nhánh, phân trang, thẻ tổng giá trị vốn.
+- Kiểm tra: tsc, eslint, build; `scripts/smoke-grocery-batches.cjs` 17 kiểm tra (FEFO khi bán, kiểm kho tăng/giảm, tổng lô = tồn chi nhánh sau mỗi bước, chặn thiếu lô / trùng lô khác hạn / bán quá tồn); smoke đầy đủ 19/19, ngành 92 + 101, đa kênh 29, COD 52, khuyến mại nâng cao đạt. Chưa kiểm chuyển hàng nhiều chi nhánh với lô và chưa xem giao diện bằng trình duyệt.

@@ -37,6 +37,7 @@ type ProductRow = {
   /** Khách đặt: số lượng trong các đơn đặt hàng đang mở. */
   ordered: number;
   weightGram: number | null;
+  trackExpiry: boolean;
   status: string;
   updatedAt: string;
   categoryId: string | null;
@@ -65,7 +66,7 @@ type SortKey = "updatedAt" | "name" | "sku" | "salePrice" | "quantity" | "status
 const statuses = ["ACTIVE", "DRAFT", "HIDDEN", "ARCHIVED"];
 const pageSize = 12;
 
-export function ProductsClient({ rows, categories, brands = [], attributes = [], variantsEnabled = true, barcodeLabelsEnabled = true, productionsEnabled = true, sessionToken, initialQuery = "", initialCategoryId = "", initialBrandId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; brands?: CategoryOption[]; attributes?: StandardAttribute[]; variantsEnabled?: boolean; barcodeLabelsEnabled?: boolean; productionsEnabled?: boolean; sessionToken: string; initialQuery?: string; initialCategoryId?: string; initialBrandId?: string }) {
+export function ProductsClient({ rows, categories, brands = [], attributes = [], variantsEnabled = true, barcodeLabelsEnabled = true, batchesEnabled = false, productionsEnabled = true, sessionToken, initialQuery = "", initialCategoryId = "", initialBrandId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; brands?: CategoryOption[]; attributes?: StandardAttribute[]; variantsEnabled?: boolean; barcodeLabelsEnabled?: boolean; batchesEnabled?: boolean; productionsEnabled?: boolean; sessionToken: string; initialQuery?: string; initialCategoryId?: string; initialBrandId?: string }) {
   const [brandId, setBrandId] = useState(variantsEnabled ? initialBrandId : "");
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
@@ -228,7 +229,7 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
 
       {modal?.mode === "detail" ? <ProductDetail variantsEnabled={variantsEnabled} productionsEnabled={productionsEnabled} row={rows.find((item) => item.id === modal.row.id) || modal.row} rows={rows} attributes={attributes} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
       {modal?.mode === "import" ? <ImportProductsModal onClose={() => setModal(null)} /> : null}
-      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} brands={brands} variantsEnabled={variantsEnabled} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} brands={brands} variantsEnabled={variantsEnabled} batchesEnabled={batchesEnabled} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
     </AdminPage>
   );
 }
@@ -419,7 +420,7 @@ function Info({ label, value, wide }: { label: string; value: string | number; w
   return <div className={`rounded-lg bg-slate-50 p-3 ${wide ? "md:col-span-3" : ""}`}><span className="text-xs font-semibold text-slate-500">{label}</span><strong className="mt-1 block break-words text-sm text-slate-900">{value}</strong></div>;
 }
 
-function ProductModal({ modal, categories, brands, variantsEnabled, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; variantsEnabled: boolean; sessionToken: string; onClose: () => void }) {
+function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabled, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; variantsEnabled: boolean; batchesEnabled: boolean; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
@@ -445,6 +446,7 @@ function ProductModal({ modal, categories, brands, variantsEnabled, sessionToken
             <Field label="Tồn tối thiểu"><input className={inputClass} name="minStock" type="number" min="0" defaultValue={row?.minStock || 0} /></Field>
             <Field label="Tồn tối đa"><input className={inputClass} name="maxStock" type="number" min="0" defaultValue={row?.maxStock ?? ""} placeholder="Không giới hạn" /></Field>
             <Field label="Trọng lượng (gram)"><input className={inputClass} name="weightGram" type="number" min="0" defaultValue={row?.weightGram ?? ""} placeholder="Dùng khi giao hàng" /></Field>
+            {batchesEnabled ? <Field label="Lô, hạn sử dụng"><label className="flex h-10 items-center gap-2 text-sm"><input name="trackExpiry" type="checkbox" defaultChecked={row?.trackExpiry || false} /> Quản lý theo lô và hạn sử dụng</label></Field> : null}
             <Field label="Trạng thái"><select className={inputClass} name="status" defaultValue={row?.status || "DRAFT"}>{statuses.map((item) => <option key={item} value={item}>{viStatus(item)}</option>)}</select></Field>
             <Field label="Mô tả ngắn" wide><input className={inputClass} name="shortDescription" defaultValue={row?.shortDescription || ""} /></Field>
             <Field label="Ảnh thumbnail URL" wide><input className={inputClass} name="thumbnail" defaultValue={row?.thumbnail || ""} /></Field>

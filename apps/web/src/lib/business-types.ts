@@ -8,6 +8,7 @@ export const FEATURE_LABELS = {
   variants: "Biến thể và thương hiệu",
   barcodeLabels: "Tem mã vạch",
   customerOrders: "Đặt hàng",
+  batches: "Lô và hạn sử dụng",
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_LABELS;
@@ -15,7 +16,7 @@ export type BusinessType = { label: string; features: FeatureKey[] };
 
 export const BUSINESS_TYPES: Record<string, BusinessType> = {
   FNB: { label: "Ăn uống / Cafe", features: ["tables", "kitchen", "reservations", "dishOptions", "qrOrdering", "productions"] },
-  GROCERY: { label: "Tạp hóa", features: ["barcodeLabels", "customerOrders"] },
+  GROCERY: { label: "Tạp hóa", features: ["barcodeLabels", "customerOrders", "batches"] },
   FASHION: { label: "Thời trang", features: ["variants", "barcodeLabels", "customerOrders"] },
 };
 
