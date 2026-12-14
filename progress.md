@@ -1404,3 +1404,12 @@
 - Trang `/admin/rooms` (tab Phòng / Hạng phòng, tạo sửa trong modal, đánh dấu đã dọn) và API `/api/admin/rooms`; mọi thay đổi ghi ActivityLog.
 - Sửa `handleAdminJson`: hàm không trả gì (ngừng dùng...) trước đây làm API trả 500, nay trả `{ ok: true }` (ảnh hưởng cả Phòng bàn và các API khác).
 - Kiểm thử: `scripts/smoke-rooms.ts` 13 checks; full loop tsx fails=0; cjs đều qua.
+
+## 2026-12-14 — Homestay Phần 2: Đặt phòng và Lễ tân
+
+- Bảng `RoomBooking` (mã DP…, khách, kênh bán, hạng phòng, phòng hoặc chưa xếp, kiểu lưu trú ngày đêm/buổi/giờ, giờ nhận/trả, người lớn/trẻ em, tiền dự kiến, cọc). Migration `20261214000020_room_bookings`.
+- `src/lib/room-pricing.ts`: tính tiền dự kiến (đêm theo ngày giờ Việt Nam, giờ làm tròn lên, buổi = 1, phụ thu thêm người).
+- `room-booking-service.ts`: chặn trùng phòng, chặn vượt số phòng của hạng (kể cả đặt chưa xếp phòng), khóa theo hạng phòng; thu cọc (phiếu thu "Thu tiền cọc đặt phòng"), hủy / khách không đến với hoàn cọc (phiếu chi) hoặc giữ cọc (thu nhập khác trong báo cáo tài chính).
+- Màn `/admin/front-desk` (menu "Lễ tân"): Sơ đồ phòng theo khu, Danh sách đặt phòng, Lịch tuần phòng × ngày; form đặt phòng hiện phòng trống theo hạng (`/api/admin/room-bookings/availability`).
+- Kiểm thử: `scripts/smoke-room-bookings.ts` 23 checks; full loop tsx fails=0, cjs đều qua, business-types.cjs 101.
+- Chưa làm (Phần 3): nhận phòng, trả phòng, hóa đơn, trừ cọc.

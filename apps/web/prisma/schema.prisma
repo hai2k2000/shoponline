@@ -1437,6 +1437,7 @@ model RoomType {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
   rooms            Room[]
+  bookings         RoomBooking[]
 }
 
 /// Homestay: phòng lưu trú, nhóm theo khu (Nhà chính, Khu vườn...).
@@ -1453,9 +1454,68 @@ model Room {
   status      RecordStatus    @default(ACTIVE)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
+  bookings    RoomBooking[]
 
   @@index([roomTypeId])
   @@index([branchId])
+}
+
+/// Homestay: kiểu lưu trú (tính giá theo ngày đêm, buổi hoặc giờ).
+enum RoomStayType {
+  NIGHT
+  SESSION
+  HOUR
+}
+
+/// Homestay: trạng thái đặt phòng. BOOKED = đã đặt, chờ nhận phòng.
+enum RoomBookingStatus {
+  BOOKED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+/// Homestay: đặt phòng theo hạng phòng; roomId trống = chưa xếp phòng.
+model RoomBooking {
+  id               String            @id @default(cuid())
+  code             String            @unique
+  branchId         String?
+  customerId       String?
+  customerName     String
+  phone            String?
+  /// Kênh bán: Khách đến trực tiếp, Điện thoại, Facebook / Zalo, OTA...
+  channel          String            @default("Khách đến trực tiếp")
+  roomTypeId       String
+  roomType         RoomType          @relation(fields: [roomTypeId], references: [id])
+  roomId           String?
+  room             Room?             @relation(fields: [roomId], references: [id])
+  stayType         RoomStayType      @default(NIGHT)
+  checkInAt        DateTime
+  checkOutAt       DateTime
+  adults           Int               @default(1)
+  children         Int               @default(0)
+  /// Tiền phòng dự kiến lúc đặt (chưa gồm phụ thu quá giờ, dịch vụ).
+  estimatedAmount  Decimal           @default(0)
+  note             String?
+  status           RoomBookingStatus @default(BOOKED)
+  cancelReason     String?
+  checkedInAt      DateTime?
+  checkedOutAt     DateTime?
+  /// Tiền cọc: thu bằng phiếu thu, trừ vào hóa đơn khi trả phòng, hoàn hoặc giữ (mất cọc) khi hủy.
+  depositAmount    Decimal           @default(0)
+  depositFund      CashFund?
+  depositStatus    DepositStatus     @default(NONE)
+  depositVoucherId String?
+  depositSettledAt DateTime?
+  createdById      String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([status, checkInAt])
+  @@index([roomTypeId, checkInAt])
+  @@index([roomId, checkInAt])
+  @@index([depositStatus, depositSettledAt])
 }
 
 /// Khu vực phòng bàn (tầng, sân vườn, phòng VIP...).

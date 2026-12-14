@@ -1,0 +1,68 @@
+import { hasPermission } from "@/lib/admin-api";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
+import { currentBranch } from "@/lib/current-branch";
+import { prisma } from "@/lib/prisma";
+import { vnDateFromIso, vnTodayIso } from "@/lib/store-settings";
+import { ACTIVE_BOOKING, BOOKING_CHANNELS } from "@/server/services/room-booking-service";
+import { FrontDeskClient } from "./FrontDeskClient";
+
+export const dynamic = "force-dynamic";
+
+const DAY_MS = 24 * 3_600_000;
+const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+const VIEWS = ["map", "list", "calendar"] as const;
+
+/** Lễ tân homestay: sơ đồ phòng, danh sách đặt phòng, lịch phòng theo tuần. */
+export default async function FrontDeskPage({ searchParams }: { searchParams: Promise<{ view?: string; from?: string }> }) {
+  const user = await requireAdminPageUser("orders:read", "/admin/front-desk");
+  await requireAdminPageFeature("rooms");
+  const params = await searchParams;
+  const today = vnTodayIso();
+  const from = isoDate.test(params.from || "") ? params.from! : today;
+  const view = VIEWS.find((value) => value === params.view) || "map";
+  const start = vnDateFromIso(from);
+  const end = new Date(start.getTime() + 7 * DAY_MS);
+  const todayStart = vnDateFromIso(today);
+  const { current } = await currentBranch(user);
+  const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
+  const [types, rooms, bookings] = await Promise.all([
+    prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
+    prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, cleanStatus: true } }),
+    prisma.roomBooking.findMany({
+      where: {
+        ...branchWhere,
+        OR: [
+          { checkInAt: { lt: end }, checkOutAt: { gt: start } },
+          // Today's map always needs the bookings that are still holding a room.
+          { status: { in: [...ACTIVE_BOOKING] }, checkInAt: { lt: new Date(todayStart.getTime() + DAY_MS) } },
+        ],
+      },
+      orderBy: { checkInAt: "asc" },
+      take: 1000,
+    }),
+  ]);
+  return (
+    <FrontDeskClient
+      canWrite={hasPermission(user, "orders:write")}
+      view={view}
+      from={from}
+      today={today}
+      channels={[...BOOKING_CHANNELS]}
+      types={types.map((type) => ({
+        id: type.id, name: type.name, maxAdults: type.maxAdults, maxChildren: type.maxChildren,
+        standardAdults: type.standardAdults, standardChildren: type.standardChildren,
+        priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
+        extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice),
+      }))}
+      rooms={rooms}
+      bookings={bookings.map((row) => ({
+        id: row.id, code: row.code, customerName: row.customerName, phone: row.phone, channel: row.channel,
+        roomTypeId: row.roomTypeId, roomId: row.roomId, stayType: row.stayType,
+        checkInAt: row.checkInAt.toISOString(), checkOutAt: row.checkOutAt.toISOString(),
+        adults: row.adults, children: row.children, estimatedAmount: Number(row.estimatedAmount), note: row.note,
+        status: row.status, cancelReason: row.cancelReason,
+        deposit: Number(row.depositAmount), depositStatus: row.depositStatus,
+      }))}
+    />
+  );
+}
