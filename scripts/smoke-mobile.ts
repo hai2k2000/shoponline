@@ -38,6 +38,11 @@ async function main() {
   assert.match(worker.headers.get("content-type") || "", /javascript/);
   assert.match(await worker.text(), /addEventListener\("fetch"/); checks++;
 
+  // Đăng xuất xoá các trang /m đã lưu để xem offline trên máy.
+  const logout = await get("/admin/logout");
+  assert.equal(logout.status, 303);
+  assert.equal(logout.headers.get("clear-site-data"), '"cache", "storage"'); checks++;
+
   const users = await Promise.all(["SALES", "WAREHOUSE"].map((role) => prisma.user.create({ data: { name: `Smoke mobile ${role} ${stamp}`, email: `smoke-mobile-${role.toLowerCase()}-${stamp}@shoponline.local`, passwordHash: "not-used", role: role as "SALES" | "WAREHOUSE", status: "ACTIVE" } })));
   const [sales, warehouse] = users;
   try {
