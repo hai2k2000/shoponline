@@ -36,7 +36,7 @@ async function main() {
   const [sales, warehouse] = users;
   try {
     const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN", status: "ACTIVE" }, orderBy: { createdAt: "asc" } });
-    for (const [path, text] of [["/m", "Hôm nay"], ["/m/housekeeping", "Dọn phòng"], ["/m/assets", "Báo hỏng tài sản"]] as const) {
+    for (const [path, text] of [["/m", "Hôm nay"], ["/m/rooms", "Phòng"], ["/m/housekeeping", "Dọn phòng"], ["/m/assets", "Báo hỏng tài sản"]] as const) {
       for (const user of [admin, sales]) {
         const response = await get(path, cookieFor(user));
         assert.equal(response.status, 200, `${user.role} ${path}`);
@@ -48,6 +48,13 @@ async function main() {
       assert.equal(denied.status, 307, `WAREHOUSE ${path}`);
       assert.equal(new URL(denied.headers.get("location")!, base).pathname, "/admin/dashboard"); checks++;
     }
+    // Chi tiết phòng: phòng có thật mở được, mã lạ trả 404.
+    const room = await prisma.room.findFirst({ where: { status: "ACTIVE" }, select: { id: true, name: true } });
+    if (room) {
+      const detail = await get(`/m/rooms/${room.id}`, cookieFor(sales));
+      assert.equal(detail.status, 200); assert.ok((await detail.text()).includes(room.name)); checks++;
+    }
+    assert.equal((await get("/m/rooms/khong-co-phong-nay", cookieFor(sales))).status, 404); checks++;
     // Lễ tân không thấy doanh thu, quản lý thấy.
     assert.ok(!(await (await get("/m", cookieFor(sales))).text()).includes("Doanh thu lưu trú hôm nay")); checks++;
     assert.ok((await (await get("/m", cookieFor(admin))).text()).includes("Doanh thu lưu trú hôm nay")); checks++;

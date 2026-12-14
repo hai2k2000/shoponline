@@ -1490,3 +1490,9 @@
 - Quyền: vai trò có `orders:read` (ADMIN, MANAGER, SALES) mới vào; hành động theo `orders:write`. Tính năng `rooms`.
 - Menu quản trị thêm "Bản mobile nhân viên".
 - Kiểm thử: smoke-mobile 14 checks, smoke-room-assets 20, smoke-business-types 236, lint, tsc, build; xem trên khung 375×812.
+
+## Homestay: bản mobile nội bộ /m — phần 2: Phòng (2026-12-14)
+
+- `/m/rooms`: phòng theo tòa · tầng (trống / sắp nhận / đang ở / chưa dọn / tài sản hỏng); thanh điều hướng thêm "Phòng".
+- `/m/rooms/[id]`: phòng trống → nhận khách vãng lai (tên, SĐT bắt buộc, ngày đêm/buổi/giờ, giờ trả, số người, giá dự kiến) rồi nhận phòng luôn; đặt phòng sắp nhận → "Nhận phòng"; đang ở → thêm/bỏ dịch vụ, minibar, trả phòng (tiền mặt / chuyển khoản / thẻ; để trống = thu đủ, tiền mặt đưa dư thì trả lại). Giảm giá, in hóa đơn, chia thanh toán dùng bản đầy đủ. Dùng lại API `/api/admin/room-bookings`.
+- Kiểm thử: smoke-mobile 19 checks, room-checkout 24, room-bookings 23, smoke-business-types; xem khung 375×812 và chạy thật nhận khách → thêm nước → trả phòng (815.000 đ) trên DB demo.
