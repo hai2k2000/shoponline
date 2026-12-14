@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { isoFromVnDate } from "@/lib/store-settings";
 import { PriceBooksClient } from "./PriceBooksClient";
@@ -12,6 +12,7 @@ function isExpired(endsAt: Date | null) {
 
 export default async function PriceBooksPage() {
   const user = await requireAdminPageUser("products:read", "/admin/price-books");
+  await requireAdminPageFeature("store");
   const [books, products, groups] = await Promise.all([
     prisma.priceBook.findMany({
       where: { status: { not: "ARCHIVED" } },

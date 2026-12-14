@@ -102,7 +102,8 @@ async function main() {
       await page('/admin/products', true);
       const pos = await page('/admin/pos', store);
       if (store) assert.equal(pos.includes('Đơn đặt (F7)'), retail);
-      for (const url of ['/admin/shipments', '/admin/shipments/partners', '/admin/shipments/cod', '/admin/returns', '/admin/reports/channels', '/admin/reports/shipping']) await page(url, store);
+      for (const url of ['/admin/shipments', '/admin/shipments/partners', '/admin/shipments/cod', '/admin/returns', '/admin/reports/channels', '/admin/reports/shipping', '/admin/stock-transfers', '/admin/internal-uses', '/admin/price-books']) await page(url, store);
+      for (const url of ['/admin/purchases', '/admin/stocktakes', '/admin/write-offs', '/admin/supplier-returns', '/admin/inventory']) await page(url, true);
       for (const url of ['/admin/rooms', '/admin/front-desk', '/admin/ota', '/admin/reports/stays']) await page(url, rooms);
       const dashboard = await page('/admin/dashboard', true);
       assert.equal(dashboard.includes('href="/admin/tables"'), dining);

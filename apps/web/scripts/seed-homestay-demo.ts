@@ -1,130 +1,227 @@
 /**
- * Dữ liệu mẫu ngành Homestay: hạng phòng, phòng, bảng giá cuối tuần/lễ, minibar, khách,
- * đặt phòng ở các trạng thái (đang ở, đã trả phòng, sắp đến, đã hủy).
- * Chạy: npx tsx scripts/seed-homestay-demo.ts   (bỏ qua nếu đã có hạng phòng mẫu).
- * Đi qua các hàm nghiệp vụ thật nên có nhật ký, phiếu thu cọc, hóa đơn và phiếu kho như thao tác tay.
+ * Dữ liệu mẫu ngành Homestay (theo bộ mẫu của KiotViet Hotel):
+ * 4 hạng phòng x 4 phòng, bảng giá cuối tuần/lễ, 10 hàng minibar + 10 dịch vụ, nhà cung cấp và phiếu nhập,
+ * khách, 2 tuần lịch sử lưu trú có hóa đơn, chi phí, và tình trạng hôm nay (đang ở, sắp đến, đã hủy, chưa dọn).
+ * Chạy: npm run seed:homestay-demo --workspace apps/web   (bỏ qua nếu đã có hạng phòng mẫu).
+ * Đi qua các hàm nghiệp vụ thật (nhật ký, phiếu thu, hóa đơn, phiếu kho như thao tác tay); phần lịch sử
+ * được tạo ở hiện tại rồi lùi toàn bộ mốc thời gian của các bản ghi vừa tạo về đúng ngày.
  */
 import "dotenv/config";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { upsertCategory, upsertProduct } from "@/server/services/catalog-service";
-import { savePriceBook, saveRoom, saveRoomType } from "@/server/services/room-service";
+import { createExpense } from "@/server/services/expense-service";
+import { savePurchase } from "@/server/services/purchase-service";
+import { saveRecipe } from "@/server/services/recipe-service";
 import { addStayItem, checkInBooking, checkOutBooking, closeBooking, saveBooking } from "@/server/services/room-booking-service";
+import { savePriceBook, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
+import { createSupplier } from "@/server/services/supplier-service";
 
+type Tx = Prisma.TransactionClient;
+type Booking = Parameters<typeof saveBooking>[1];
 const HOUR = 3_600_000;
+const TYPE_CODES = ["Double", "Family", "Bungalow", "Vip"];
+
+const run = <T>(fn: (tx: Tx) => Promise<T>) => prisma.$transaction(fn, { timeout: 60_000 });
+
 /** Ngày cách hôm nay `days` ngày, lúc `hour` giờ Việt Nam. */
 function vn(days: number, hour: number) {
   const today = new Date(Date.now() + 7 * HOUR).toISOString().slice(0, 10);
   return new Date(new Date(`${today}T00:00:00+07:00`).getTime() + days * 24 * HOUR + hour * HOUR);
 }
-const ymd = (date: Date) => new Date(date.getTime() + 7 * HOUR).toISOString().slice(0, 10);
+
+/**
+ * Chạy `fn` ở hiện tại rồi lùi mọi mốc thời gian của các bản ghi vừa tạo đi `days` ngày,
+ * để có lịch sử thật (hóa đơn, phiếu thu, phiếu kho, nhật ký) ở các ngày trước.
+ */
+async function inPast<T>(days: number, fn: (tx: Tx) => Promise<T>) {
+  return run(async (tx) => {
+    const [{ mark }] = await tx.$queryRaw<Array<{ mark: string }>>`SELECT COALESCE(max("createdAt")::text, '-infinity') AS mark FROM "ActivityLog"`;
+    const result = await fn(tx);
+    const columns = await tx.$queryRaw<Array<{ table_name: string; column_name: string }>>`
+      SELECT c.table_name, c.column_name FROM information_schema.columns c
+      WHERE c.table_schema = 'public' AND c.data_type LIKE 'timestamp%'
+        AND EXISTS (SELECT 1 FROM information_schema.columns k WHERE k.table_schema = 'public' AND k.table_name = c.table_name AND k.column_name = 'createdAt')`;
+    const byTable = new Map<string, string[]>();
+    for (const { table_name, column_name } of columns) byTable.set(table_name, [...(byTable.get(table_name) || []), column_name]);
+    for (const [table, cols] of byTable) {
+      const set = cols.map((col) => `"${col}" = "${col}" - make_interval(days => ${Math.trunc(days)})`).join(", ");
+      await tx.$executeRawUnsafe(`UPDATE "${table}" SET ${set} WHERE "createdAt" > $1::timestamp`, mark);
+    }
+    return result;
+  });
+}
 
 async function main() {
-  if (await prisma.roomType.findFirst({ where: { code: { in: ["STD", "DLX", "FAM"] } } })) {
+  if (await prisma.roomType.findFirst({ where: { code: { in: TYPE_CODES } } })) {
     console.log("Đã có dữ liệu mẫu Homestay, bỏ qua.");
     return;
   }
   const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } });
   const uid = admin.id;
-  const run = <T>(fn: (tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0]) => Promise<T>) => prisma.$transaction(fn, { timeout: 30_000 });
 
-  const types = await run(async (tx) => {
-    const base = { id: null, amenities: null, branchId: null, extraHourPrice: 80000, extraChildPrice: 80000 };
-    const std = await saveRoomType(tx, { ...base, code: "STD", name: "Phòng đôi tiêu chuẩn", standardAdults: 2, standardChildren: 1, maxAdults: 3, maxChildren: 2, priceNight: 650000, priceSession: 450000, priceHour: 120000, extraAdultPrice: 150000, description: "Giường đôi 1m6, cửa sổ, phòng tắm riêng." }, uid);
-    const dlx = await saveRoomType(tx, { ...base, code: "DLX", name: "Phòng view đồi", standardAdults: 2, standardChildren: 1, maxAdults: 3, maxChildren: 2, priceNight: 950000, priceSession: 650000, priceHour: 180000, extraAdultPrice: 200000, description: "Ban công nhìn ra đồi, bồn tắm." }, uid);
-    const fam = await saveRoomType(tx, { ...base, code: "FAM", name: "Phòng gia đình", standardAdults: 4, standardChildren: 2, maxAdults: 6, maxChildren: 3, priceNight: 1400000, priceSession: 900000, priceHour: 250000, extraAdultPrice: 200000, description: "2 giường đôi, phù hợp nhóm 4–6 người." }, uid);
-    return { std: std.id, dlx: dlx.id, fam: fam.id };
-  });
-
-  const rooms = await run(async (tx) => {
-    const add = async (name: string, roomTypeId: string, area: string, sortOrder: number) => (await saveRoom(tx, { id: null, name, roomTypeId, area, sortOrder, note: null, branchId: null }, uid)).id;
-    return {
-      r101: await add("Phòng 101", types.std, "Tầng 1", 1),
-      r102: await add("Phòng 102", types.std, "Tầng 1", 2),
-      r103: await add("Phòng 103", types.std, "Tầng 1", 3),
-      r201: await add("Phòng 201", types.dlx, "Tầng 2", 4),
-      r202: await add("Phòng 202", types.dlx, "Tầng 2", 5),
-      r301: await add("Phòng 301", types.fam, "Tầng 3", 6),
+  // Phòng và giá: dựng từ 15 ngày trước để báo cáo công suất có đủ số phòng.
+  const setup = await inPast(15, async (tx) => {
+    const base = { id: null, amenities: "Wifi, điều hòa, nóng lạnh, TV", branchId: null, extraHourPrice: 80000, extraChildPrice: 100000 };
+    const types = {
+      double: (await saveRoomType(tx, { ...base, code: "Double", name: "Phòng đôi", standardAdults: 2, standardChildren: 1, maxAdults: 3, maxChildren: 2, priceNight: 800000, priceSession: 500000, priceHour: 100000, extraAdultPrice: 150000, description: "Giường đôi 1m8, cửa sổ, phòng tắm riêng." }, uid)).id,
+      family: (await saveRoomType(tx, { ...base, code: "Family", name: "Phòng gia đình", standardAdults: 4, standardChildren: 2, maxAdults: 6, maxChildren: 3, priceNight: 1200000, priceSession: 800000, priceHour: 120000, extraAdultPrice: 200000, description: "2 giường đôi, phù hợp nhóm 4–6 người." }, uid)).id,
+      bungalow: (await saveRoomType(tx, { ...base, code: "Bungalow", name: "Bungalow", standardAdults: 2, standardChildren: 2, maxAdults: 3, maxChildren: 2, priceNight: 1500000, priceSession: 1000000, priceHour: 150000, extraAdultPrice: 200000, description: "Nhà gỗ riêng trong vườn, hiên ngắm đồi." }, uid)).id,
+      vip: (await saveRoomType(tx, { ...base, code: "Vip", name: "Phòng VIP", standardAdults: 2, standardChildren: 2, maxAdults: 4, maxChildren: 2, priceNight: 2000000, priceSession: 1400000, priceHour: 200000, extraAdultPrice: 250000, description: "Ban công view thung lũng, bồn tắm, minibar miễn phí." }, uid)).id,
     };
-  });
+    const rooms: Record<string, string[]> = { double: [], family: [], bungalow: [], vip: [] };
+    let order = 0;
+    const layout: Array<[keyof typeof types, string, string[]]> = [
+      ["double", "Tầng 1", ["101", "102", "103", "104"]],
+      ["family", "Tầng 2", ["201", "202", "203", "204"]],
+      ["vip", "Tầng 3", ["301", "302", "303", "304"]],
+      ["bungalow", "Khu vườn", ["B1", "B2", "B3", "B4"]],
+    ];
+    for (const [type, area, names] of layout) {
+      for (const name of names) rooms[type].push((await saveRoom(tx, { id: null, name: `Phòng ${name}`, roomTypeId: types[type], area, sortOrder: ++order, note: null, branchId: null }, uid)).id);
+    }
+    const priceItems = (rate: number) => [
+      { roomTypeId: types.double, priceNight: Math.round(800000 * rate), priceSession: null, priceHour: null },
+      { roomTypeId: types.family, priceNight: Math.round(1200000 * rate), priceSession: null, priceHour: null },
+      { roomTypeId: types.bungalow, priceNight: Math.round(1500000 * rate), priceSession: null, priceHour: null },
+      { roomTypeId: types.vip, priceNight: Math.round(2000000 * rate), priceSession: null, priceHour: null },
+    ];
+    await savePriceBook(tx, { id: null, name: "Giá cuối tuần", weekdays: [5, 6], startDate: null, endDate: null, priority: 10, branchId: null, items: priceItems(1.2) }, uid);
+    const year = Number(new Date(Date.now() + 7 * HOUR).toISOString().slice(0, 4));
+    await savePriceBook(tx, { id: null, name: `Tết Dương lịch ${year + 1}`, weekdays: [], startDate: `${year}-12-30`, endDate: `${year + 1}-01-01`, priority: 20, branchId: null, items: priceItems(1.4) }, uid);
 
-  await run(async (tx) => {
-    await savePriceBook(tx, { id: null, name: "Giá cuối tuần", weekdays: [5, 6], startDate: null, endDate: null, priority: 10, branchId: null, items: [
-      { roomTypeId: types.std, priceNight: 780000, priceSession: null, priceHour: null },
-      { roomTypeId: types.dlx, priceNight: 1150000, priceSession: null, priceHour: null },
-      { roomTypeId: types.fam, priceNight: 1700000, priceSession: null, priceHour: null },
-    ] }, uid);
-    const year = Number(ymd(new Date()).slice(0, 4));
-    await savePriceBook(tx, { id: null, name: `Tết Dương lịch ${year + 1}`, weekdays: [], startDate: `${year}-12-30`, endDate: `${year + 1}-01-01`, priority: 20, branchId: null, items: [
-      { roomTypeId: types.std, priceNight: 900000, priceSession: null, priceHour: null },
-      { roomTypeId: types.dlx, priceNight: 1350000, priceSession: null, priceHour: null },
-      { roomTypeId: types.fam, priceNight: 2000000, priceSession: null, priceHour: null },
-    ] }, uid);
-  });
-
-  const products = await run(async (tx) => {
-    const category = await upsertCategory(tx, "create", { name: "Minibar và dịch vụ", slug: "minibar-dich-vu", parentId: null, description: "Đồ uống, đồ ăn nhẹ và dịch vụ cho khách lưu trú", sortOrder: 1, status: "ACTIVE" }, uid);
-    const add = async (name: string, sku: string, unit: string, costPrice: number, salePrice: number, stockQuantity: number) =>
-      (await upsertProduct(tx, "create", { name, slug: null, sku, categoryId: category.id, shortDescription: null, description: null, costPrice, salePrice, promotionPrice: null, thumbnail: null, status: "ACTIVE", minStock: 10, stockQuantity, metaTitle: null, metaDescription: null, tags: null, unit }, uid)).id;
-    return {
-      water: await add("Nước suối Lavie 500ml", "MB-NUOC", "Chai", 5000, 15000, 120),
-      beer: await add("Bia Hà Nội lon", "MB-BIA", "Lon", 12000, 25000, 96),
-      noodle: await add("Mì ly Hảo Hảo", "MB-MILY", "Ly", 8000, 20000, 48),
-      snack: await add("Snack khoai tây", "MB-SNACK", "Gói", 9000, 20000, 40),
-      laundry: await add("Giặt ủi (kg)", "DV-GIAT", "Kg", 10000, 35000, 999),
-      motorbike: await add("Thuê xe máy (ngày)", "DV-XEMAY", "Ngày", 50000, 150000, 10),
+    // Hàng hóa: minibar (quản lý tồn) và dịch vụ (không quản lý tồn), như mẫu KiotViet Hotel.
+    const minibar = await upsertCategory(tx, "create", { name: "Minibar", slug: "minibar", parentId: null, description: "Đồ uống, đồ ăn nhẹ trong phòng", sortOrder: 1, status: "ACTIVE" }, uid);
+    const services = await upsertCategory(tx, "create", { name: "Dịch vụ", slug: "dich-vu-luu-tru", parentId: null, description: "Dịch vụ cho khách lưu trú", sortOrder: 2, status: "ACTIVE" }, uid);
+    const product = async (categoryId: string, name: string, sku: string, unit: string, costPrice: number, salePrice: number, service: boolean) => {
+      const row = await upsertProduct(tx, "create", { name, slug: null, sku, categoryId, shortDescription: null, description: null, costPrice, salePrice, promotionPrice: null, thumbnail: null, status: "ACTIVE", minStock: service ? 0 : 10, stockQuantity: 0, metaTitle: null, metaDescription: null, tags: null, unit }, uid);
+      if (service) await saveRecipe(tx, row.id, { productType: "SERVICE", components: [] }, uid);
+      return row.id;
     };
-  });
-
-  const customers = await run(async (tx) => {
-    const add = async (name: string, phone: string) => (await tx.customer.create({ data: { name, phone } })).id;
-    return {
-      lan: await add("Nguyễn Thị Lan", "0901000001"),
-      minh: await add("Trần Quang Minh", "0901000002"),
-      hoa: await add("Lê Thu Hòa", "0901000003"),
-      tuan: await add("Phạm Anh Tuấn", "0901000004"),
+    const goods = {
+      revive: await product(minibar.id, "Revive", "MB-REVIVE", "Lon", 20000, 25000, false),
+      coca: await product(minibar.id, "Coca-Cola", "MB-COCA", "Lon", 18000, 20000, false),
+      water: await product(minibar.id, "Nước khoáng", "MB-NUOC", "Chai", 13000, 15000, false),
+      sprite: await product(minibar.id, "Sprite", "MB-SPRITE", "Lon", 17000, 20000, false),
+      cake: await product(minibar.id, "Bánh bông lan", "MB-BANH", "Chiếc", 14000, 15000, false),
+      noodle: await product(minibar.id, "Mỳ tôm", "MB-MY", "Hộp", 12000, 15000, false),
+      beerHn: await product(minibar.id, "Bia Hà Nội", "MB-BIAHN", "Lon", 20000, 25000, false),
+      heineken: await product(minibar.id, "Bia Heineken", "MB-HEINEKEN", "Lon", 25000, 35000, false),
+      beef: await product(minibar.id, "Thịt bò khô", "MB-BOKHO", "Gói", 30000, 80000, false),
+      chips: await product(minibar.id, "Bim bim Lays", "MB-LAYS", "Gói", 10000, 30000, false),
     };
-  });
+    const svc = {
+      laundry: await product(services.id, "Giặt khô là hơi", "DV-GIAT", "Lần", 48000, 50000, true),
+      airport: await product(services.id, "Đưa đón sân bay", "DV-SANBAY", "Lượt", 191000, 200000, true),
+      haircut: await product(services.id, "Cắt tóc", "DV-CATTOC", "Lần", 0, 100000, true),
+      sauna: await product(services.id, "Xông hơi", "DV-XONGHOI", "Lần", 0, 400000, true),
+      massage: await product(services.id, "Massage", "DV-MASSAGE", "Lần", 0, 700000, true),
+      motorbike: await product(services.id, "Thuê xe máy", "DV-XEMAY", "Ngày", 0, 150000, true),
+      car: await product(services.id, "Thuê ô tô", "DV-OTO", "Ngày", 0, 2000000, true),
+      babysit: await product(services.id, "Trông trẻ", "DV-TRONGTRE", "Ngày", 0, 500000, true),
+      fishing: await product(services.id, "Câu cá", "DV-CAUCA", "Lượt", 0, 200000, true),
+      golf: await product(services.id, "Đánh golf", "DV-GOLF", "Ngày", 0, 3000000, true),
+    };
 
-  type Booking = Parameters<typeof saveBooking>[1];
+    const supplier = async (name: string, phone: string, address: string) =>
+      (await createSupplier(tx, { name, phone, email: null, address, taxCode: null, note: null, status: "ACTIVE" }, uid)).id;
+    const suppliers = {
+      drinks: await supplier("Đại lý nước giải khát Minh Phát", "0912000001", "Thị xã Sa Pa, Lào Cai"),
+      food: await supplier("Tạp hóa sỉ Hoàng Long", "0912000002", "TP Lào Cai"),
+    };
+
+    const customers: string[] = [];
+    for (const [name, phone] of [
+      ["Nguyễn Thị Lan", "0901000001"], ["Trần Quang Minh", "0901000002"], ["Lê Thu Hòa", "0901000003"], ["Phạm Anh Tuấn", "0901000004"],
+      ["Đỗ Hải Yến", "0901000005"], ["Vũ Đức Thắng", "0901000006"], ["Bùi Ngọc Ánh", "0901000007"], ["Hoàng Gia Bảo", "0901000008"],
+    ]) customers.push((await tx.customer.create({ data: { name, phone } })).id);
+    return { types, rooms, goods, svc, suppliers, customers };
+  });
+  const { types, rooms, goods, svc, suppliers, customers } = setup;
+
+  // Nhập hàng minibar: một phiếu trả đủ, một phiếu còn nợ nhà cung cấp.
+  await inPast(14, (tx) => savePurchase(tx, { id: null, supplierId: suppliers.drinks, discount: 0, shippingFee: 50000, expectedAt: null, note: "Nhập đồ uống đầu kỳ", receive: { paidAmount: 6_098_000, fund: "CASH" }, items: [
+    { productId: goods.revive, quantity: 48, costPrice: 20000 }, { productId: goods.coca, quantity: 48, costPrice: 18000 },
+    { productId: goods.water, quantity: 96, costPrice: 13000 }, { productId: goods.sprite, quantity: 48, costPrice: 17000 },
+    { productId: goods.beerHn, quantity: 48, costPrice: 20000 }, { productId: goods.heineken, quantity: 48, costPrice: 25000 },
+  ] }, uid, null));
+  await inPast(9, (tx) => savePurchase(tx, { id: null, supplierId: suppliers.food, discount: 0, shippingFee: 0, expectedAt: null, note: "Nhập đồ ăn nhẹ", receive: { paidAmount: 1_000_000, fund: "BANK" }, items: [
+    { productId: goods.cake, quantity: 40, costPrice: 14000 }, { productId: goods.noodle, quantity: 48, costPrice: 12000 },
+    { productId: goods.beef, quantity: 20, costPrice: 30000 }, { productId: goods.chips, quantity: 40, costPrice: 10000 },
+  ] }, uid, null));
+
   const booking = (input: Partial<Booking> & Pick<Booking, "roomTypeId" | "checkInAt" | "checkOutAt">): Booking => ({
-    id: null, customerId: null, customerName: "", phone: null, channel: "Điện thoại", roomId: null, stayType: "NIGHT", adults: 2, children: 0, note: null, deposit: null, branchId: null, ...input,
+    id: null, customerId: null, customerName: "", phone: null, channel: "Khách đến trực tiếp", roomId: null, stayType: "NIGHT", adults: 2, children: 0, note: null, deposit: null, branchId: null, ...input,
+  });
+  const typeKeys = ["double", "family", "bungalow", "vip"] as const;
+  const channels = ["Khách đến trực tiếp", "Điện thoại", "Facebook / Zalo", "OTA", "Website"];
+  const payments = ["CASH", "TRANSFER", "CARD", "TRANSFER"] as const;
+  const extras = [[goods.water, 2], [goods.beerHn, 4], [goods.noodle, 2], [svc.motorbike, 1], [goods.coca, 2], [svc.laundry, 1], [goods.heineken, 3], [svc.massage, 2], [goods.chips, 1], [svc.airport, 1]] as const;
+
+  /** Một lượt ở đã trả phòng: đặt, nhận phòng, dùng dịch vụ, trả phòng, dọn phòng. */
+  async function stay(tx: Tx, n: number, nights: number, stayType: Booking["stayType"] = "NIGHT") {
+    const type = typeKeys[n % 4];
+    const roomId = rooms[type][Math.floor(n / 4) % 4];
+    const now = Date.now();
+    const hours = stayType === "HOUR" ? 3 : stayType === "SESSION" ? 5 : nights * 24 - 2;
+    const b = await saveBooking(tx, booking({
+      customerId: n % 3 === 2 ? null : customers[n % customers.length], customerName: n % 3 === 2 ? "Khách lẻ" : "", phone: n % 3 === 2 ? `09020000${String(n).padStart(2, "0")}` : null,
+      roomTypeId: types[type], roomId, stayType, checkInAt: new Date(now - hours * HOUR), checkOutAt: new Date(now + HOUR),
+      adults: type === "family" ? 4 : 2, children: n % 4 === 1 ? 1 : 0, channel: channels[n % channels.length],
+    }), uid);
+    await checkInBooking(tx, b.id, roomId, uid);
+    const [productId, quantity] = extras[n % extras.length];
+    await addStayItem(tx, b.id, { productId, unitId: null, quantity }, uid);
+    await checkOutBooking(tx, b.id, { paymentMethod: payments[n % payments.length], discount: 0, amountPaid: null, cashReceived: null, reference: null, branchId: null }, uid);
+    await setRoomClean(tx, roomId, true, uid);
+  }
+
+  // 2 tuần lịch sử: mỗi ngày 1–4 lượt trả phòng.
+  const perDay = [2, 1, 3, 2, 4, 3, 1, 2, 3, 2, 4, 3, 2];
+  let n = 0;
+  for (let day = 13; day >= 1; day--) {
+    await inPast(day, async (tx) => {
+      for (let i = 0; i < perDay[13 - day]; i++, n++) await stay(tx, n, n % 5 === 4 ? 2 : 1, n % 7 === 3 ? "HOUR" : n % 7 === 5 ? "SESSION" : "NIGHT");
+    });
+  }
+
+  // Chi phí vận hành trong tháng.
+  await inPast(12, (tx) => createExpense(tx, { title: "Tiền điện nước tháng trước", amount: 4_850_000, category: "Điện nước", note: null, status: "ACTIVE" }, uid));
+  await inPast(10, (tx) => createExpense(tx, { title: "Mua đồ amenities (dầu gội, bàn chải, khăn)", amount: 2_300_000, category: "Vật tư phòng", note: null, status: "ACTIVE" }, uid));
+  await inPast(5, (tx) => createExpense(tx, { title: "Giặt ga gối, khăn tắm", amount: 1_650_000, category: "Giặt là", note: null, status: "ACTIVE" }, uid));
+  await inPast(2, (tx) => createExpense(tx, { title: "Sửa điều hòa Phòng 302", amount: 850_000, category: "Sửa chữa", note: null, status: "ACTIVE" }, uid));
+
+  // Hôm nay: 2 lượt vừa trả phòng (phòng chưa dọn), 4 phòng đang ở, khách sắp đến, một đặt phòng đã hủy.
+  await run(async (tx) => {
+    await stay(tx, n++, 1);
+    await stay(tx, n++, 1, "HOUR");
+  });
+  await run(async (tx) => {
+    for (const roomId of [rooms.double[1], rooms.vip[3]]) await setRoomClean(tx, roomId, false, uid);
   });
   const now = Date.now();
-
-  // 1. Đang ở: nhận phòng 2 giờ trước, trả trưa mai, có cọc và minibar.
   await run(async (tx) => {
-    const b = await saveBooking(tx, booking({ customerId: customers.lan, roomTypeId: types.std, roomId: rooms.r101, checkInAt: new Date(now - 2 * HOUR), checkOutAt: vn(1, 12), channel: "Facebook / Zalo", deposit: { amount: 300000, fund: "CASH" } }), uid);
-    await checkInBooking(tx, b.id, rooms.r101, uid);
-    await addStayItem(tx, b.id, { productId: products.water, unitId: null, quantity: 2 }, uid);
-    await addStayItem(tx, b.id, { productId: products.beer, unitId: null, quantity: 3 }, uid);
+    const staying = async (input: Booking, roomId: string, items: Array<[string, number]>) => {
+      const b = await saveBooking(tx, { ...input, roomId }, uid);
+      await checkInBooking(tx, b.id, roomId, uid);
+      for (const [productId, quantity] of items) await addStayItem(tx, b.id, { productId, unitId: null, quantity }, uid);
+    };
+    await staying(booking({ customerId: customers[0], roomTypeId: types.double, checkInAt: new Date(now - 4 * HOUR), checkOutAt: vn(1, 12), channel: "Facebook / Zalo", deposit: { amount: 300000, fund: "CASH" } }), rooms.double[0], [[goods.water, 2], [goods.beerHn, 3]]);
+    await staying(booking({ customerId: customers[3], roomTypeId: types.family, checkInAt: new Date(now - 26 * HOUR), checkOutAt: vn(2, 12), adults: 4, children: 2, channel: "OTA", note: "Khách đi Fansipan, gọi taxi 6h sáng" }), rooms.family[0], [[svc.motorbike, 2], [goods.noodle, 4]]);
+    await staying(booking({ customerId: customers[4], roomTypeId: types.bungalow, checkInAt: new Date(now - 2 * HOUR), checkOutAt: vn(3, 12), channel: "Website", deposit: { amount: 1000000, fund: "BANK" } }), rooms.bungalow[0], [[svc.massage, 2]]);
+    await staying(booking({ customerName: "Khách lẻ", phone: "0902000099", roomTypeId: types.vip, stayType: "HOUR", checkInAt: new Date(now - HOUR), checkOutAt: new Date(now + 2 * HOUR) }), rooms.vip[0], []);
   });
-  // 2. Đang ở phòng gia đình, thuê xe máy.
   await run(async (tx) => {
-    const b = await saveBooking(tx, booking({ customerId: customers.tuan, roomTypeId: types.fam, roomId: rooms.r301, checkInAt: new Date(now - 26 * HOUR), checkOutAt: vn(2, 12), adults: 4, children: 2, channel: "OTA", note: "Khách đi Fansipan, cần gọi taxi 6h sáng" }), uid);
-    await checkInBooking(tx, b.id, rooms.r301, uid);
-    await addStayItem(tx, b.id, { productId: products.motorbike, unitId: null, quantity: 2 }, uid);
-  });
-  // 3. Đã trả phòng hôm nay (theo giờ): có hóa đơn, doanh thu, phòng chuyển Chưa dọn.
-  await run(async (tx) => {
-    const b = await saveBooking(tx, booking({ customerId: customers.minh, roomTypeId: types.dlx, roomId: rooms.r201, stayType: "HOUR", checkInAt: new Date(now - 3 * HOUR), checkOutAt: new Date(now + HOUR), channel: "Khách đến trực tiếp" }), uid);
-    await checkInBooking(tx, b.id, rooms.r201, uid);
-    await addStayItem(tx, b.id, { productId: products.noodle, unitId: null, quantity: 2 }, uid);
-    await checkOutBooking(tx, b.id, { paymentMethod: "TRANSFER", discount: 0, amountPaid: null, cashReceived: null, reference: null, branchId: null }, uid);
-  });
-  // 4–6. Sắp đến: có cọc, chưa xếp phòng, cuối tuần.
-  await run(async (tx) => {
-    await saveBooking(tx, booking({ customerId: customers.hoa, roomTypeId: types.dlx, roomId: rooms.r202, checkInAt: vn(1, 14), checkOutAt: vn(3, 12), channel: "Website", deposit: { amount: 500000, fund: "BANK" } }), uid);
-    await saveBooking(tx, booking({ customerName: "Đoàn Văn Khánh", phone: "0901000005", roomTypeId: types.std, checkInAt: vn(2, 14), checkOutAt: vn(3, 12), adults: 1 }), uid);
     const friday = (5 - new Date(vn(0, 12).getTime() + 7 * HOUR).getUTCDay() + 7) % 7 || 7;
-    await saveBooking(tx, booking({ customerName: "Võ Thị Mai", phone: "0901000006", roomTypeId: types.std, roomId: rooms.r102, checkInAt: vn(friday, 14), checkOutAt: vn(friday + 2, 12), adults: 2, children: 1, channel: "Facebook / Zalo" }), uid);
-  });
-  // 7. Đã hủy.
-  await run(async (tx) => {
-    const b = await saveBooking(tx, booking({ customerName: "Hoàng Gia Bảo", phone: "0901000007", roomTypeId: types.std, checkInAt: vn(4, 14), checkOutAt: vn(5, 12) }), uid);
-    await closeBooking(tx, b.id, "CANCELLED", "Khách đổi lịch trình", null, uid);
+    await saveBooking(tx, booking({ customerId: customers[2], roomTypeId: types.vip, roomId: rooms.vip[1], checkInAt: vn(1, 14), checkOutAt: vn(3, 12), channel: "Website", deposit: { amount: 1000000, fund: "BANK" } }), uid);
+    await saveBooking(tx, booking({ customerName: "Đoàn Văn Khánh", phone: "0901000010", roomTypeId: types.double, checkInAt: vn(1, 14), checkOutAt: vn(2, 12), adults: 1, channel: "Điện thoại" }), uid);
+    await saveBooking(tx, booking({ customerId: customers[5], roomTypeId: types.family, roomId: rooms.family[1], checkInAt: vn(2, 14), checkOutAt: vn(4, 12), adults: 5, children: 1, channel: "OTA" }), uid);
+    await saveBooking(tx, booking({ customerId: customers[6], roomTypeId: types.bungalow, roomId: rooms.bungalow[1], checkInAt: vn(friday, 14), checkOutAt: vn(friday + 2, 12), children: 1, channel: "Facebook / Zalo", deposit: { amount: 500000, fund: "CASH" } }), uid);
+    const cancelled = await saveBooking(tx, booking({ customerId: customers[7], roomTypeId: types.double, checkInAt: vn(4, 14), checkOutAt: vn(5, 12), channel: "Điện thoại" }), uid);
+    await closeBooking(tx, cancelled.id, "CANCELLED", "Khách đổi lịch trình", null, uid);
   });
 
-  console.log("Đã nạp dữ liệu mẫu Homestay: 3 hạng phòng, 6 phòng, 2 bảng giá, 6 hàng minibar/dịch vụ, 4 khách, 7 đặt phòng.");
+  console.log(`Đã nạp dữ liệu mẫu Homestay: 4 hạng, 16 phòng, 20 hàng hóa/dịch vụ, 2 nhà cung cấp, 8 khách, ${n} lượt đã trả phòng, 4 đang ở, 4 sắp đến, 1 đã hủy.`);
 }
 
 main()

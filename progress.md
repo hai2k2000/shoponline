@@ -1459,3 +1459,8 @@
 - Tính năng mới `store` (thu ngân bán lẻ, vận chuyển, đối tác giao hàng, đối soát COD, trả hàng, báo cáo kênh bán, báo cáo giao hàng) bật cho F&B, tạp hóa, thời trang; tắt cho Homestay: ẩn khỏi menu và trang chuyển về dashboard.
 - `apps/web/scripts/seed-homestay-demo.ts` (`npm run seed:homestay-demo --workspace apps/web`): 3 hạng phòng, 6 phòng, bảng giá cuối tuần + Tết Dương lịch, 6 hàng minibar/dịch vụ, 4 khách, 7 đặt phòng (đang ở, đã trả phòng có hóa đơn, sắp đến, đã hủy). Đi qua hàm nghiệp vụ; tự bỏ qua nếu đã có.
 - Kiểm thử: `smoke-business-types.cjs` thêm ca HOMESTAY, 176 checks.
+
+## Homestay: menu kho theo KiotViet Hotel + bộ mẫu đầy đủ (2026-12-14)
+- Đối chiếu KiotViet Hotel (chỉ xem): phần hàng hóa chỉ có danh sách hàng, kiểm kho, xuất hủy, nhà cung cấp, nhập hàng, trả hàng nhập. Homestay ẩn thêm Chuyển hàng, Xuất dùng nội bộ, Bảng giá hàng hóa (tính năng `store`).
+- `seed-homestay-demo.ts` viết lại theo bộ mẫu KiotViet Hotel: 4 hạng (Phòng đôi, Gia đình, Bungalow, VIP) x 4 phòng, 10 minibar + 10 dịch vụ (loại Dịch vụ, không quản lý tồn), 2 nhà cung cấp + 2 phiếu nhập (1 còn nợ), 8 khách, 34 lượt ở trong 13 ngày trước có hóa đơn, 4 chi phí, hôm nay 4 phòng đang ở, 4 sắp đến, 1 hủy, 2 phòng chưa dọn. Lịch sử tạo bằng hàm nghiệp vụ rồi lùi mốc thời gian (`inPast`).
+- `smoke-business-types.cjs`: 216 checks.
