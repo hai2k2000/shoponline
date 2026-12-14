@@ -425,6 +425,8 @@ function Info({ label, value, wide }: { label: string; value: string | number; w
 
 function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabled, weighingEnabled, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; variantsEnabled: boolean; batchesEnabled: boolean; weighingEnabled: boolean; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
+  // Nhãn giá/tồn đổi theo ô "Bán theo cân" đang tích (server đổi giá kg sang gram khi lưu).
+  const [weighed, setWeighed] = useState(row?.soldByWeight || false);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
       <form action="/api/admin/products" method="post" className="grid max-h-[calc(100vh-2rem)] w-full max-w-4xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
@@ -441,15 +443,15 @@ function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabl
             <Field label="Danh mục"><select className={inputClass} name="categoryId" defaultValue={row?.categoryId || ""}><option value="">Chưa chọn</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
             {variantsEnabled ? <Field label="Thương hiệu"><select className={inputClass} name="brandId" defaultValue={row?.brandId || ""}><option value="">Chưa chọn</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{row?.brandId && !brands.some((item) => item.id === row.brandId) ? <option value={row.brandId}>{row.brandName || "Thương hiệu ngừng dùng"}</option> : null}</select></Field> : null}
             <Field label="Vị trí (giá, kệ)"><input className={inputClass} name="location" maxLength={60} defaultValue={row?.location || ""} placeholder="Kệ A2" /></Field>
-            <Field label={`Giá vốn${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="costPrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.costPrice) : row?.costPrice || 0} /></Field>
-            <Field label={`Giá bán${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="salePrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.salePrice) : row?.salePrice || 0} /></Field>
-            <Field label={`Giá khuyến mãi${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="promotionPrice" type="number" min="0" defaultValue={row?.promotionPrice ? (row.soldByWeight ? perKg(row.promotionPrice) : row.promotionPrice) : ""} /></Field>
-            <Field label="Tồn kho ban đầu"><input className={inputClass} name="stockQuantity" type="number" min="0" defaultValue={row?.quantity || 0} disabled={Boolean(row)} /></Field>
+            <Field label={`Giá vốn${weighed ? " / kg" : ""}`}><input className={inputClass} name="costPrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.costPrice) : row?.costPrice || 0} /></Field>
+            <Field label={`Giá bán${weighed ? " / kg" : ""}`}><input className={inputClass} name="salePrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.salePrice) : row?.salePrice || 0} /></Field>
+            <Field label={`Giá khuyến mãi${weighed ? " / kg" : ""}`}><input className={inputClass} name="promotionPrice" type="number" min="0" defaultValue={row?.promotionPrice ? (row.soldByWeight ? perKg(row.promotionPrice) : row.promotionPrice) : ""} /></Field>
+            <Field label={`Tồn kho ban đầu${weighed ? " (gram)" : ""}`}><input className={inputClass} name="stockQuantity" type="number" min="0" defaultValue={row?.quantity || 0} disabled={Boolean(row)} /></Field>
             <Field label="Đơn vị tính cơ bản"><input className={inputClass} name="unit" maxLength={30} defaultValue={row?.unit || "Cái"} /></Field>
-            <Field label="Tồn tối thiểu"><input className={inputClass} name="minStock" type="number" min="0" defaultValue={row?.minStock || 0} /></Field>
-            <Field label="Tồn tối đa"><input className={inputClass} name="maxStock" type="number" min="0" defaultValue={row?.maxStock ?? ""} placeholder="Không giới hạn" /></Field>
+            <Field label={`Tồn tối thiểu${weighed ? " (gram)" : ""}`}><input className={inputClass} name="minStock" type="number" min="0" defaultValue={row?.minStock || 0} /></Field>
+            <Field label={`Tồn tối đa${weighed ? " (gram)" : ""}`}><input className={inputClass} name="maxStock" type="number" min="0" defaultValue={row?.maxStock ?? ""} placeholder="Không giới hạn" /></Field>
             <Field label="Trọng lượng (gram)"><input className={inputClass} name="weightGram" type="number" min="0" defaultValue={row?.weightGram ?? ""} placeholder="Dùng khi giao hàng" /></Field>
-            {weighingEnabled ? <Field label="Bán theo cân"><label className="flex h-10 items-center gap-2 text-sm"><input name="soldByWeight" type="checkbox" defaultChecked={row?.soldByWeight || false} /> Tồn, số lượng tính bằng gram; giá nhập theo kg</label></Field> : null}
+            {weighingEnabled ? <Field label="Bán theo cân"><label className="flex h-10 items-center gap-2 text-sm"><input name="soldByWeight" type="checkbox" defaultChecked={row?.soldByWeight || false} onChange={(event) => setWeighed(event.target.checked)} /> Tồn, số lượng tính bằng gram; giá nhập theo kg</label></Field> : null}
             {weighingEnabled ? <Field label="Mã PLU trên tem cân"><input className={inputClass} name="scaleCode" inputMode="numeric" maxLength={5} pattern="\d{5}" defaultValue={row?.scaleCode || ""} placeholder="5 chữ số, ví dụ 00123" /></Field> : null}
             {batchesEnabled ? <Field label="Lô, hạn sử dụng"><label className="flex h-10 items-center gap-2 text-sm"><input name="trackExpiry" type="checkbox" defaultChecked={row?.trackExpiry || false} /> Quản lý theo lô và hạn sử dụng</label></Field> : null}
             <Field label="Trạng thái"><select className={inputClass} name="status" defaultValue={row?.status || "DRAFT"}>{statuses.map((item) => <option key={item} value={item}>{viStatus(item)}</option>)}</select></Field>
@@ -572,7 +574,7 @@ function priceText(row: { soldByWeight: boolean }, value: number) {
 }
 
 function money(value: number) {
-  return new Intl.NumberFormat("vi-VN").format(value || 0);
+  return new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 }
 
 function dateText(value: string) {
