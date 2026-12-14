@@ -11,10 +11,12 @@ export default async function RoomsPage() {
   await requireAdminPageFeature("rooms");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [types, rooms] = await Promise.all([
+  const [types, rooms, books] = await Promise.all([
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
     prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, roomTypeId: true, area: true, sortOrder: true, note: true, cleanStatus: true } }),
+    prisma.roomPriceBook.findMany({ where: { status: { in: ["ACTIVE", "HIDDEN"] }, ...branchWhere }, orderBy: [{ priority: "desc" }, { createdAt: "asc" }], include: { items: true } }),
   ]);
+  const vnDate = (value: Date | null) => (value ? new Date(value.getTime() + 7 * 3_600_000).toISOString().slice(0, 10) : null);
   const roomCount = new Map<string, number>();
   for (const room of rooms) roomCount.set(room.roomTypeId, (roomCount.get(room.roomTypeId) || 0) + 1);
   return (
@@ -29,6 +31,12 @@ export default async function RoomsPage() {
         amenities: type.amenities, description: type.description, rooms: roomCount.get(type.id) || 0,
       }))}
       rooms={rooms}
+      books={books.map((book) => ({
+        id: book.id, name: book.name, active: book.status === "ACTIVE", priority: book.priority,
+        weekdays: book.weekdays ? book.weekdays.split(",").map(Number) : [],
+        startDate: vnDate(book.startDate), endDate: vnDate(book.endDate),
+        items: book.items.map((item) => ({ roomTypeId: item.roomTypeId, priceNight: item.priceNight == null ? null : Number(item.priceNight), priceSession: item.priceSession == null ? null : Number(item.priceSession), priceHour: item.priceHour == null ? null : Number(item.priceHour) })),
+      }))}
     />
   );
 }

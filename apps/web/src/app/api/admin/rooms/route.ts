@@ -3,7 +3,7 @@ import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
-import { archiveRoom, archiveRoomType, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
+import { archivePriceBook, archiveRoom, archiveRoomType, savePriceBook, saveRoom, saveRoomType, setPriceBookActive, setRoomClean } from "@/server/services/room-service";
 
 const id = z.string().min(1).max(64);
 const count = z.number().int().min(0).max(50);
@@ -22,6 +22,17 @@ const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("saveRoom"), id: id.nullable().default(null), name: z.string().trim().min(1).max(60), roomTypeId: id, area: optionalText(60), sortOrder: z.number().int().min(0).max(9999).default(0), note: optionalText(200) }),
   z.object({ action: z.literal("archiveRoom"), id }),
   z.object({ action: z.literal("setClean"), id, clean: z.boolean() }),
+  z.object({
+    action: z.literal("savePriceBook"), id: id.nullable().default(null),
+    name: z.string().trim().min(1).max(80),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+    priority: z.number().int().min(0).max(100).default(0),
+    items: z.array(z.object({ roomTypeId: id, priceNight: money.nullable().default(null), priceSession: money.nullable().default(null), priceHour: money.nullable().default(null) })).max(200),
+  }),
+  z.object({ action: z.literal("setPriceBookActive"), id, active: z.boolean() }),
+  z.object({ action: z.literal("archivePriceBook"), id }),
 ]);
 
 /** Homestay: hạng phòng và phòng (JSON only). Bản ghi mới thuộc chi nhánh đang làm việc. */
@@ -35,6 +46,9 @@ export async function POST(request: NextRequest) {
           case "archiveType": return archiveRoomType(tx, input.id, user.id);
           case "saveRoom": return saveRoom(tx, { ...input, branchId }, user.id);
           case "setClean": return setRoomClean(tx, input.id, input.clean, user.id);
+          case "savePriceBook": return savePriceBook(tx, { ...input, branchId }, user.id);
+          case "setPriceBookActive": return setPriceBookActive(tx, input.id, input.active, user.id);
+          case "archivePriceBook": return archivePriceBook(tx, input.id, user.id);
           default: return archiveRoom(tx, input.id, user.id);
         }
       });

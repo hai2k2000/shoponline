@@ -1421,3 +1421,11 @@
 - Nhận phòng (chọn phòng lúc nhận nếu chưa xếp, chặn phòng có khách / đã được đặt), thêm / bỏ dịch vụ, trả phòng lập hóa đơn qua `createPosSale`: tiền phòng và phụ thu ghi bằng hàng dịch vụ ẩn mã `ROOM-…` (không hiện ở Thu ngân), dịch vụ trừ tồn kho; trừ cọc (thanh toán DEPOSIT), hoàn cọc dư bằng phiếu chi; phòng chuyển Chưa dọn. Lễ tân (quyền bán hàng) báo "Đã dọn" ngay trên sơ đồ.
 - Màn Lễ tân: nút Nhận phòng trong form đặt phòng, cửa sổ phòng đang ở (dịch vụ, tiền phòng, giảm giá, thanh toán, In hóa đơn).
 - Kiểm thử: `scripts/smoke-room-checkout.ts` 24 checks; full loop tsx fails=0, cjs đều qua.
+
+## 2026-12-14 — Homestay Phần 4: Bảng giá cuối tuần, mùa, dịp lễ
+
+- Bảng `RoomPriceBook` (tên, thứ áp dụng, khoảng ngày, ưu tiên, trạng thái) và `RoomPriceBookItem` (giá ngày đêm / buổi / giờ theo hạng phòng, trống = giá cơ sở). Migration `20261214000022_room_price_books`.
+- `rateOn` / `estimateStay` trong `room-pricing.ts`: ngày đêm tính riêng từng đêm theo ngày bắt đầu đêm; buổi, giờ theo ngày nhận phòng; nhiều bảng khớp thì lấy ưu tiên cao nhất (bằng nhau thì bảng tạo sau).
+- Áp tự động khi lưu đặt phòng, khi trả phòng và trên màn Lễ tân; ghi chú hóa đơn ghi rõ giá từng đêm khi khác nhau.
+- Tab "Bảng giá" ở Phòng lưu trú: thêm / sửa (nút nhanh Giá cuối tuần T6, T7 và Giá mùa, dịp lễ), tạm ngừng / áp dụng, xóa có xác nhận.
+- Kiểm thử: `scripts/smoke-room-pricing.ts` 15 checks; các smoke phòng, uat-pages, admin-ui, vietnamese-data đều qua.

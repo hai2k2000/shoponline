@@ -3,7 +3,7 @@ import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page"
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { vnDateFromIso, vnTodayIso } from "@/lib/store-settings";
-import { ACTIVE_BOOKING, BOOKING_CHANNELS } from "@/server/services/room-booking-service";
+import { ACTIVE_BOOKING, BOOKING_CHANNELS, roomRates } from "@/server/services/room-booking-service";
 import { FrontDeskClient } from "./FrontDeskClient";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
   const todayStart = vnDateFromIso(today);
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [types, rooms, bookings, products] = await Promise.all([
+  const [types, rooms, bookings, products, rates] = await Promise.all([
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
     prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, cleanStatus: true } }),
     prisma.roomBooking.findMany({
@@ -47,6 +47,7 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
       take: 2000,
       select: { id: true, name: true, sku: true, unit: true, salePrice: true, promotionPrice: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, salePrice: true } } },
     }),
+    roomRates(prisma),
   ]);
   return (
     <FrontDeskClient
@@ -60,6 +61,7 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
         standardAdults: type.standardAdults, standardChildren: type.standardChildren,
         priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
         extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice), extraHourPrice: Number(type.extraHourPrice),
+        rates: rates.filter((rate) => rate.roomTypeId === type.id),
       }))}
       products={products.map((product) => ({ id: product.id, name: product.name, sku: product.sku, unit: product.unit, price: Number(product.promotionPrice || product.salePrice), units: product.units.map((unit) => ({ id: unit.id, name: unit.name, price: Number(unit.salePrice) })) }))}
       rooms={rooms}

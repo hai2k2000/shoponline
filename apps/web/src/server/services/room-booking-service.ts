@@ -1,6 +1,6 @@
 import type { CashFund, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
-import { checkoutCharge, estimateStay, type StayType } from "@/lib/room-pricing";
+import { checkoutCharge, estimateStay, type RoomRate, type StayType } from "@/lib/room-pricing";
 import { createCashVoucher } from "@/server/services/cash-book-service";
 import { createPosSale, type PosPaymentMethod } from "@/server/services/pos-service";
 
@@ -35,6 +35,23 @@ function bookingCode() {
 }
 
 type Db = Pick<Prisma.TransactionClient, "roomType" | "room" | "roomBooking">;
+
+const isoDate = (value: Date | null) => (value ? new Date(value.getTime() + 7 * 3_600_000).toISOString().slice(0, 10) : null);
+
+/** Bảng giá linh hoạt đang áp dụng cho một hạng phòng (hoặc mọi hạng phòng, theo mã hạng). */
+export async function roomRates(db: Pick<Prisma.TransactionClient, "roomPriceBookItem">, roomTypeId?: string) {
+  const items = await db.roomPriceBookItem.findMany({ where: { ...(roomTypeId ? { roomTypeId } : {}), book: { status: "ACTIVE" } }, include: { book: true }, orderBy: { book: { createdAt: "asc" } } });
+  return items.map((item) => ({
+    roomTypeId: item.roomTypeId,
+    weekdays: item.book.weekdays ? item.book.weekdays.split(",").map(Number) : [],
+    from: isoDate(item.book.startDate),
+    to: isoDate(item.book.endDate),
+    priority: item.book.priority,
+    night: item.priceNight == null ? null : Number(item.priceNight),
+    session: item.priceSession == null ? null : Number(item.priceSession),
+    hour: item.priceHour == null ? null : Number(item.priceHour),
+  })) satisfies Array<RoomRate & { roomTypeId: string }>;
+}
 
 /** Đặt phòng còn hiệu lực chồng lên khung [from, to). */
 function overlapping(db: Db, from: Date, to: Date, where: Prisma.RoomBookingWhereInput) {
@@ -118,11 +135,7 @@ export async function saveBooking(tx: Prisma.TransactionClient, input: BookingIn
   const total = await tx.room.count({ where: { roomTypeId: type.id, status: "ACTIVE" } });
   if (others.length + 1 > total) throw new AdminFormError("BUSINESS_RULE_ERROR", `Hết phòng ${type.name} trong khung giờ này (${total} phòng, đã đặt ${others.length}).`);
 
-  const estimate = estimateStay({
-    standardAdults: type.standardAdults, standardChildren: type.standardChildren,
-    priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
-    extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice),
-  }, input.stayType, input.checkInAt, input.checkOutAt, input.adults, input.children);
+  const estimate = estimateStay({ ...roomTypePrices(type), rates: await roomRates(tx, type.id) }, input.stayType, input.checkInAt, input.checkOutAt, input.adults, input.children);
   const data = {
     customerId: customer?.id ?? null,
     customerName,
@@ -275,10 +288,10 @@ export async function checkOutBooking(tx: Prisma.TransactionClient, id: string, 
     tx.roomBookingItem.findMany({ where: { bookingId: id }, orderBy: { createdAt: "asc" } }),
   ]);
   const now = new Date();
-  const charge = checkoutCharge(roomTypePrices(type), booking, now);
+  const charge = checkoutCharge({ ...roomTypePrices(type), rates: await roomRates(tx, type.id) }, booking, now);
   const roomProduct = await serviceProduct(tx, `${ROOM_PRODUCT_PREFIX}${type.id}`, `Tiền phòng ${type.name}`, "Lượt");
   const lines: Array<{ productId: string; unitId?: string | null; quantity: number; price: number; note: string | null }> = [
-    { productId: roomProduct.id, quantity: 1, price: charge.base, note: `${room?.name || type.name}: ${charge.units} ${charge.unitLabel} × ${money(charge.unitPrice)}` },
+    { productId: roomProduct.id, quantity: 1, price: charge.base, note: `${room?.name || type.name}: ${charge.priceText}` },
   ];
   const surcharge = charge.extra + charge.lateFee;
   if (surcharge > 0) {

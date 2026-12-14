@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, XCircle } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge } from "@/components/admin/ui";
 import { printHref } from "@/lib/print-templates";
-import { checkoutCharge, estimateStay, STAY_TYPE_LABELS, type StayType } from "@/lib/room-pricing";
+import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, type StayType } from "@/lib/room-pricing";
 
-type RoomType = { id: string; name: string; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number };
+type RoomType = { id: string; name: string; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number; rates: RoomRate[] };
 type Product = { id: string; name: string; sku: string; unit: string; price: number; units: { id: string; name: string; price: number }[] };
 type StayItem = { id: string; productName: string; unitName: string; quantity: number; price: number };
 type Room = { id: string; name: string; area: string | null; roomTypeId: string; cleanStatus: "CLEAN" | "DIRTY" };
@@ -397,7 +397,7 @@ function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, 
             <tbody>
               {types.map((item) => {
                 const info = availability?.find((row) => row.roomTypeId === item.id);
-                const price = stayType === "NIGHT" ? item.priceNight : stayType === "SESSION" ? item.priceSession : item.priceHour;
+                const price = rateOn(item, stayType, checkIn.slice(0, 10));
                 const full = info ? info.free < 1 : false;
                 return (
                   <tr key={item.id} className={`border-t border-slate-100 ${roomTypeId === item.id ? "bg-teal-50" : ""}`}>
@@ -436,7 +436,7 @@ function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, 
             </>
           ) : booking.deposit ? <p className="rounded-md bg-slate-50 px-3 py-2 md:col-span-2">Cọc {money(booking.deposit)} · {DEPOSIT_LABELS[booking.depositStatus] || ""}</p> : null}
         </div>
-        {estimate ? <p className="rounded-md bg-teal-50 px-3 py-2 font-semibold text-teal-900"><BedDouble className="mr-1 inline size-4" />Dự kiến: {estimate.units} {estimate.unitLabel} × {money(estimate.unitPrice)}{estimate.extra ? ` + phụ thu ${money(estimate.extra)}` : ""} = {money(estimate.total)}đ</p> : null}
+        {estimate ? <p className="rounded-md bg-teal-50 px-3 py-2 font-semibold text-teal-900"><BedDouble className="mr-1 inline size-4" />Dự kiến: {estimate.priceText}{estimate.extra ? ` + phụ thu ${money(estimate.extra)}` : ""} = {money(estimate.total)}đ</p> : null}
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
       </div>
     </ModalShell>
@@ -625,7 +625,7 @@ function StayModal({ booking, type, room, products, onClose, onChanged }: { book
         </section>
         {charge ? (
           <section className="grid gap-1 rounded-lg bg-slate-50 p-3">
-            <p className="flex justify-between"><span>Tiền phòng: {charge.units} {charge.unitLabel} × {money(charge.unitPrice)}</span><span>{money(charge.base)}</span></p>
+            <p className="flex justify-between"><span>Tiền phòng: {charge.priceText}</span><span>{money(charge.base)}</span></p>
             {charge.lateFee ? <p className="flex justify-between text-amber-700"><span>Quá giờ {charge.lateHours} giờ</span><span>{money(charge.lateFee)}</span></p> : null}
             {charge.extra ? <p className="flex justify-between"><span>Phụ thu thêm người</span><span>{money(charge.extra)}</span></p> : null}
             <p className="flex justify-between"><span>Dịch vụ</span><span>{money(services)}</span></p>

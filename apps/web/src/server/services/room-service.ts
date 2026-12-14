@@ -97,3 +97,67 @@ export async function setRoomClean(tx: Prisma.TransactionClient, id: string, cle
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "Room", entityId: id, description: `${room.name}: ${clean ? "đã dọn sạch" : "chưa dọn"}` } });
   return updated;
 }
+
+/* ------------------------------------------------------------------ */
+/* Bảng giá linh hoạt: cuối tuần, mùa, dịp lễ                            */
+/* ------------------------------------------------------------------ */
+
+export type PriceBookInput = {
+  id: string | null;
+  name: string;
+  weekdays: number[];
+  startDate: string | null;
+  endDate: string | null;
+  priority: number;
+  items: Array<{ roomTypeId: string; priceNight: number | null; priceSession: number | null; priceHour: number | null }>;
+  branchId: string | null;
+};
+
+/** Ngày YYYY-MM-DD -> 0h giờ Việt Nam. */
+const vnMidnight = (date: string) => new Date(`${date}T00:00:00+07:00`);
+
+export async function savePriceBook(tx: Prisma.TransactionClient, input: PriceBookInput, userId: string) {
+  const name = input.name.trim();
+  if (!name) throw new AdminFormError("VALIDATION_ERROR", "Nhập tên bảng giá.");
+  const weekdays = [...new Set(input.weekdays)].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
+  if (input.startDate && input.endDate && input.endDate < input.startDate) throw new AdminFormError("VALIDATION_ERROR", "Ngày kết thúc phải sau ngày bắt đầu.");
+  const items = input.items.filter((item) => item.priceNight != null || item.priceSession != null || item.priceHour != null);
+  if (!items.length) throw new AdminFormError("VALIDATION_ERROR", "Nhập giá cho ít nhất một hạng phòng.");
+  if (new Set(items.map((item) => item.roomTypeId)).size !== items.length) throw new AdminFormError("VALIDATION_ERROR", "Mỗi hạng phòng chỉ có một dòng giá.");
+  const types = await tx.roomType.count({ where: { id: { in: items.map((item) => item.roomTypeId) }, status: "ACTIVE" } });
+  if (types !== items.length) throw new AdminFormError("VALIDATION_ERROR", "Có hạng phòng không còn kinh doanh.");
+  const data = {
+    name,
+    weekdays: weekdays.join(","),
+    startDate: input.startDate ? vnMidnight(input.startDate) : null,
+    endDate: input.endDate ? vnMidnight(input.endDate) : null,
+    priority: input.priority,
+  };
+  const rows = items.map((item) => ({ roomTypeId: item.roomTypeId, priceNight: item.priceNight, priceSession: item.priceSession, priceHour: item.priceHour }));
+  if (input.id) {
+    const before = await tx.roomPriceBook.findUnique({ where: { id: input.id } });
+    if (!before || before.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy bảng giá.");
+    await tx.roomPriceBookItem.deleteMany({ where: { bookId: input.id } });
+    const book = await tx.roomPriceBook.update({ where: { id: input.id }, data: { ...data, items: { create: rows } } });
+    await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomPriceBook", entityId: book.id, description: `Cập nhật bảng giá phòng ${book.name} (${rows.length} hạng phòng)` } });
+    return { id: book.id };
+  }
+  const book = await tx.roomPriceBook.create({ data: { ...data, branchId: input.branchId, items: { create: rows } } });
+  await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "RoomPriceBook", entityId: book.id, description: `Tạo bảng giá phòng ${book.name} (${rows.length} hạng phòng)` } });
+  return { id: book.id };
+}
+
+/** Bật / tắt bảng giá (tắt = ngừng áp dụng, giữ lại để bật lại). */
+export async function setPriceBookActive(tx: Prisma.TransactionClient, id: string, active: boolean, userId: string) {
+  const book = await tx.roomPriceBook.findUnique({ where: { id } });
+  if (!book || book.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy bảng giá.");
+  await tx.roomPriceBook.update({ where: { id }, data: { status: active ? "ACTIVE" : "HIDDEN" } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomPriceBook", entityId: id, description: `${active ? "Áp dụng" : "Tạm ngừng"} bảng giá phòng ${book.name}` } });
+}
+
+export async function archivePriceBook(tx: Prisma.TransactionClient, id: string, userId: string) {
+  const book = await tx.roomPriceBook.findUnique({ where: { id } });
+  if (!book || book.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy bảng giá.");
+  await tx.roomPriceBook.update({ where: { id }, data: { status: "ARCHIVED" } });
+  await tx.activityLog.create({ data: { userId, action: "ARCHIVE", entityType: "RoomPriceBook", entityId: id, description: `Xóa bảng giá phòng ${book.name}` } });
+}
