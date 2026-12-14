@@ -268,6 +268,7 @@ export type TabPaymentInput = {
   paymentMethod: PosPaymentMethod;
   amountPaid: number | null;
   cashReceived: number | null;
+  splits?: Array<{ method: PosPaymentMethod; amount: number }> | null;
   reference: string | null;
   branchId: string | null;
   /** Thu khác; null = các khoản tự động đưa vào hóa đơn. */
@@ -289,6 +290,7 @@ export async function payTab(tx: Prisma.TransactionClient, tabId: string, input:
     paymentMethod: input.paymentMethod,
     amountPaid: input.amountPaid,
     cashReceived: input.cashReceived,
+    splits: input.splits,
     reference: input.reference,
     note: `${tab.table.name} (${tab.code})${tab.note ? ` · ${tab.note}` : ""}`,
     branchId: input.branchId,

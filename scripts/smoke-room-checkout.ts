@@ -116,6 +116,12 @@ async function main() {
   check("chia thanh toán ghi 2 dòng", splitDone.total === 120000 && splitDone.paid === 120000 && splitDone.debt === 0 && splitDone.change === 0
     && splitPayments.map((payment) => `${payment.method}:${Number(payment.amount)}`).join(",") === "CASH:50000,TRANSFER:70000");
 
+  // Chia thanh toán ở quầy POS: dùng chung createPosSale.
+  const posSale = (await ok("/api/admin/pos", { items: [{ productId: water.id, quantity: 1 }], paymentMethod: "CASH", amountPaid: 15000, cashReceived: null, splits: [{ method: "CASH", amount: 5000 }, { method: "CARD", amount: 10000 }] })).sale;
+  const posPayments = await prisma.paymentTransaction.findMany({ where: { orderId: posSale.orderId }, orderBy: { method: "asc" } });
+  check("POS chia thanh toán", posSale.total === 15000 && posSale.debt === 0 && posSale.splits.length === 2
+    && posPayments.map((payment) => `${payment.method}:${Number(payment.amount)}`).join(",") === "CARD:10000,CASH:5000");
+
   const pos = await fetch(base + "/admin/pos", { headers: { cookie } }).then((response) => response.text());
   check("tiền phòng không hiện ở thu ngân", !pos.includes(`Tiền phòng ${prefix}`));
   const desk = await fetch(`${base}/admin/front-desk?view=list`, { headers: { cookie } });

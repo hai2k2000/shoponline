@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, Wrench, XCircle } from "lucide-react";
+import { EMPTY_SPLIT, SplitPaymentFields, splitSummary } from "@/components/admin/SplitPayment";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge } from "@/components/admin/ui";
 import { printHref } from "@/lib/print-templates";
 import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, type StayType } from "@/lib/room-pricing";
@@ -533,7 +534,8 @@ function StayModal({ booking, type, room, products, onClose, onChanged }: { book
   const [unitId, setUnitId] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [discount, setDiscount] = useState("0");
-  const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
+  const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD" | "SPLIT">("CASH");
+  const [parts, setParts] = useState(EMPTY_SPLIT);
   const [paid, setPaid] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -552,6 +554,7 @@ function StayModal({ booking, type, room, products, onClose, onChanged }: { book
   const total = Math.max(0, (charge?.total || 0) + services - discountValue);
   const held = booking.depositStatus === "HELD" ? booking.deposit : 0;
   const due = Math.max(0, total - held);
+  const split = method === "SPLIT" ? splitSummary(parts, due) : null;
 
   async function run(body: unknown) {
     if (busy) return null;
@@ -577,11 +580,12 @@ function StayModal({ booking, type, room, products, onClose, onChanged }: { book
   }
   async function checkOut() {
     if (busy) return;
+    if (split?.error) return setError(split.error);
     if (!confirm(`Trả phòng ${room?.name || ""} và lập hóa đơn ${money(total)}đ?`)) return;
     setBusy(true);
     setError("");
     const amountPaid = paid.trim() === "" ? null : Math.max(0, Math.round(Number(paid) || 0));
-    const response = await fetch("/api/admin/room-bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkOut", id: booking.id, paymentMethod: method, discount: discountValue, amountPaid, cashReceived: null, reference: null }) }).catch(() => null);
+    const response = await fetch("/api/admin/room-bookings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkOut", id: booking.id, paymentMethod: split ? split.splits[0].method : method, discount: discountValue, amountPaid: split ? null : amountPaid, cashReceived: null, splits: split?.splits ?? null, reference: null }) }).catch(() => null);
     const data = (await response?.json().catch(() => ({}))) as { error?: string } & NonNullable<typeof result>;
     setBusy(false);
     if (!response?.ok) return setError(data?.error || "Không thể trả phòng.");
@@ -658,9 +662,10 @@ function StayModal({ booking, type, room, products, onClose, onChanged }: { book
         ) : null}
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="Giảm giá"><input className={inputClass} type="number" min={0} value={discount} onChange={(event) => setDiscount(event.target.value)} /></Field>
-          <Field label="Thanh toán"><select className={inputClass} value={method} onChange={(event) => setMethod(event.target.value as "CASH" | "TRANSFER" | "CARD")}><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản</option><option value="CARD">Thẻ</option></select></Field>
-          <Field label="Khách trả"><input className={inputClass} type="number" min={0} value={paid} onChange={(event) => setPaid(event.target.value)} placeholder={money(due)} /></Field>
+          <Field label="Thanh toán"><select className={inputClass} value={method} onChange={(event) => setMethod(event.target.value as typeof method)}><option value="CASH">Tiền mặt</option><option value="TRANSFER">Chuyển khoản</option><option value="CARD">Thẻ</option><option value="SPLIT">Chia nhiều hình thức</option></select></Field>
+          {method === "SPLIT" ? null : <Field label="Khách trả"><input className={inputClass} type="number" min={0} value={paid} onChange={(event) => setPaid(event.target.value)} placeholder={money(due)} /></Field>}
         </div>
+        {method === "SPLIT" ? <SplitPaymentFields parts={parts} onChange={setParts} due={due} inputClass={inputClass} /> : null}
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
       </div>
     </ModalShell>

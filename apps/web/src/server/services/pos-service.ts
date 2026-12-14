@@ -95,6 +95,8 @@ export type PosSaleResult = {
   debt: number;
   change: number;
   paymentMethod: PosPaymentMethod;
+  /** Các phần khi chia thanh toán; rỗng = một hình thức. */
+  splits: Array<{ method: PosPaymentMethod; amount: number }>;
 };
 
 const MAX_LINES = 200;
@@ -328,6 +330,7 @@ export async function createPosSale(tx: Prisma.TransactionClient, input: PosSale
     debt,
     change: cashChange ? Math.max(0, cashReceived - paid) : 0,
     paymentMethod: input.paymentMethod,
+    splits: splits ?? [],
   };
 }
 

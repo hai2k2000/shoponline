@@ -29,6 +29,7 @@ const saleSchema = z.object({
   paymentMethod: z.enum(["CASH", "TRANSFER", "CARD"]).default("CASH"),
   amountPaid: money.nullable().default(null),
   cashReceived: money.nullable().default(null),
+  splits: z.array(z.object({ method: z.enum(["CASH", "TRANSFER", "CARD"]), amount: money })).max(3).nullable().default(null),
   reference: z.string().trim().max(80).nullable().default(null),
   note: z.string().trim().max(500).nullable().default(null),
   /** Đổi hàng: trả các dòng của hóa đơn cũ, tiền hàng trả trừ vào hóa đơn này. */
