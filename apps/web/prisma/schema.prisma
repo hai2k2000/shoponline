@@ -1196,6 +1196,7 @@ model StoreSetting {
   returnDays        Int?
   /// Cho phép đặt hàng khi hết tồn: đơn đặt giữ được phần còn tồn, phần thiếu chờ nhập hàng.
   allowOrderOutOfStock Boolean @default(false)
+  businessType       String?
 }
 
 enum CustomerOrderStatus {

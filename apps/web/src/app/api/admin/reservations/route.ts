@@ -38,5 +38,5 @@ export async function POST(request: NextRequest) {
         return closeReservation(tx, input.id, input.action === "cancel" ? "CANCELLED" : "NO_SHOW", input.reason, user.id, input.deposit);
       });
     },
-    { forbidden: "Bạn không có quyền đặt bàn.", invalid: "Dữ liệu đặt bàn không hợp lệ.", failed: "Không thể lưu đặt bàn." });
+    { forbidden: "Bạn không có quyền đặt bàn.", invalid: "Dữ liệu đặt bàn không hợp lệ.", failed: "Không thể lưu đặt bàn.", feature: "reservations" });
 }

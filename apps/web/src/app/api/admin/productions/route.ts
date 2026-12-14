@@ -18,5 +18,5 @@ export async function POST(request: NextRequest) {
       const branch = await currentBranch(user);
       return prisma.$transaction((tx) => createProduction(tx, input, user.id, branch.current?.id ?? null));
     },
-    { forbidden: "Bạn không có quyền sản xuất.", invalid: "Thông tin phiếu sản xuất không hợp lệ.", failed: "Không thể lưu phiếu sản xuất." });
+    { forbidden: "Bạn không có quyền sản xuất.", invalid: "Thông tin phiếu sản xuất không hợp lệ.", failed: "Không thể lưu phiếu sản xuất.", feature: "productions" });
 }

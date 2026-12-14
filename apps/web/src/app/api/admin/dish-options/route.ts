@@ -23,5 +23,5 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "products:write", schema,
     (input, user) => prisma.$transaction((tx) => (input.action === "save" ? saveDishOptionGroup(tx, input, user.id) : setDishOptionGroupStatus(tx, input.id, input.status, user.id))),
-    { forbidden: "Bạn không có quyền sửa thực đơn.", invalid: "Nhóm ghi chú không hợp lệ.", failed: "Không thể lưu nhóm ghi chú." });
+    { forbidden: "Bạn không có quyền sửa thực đơn.", invalid: "Nhóm ghi chú không hợp lệ.", failed: "Không thể lưu nhóm ghi chú.", feature: "dishOptions" });
 }

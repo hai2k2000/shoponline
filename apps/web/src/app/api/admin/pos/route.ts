@@ -11,6 +11,7 @@ import { currentBranch } from "@/lib/current-branch";
 import { counterReturnSchema } from "@/lib/counter-return-schema";
 import { beginInvoiceFromOrder, finishInvoiceFromOrder } from "@/server/services/customer-order-service";
 import { DEPOSIT_METHOD } from "@/server/services/pos-service";
+import { adminFeatureResponse } from "@/lib/admin-feature";
 import { EXCHANGE_METHOD, quoteCounterReturn, recordCounterReturn, settleCounterRefund } from "@/server/services/return-service";
 
 const money = z.number().finite().min(0).max(1_000_000_000_000);
@@ -52,6 +53,14 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Dữ liệu đơn hàng không hợp lệ." }, { status: 400 });
 
   try {
+    if (parsed.data.customerOrderId) {
+      const response = await adminFeatureResponse("customerOrders");
+      if (response) return response;
+    }
+    if (parsed.data.items.some((item) => item.optionIds.length)) {
+      const response = await adminFeatureResponse("dishOptions");
+      if (response) return response;
+    }
     const branch = await currentBranch(user);
     const branchId = branch.current?.id ?? null;
     const { exchange, customerOrderId, ...saleInput } = parsed.data;

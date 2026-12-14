@@ -13,5 +13,5 @@ const schema = z.object({
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "products:write", schema,
     (input, user) => prisma.$transaction((tx) => createVariants(tx, input.productId, input.attributes, user.id)),
-    { forbidden: "Bạn không có quyền sửa hàng hóa.", invalid: "Thuộc tính không hợp lệ.", duplicate: "Mã hàng biến thể bị trùng.", failed: "Không thể tạo biến thể." });
+    { forbidden: "Bạn không có quyền sửa hàng hóa.", invalid: "Thuộc tính không hợp lệ.", duplicate: "Mã hàng biến thể bị trùng.", failed: "Không thể tạo biến thể.", feature: "variants" });
 }

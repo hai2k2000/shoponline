@@ -3,8 +3,9 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
 import { Building2, FileCheck2, Gift, History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users, MessageSquareText, Percent } from "lucide-react";
 import { VIETQR_BANKS, bankName, vietQrImageUrl, vnDateText } from "@/lib/store-settings";
+import { FEATURE_LABELS, type BusinessType } from "@/lib/business-types";
 
-export type SettingsTab = "store" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "users" | "period-lock" | "audit" | "channels";
+export type SettingsTab = "store" | "business-type" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "users" | "period-lock" | "audit" | "channels";
 
 type Setting = {
   storeName: string;
@@ -23,6 +24,7 @@ type Setting = {
   loyaltyPointValue: number;
   returnDays: number | null;
   allowOrderOutOfStock: boolean;
+  businessType: string | null;
 };
 
 type MenuItem = { tab: SettingsTab; label: string; hint: string; keywords: string; icon: ComponentType<{ className?: string }> };
@@ -45,6 +47,7 @@ const menu: { group: string; items: MenuItem[] }[] = [
     group: "Cửa hàng",
     items: [
       { tab: "store", label: "Thông tin cửa hàng", hint: "Tên, logo, liên hệ", keywords: "tên cửa hàng logo điện thoại email địa chỉ", icon: Store },
+      { tab: "business-type", label: "Ngành kinh doanh", hint: "Bật gói tính năng theo ngành", keywords: "ngành kinh doanh fnb tạp hóa thời trang tính năng", icon: Store },
       { tab: "users", label: "Quản lý người dùng", hint: "Tài khoản, phân quyền", keywords: "người dùng nhân viên tài khoản vai trò phân quyền mật khẩu", icon: Users },
     ],
   },
@@ -59,13 +62,15 @@ const menu: { group: string; items: MenuItem[] }[] = [
 
 const inputClass = "h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm font-normal outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100";
 
-export function SettingsClient({ tab, today, setting, sessionToken, notice, stats }: {
+export function SettingsClient({ tab, today, setting, sessionToken, notice, stats, businessTypes, canEditBusinessType }: {
   tab: SettingsTab;
   today: string;
   setting: Setting;
   sessionToken: string;
   notice: { tone: "success" | "error"; text: string } | null;
   stats: { activeUsers: number; todayLogs: number; printTemplates: number; branches: number; einvoice: string; messaging: string; surcharges: string };
+  businessTypes: Record<string, BusinessType>;
+  canEditBusinessType: boolean;
 }) {
   const [query, setQuery] = useState("");
   const filteredMenu = useMemo(() => {
@@ -116,6 +121,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
             {notice ? <p role="status" className={`rounded-lg border px-4 py-3 text-sm font-medium ${notice.tone === "success" ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-red-200 bg-red-50 text-red-800"}`}>{notice.text}</p> : null}
             {tab === "channels" ? <LinkSection title="Kênh bán hàng" description="Cấu hình kênh, liên kết SKU và đồng bộ đơn hàng, tồn kho." stat="4 kênh" href="/admin/settings/channels" action="Mở kênh bán hàng" /> : null}
             {tab === "store" ? <StoreSection setting={setting} sessionToken={sessionToken} /> : null}
+            {tab === "business-type" ? <BusinessTypeSection setting={setting} sessionToken={sessionToken} businessTypes={businessTypes} canEdit={canEditBusinessType} /> : null}
             {tab === "sales" ? <SalesSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "payment" ? <PaymentSection setting={setting} sessionToken={sessionToken} /> : null}
             {tab === "loyalty" ? <LoyaltySection setting={setting} sessionToken={sessionToken} /> : null}
@@ -134,7 +140,16 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
   );
 }
 
-function SettingsCard({ title, description, children, sessionToken, section, submitLabel = "Lưu" }: { title: string; description: string; children: ReactNode; sessionToken: string; section: string; submitLabel?: string }) {
+function BusinessTypeSection({ setting, sessionToken, businessTypes, canEdit }: { setting: Setting; sessionToken: string; businessTypes: Record<string, BusinessType>; canEdit: boolean }) {
+  const [businessType, setBusinessType] = useState(setting.businessType || "");
+  const selected = businessType ? businessTypes[businessType] : null;
+  return <SettingsCard title="Ngành kinh doanh" description="Chọn gói tính năng cho cửa hàng. Chỉ ADMIN được thay đổi." sessionToken={sessionToken} section="business-type" disabled={!canEdit}>
+    <Field label="Ngành"><select name="businessType" disabled={!canEdit} value={businessType} onChange={(event) => setBusinessType(event.target.value)} className={inputClass}><option value="">Tất cả tính năng</option>{Object.entries(businessTypes).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}</select></Field>
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-4"><p className="text-sm font-semibold">Tính năng sẽ bật</p><div className="mt-2 flex flex-wrap gap-2">{(businessType ? selected?.features || [] : Object.keys(FEATURE_LABELS)).map((feature) => <span key={feature} className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700">{FEATURE_LABELS[feature as keyof typeof FEATURE_LABELS]}</span>)}</div></div>
+  </SettingsCard>;
+}
+
+function SettingsCard({ title, description, children, sessionToken, section, submitLabel = "Lưu", disabled = false }: { title: string; description: string; children: ReactNode; sessionToken: string; section: string; submitLabel?: string; disabled?: boolean }) {
   return (
     <form action="/api/admin/settings" method="post" className="grid gap-5 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
       <input type="hidden" name="sessionToken" value={sessionToken} />
@@ -145,7 +160,7 @@ function SettingsCard({ title, description, children, sessionToken, section, sub
       </div>
       {children}
       <div className="flex justify-end border-t border-slate-100 pt-4">
-        <button type="submit" className="rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 px-4 py-2 text-sm font-semibold text-white shadow-sm">{submitLabel}</button>
+        <button type="submit" disabled={disabled} className="rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 px-4 py-2 text-sm font-semibold text-white shadow-sm">{submitLabel}</button>
       </div>
     </form>
   );

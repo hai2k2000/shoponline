@@ -1,3 +1,4 @@
+import { adminFeatureResponse } from "@/lib/admin-feature";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { moneyValue, nonNegativeIntValue, optionalText, parseAdminForm, requiredText } from "@/lib/admin-form";
@@ -15,7 +16,13 @@ export async function POST(request: NextRequest) {
     const { user, response } = await requireAdminFormUser(request, formData, "products:write", "/admin/products");
     if (!user) return response;
     const input = parseAdminForm(productSchema, formData);
-    await prisma.$transaction((tx) => upsertProduct(tx, input.mode, input, user.id, input.id));
+    if (formData.has("brandId")) {
+      const featureResponse = await adminFeatureResponse("variants");
+      if (featureResponse) return featureResponse;
+    }
+    const { brandId, ...productInput } = input;
+    const data = formData.has("brandId") ? { ...productInput, brandId } : productInput;
+    await prisma.$transaction((tx) => upsertProduct(tx, input.mode, data, user.id, input.id));
   
     return redirectTo(request, "/admin/products");
   } catch (error) {

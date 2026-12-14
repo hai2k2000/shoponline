@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { menuForSoldOut } from "@/server/services/table-service";
@@ -14,6 +14,7 @@ function kitchenWindowStart() {
 
 export default async function KitchenPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/kitchen");
+  await requireAdminPageFeature("kitchen");
   const { current } = await currentBranch(user);
   const since = kitchenWindowStart();
   const items = await prisma.tableOrderItem.findMany({

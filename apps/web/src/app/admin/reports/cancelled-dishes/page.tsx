@@ -2,7 +2,7 @@ import { BranchSelect } from "@/components/admin/BranchSelect";
 import { RangeFilter } from "@/components/admin/RangeFilter";
 import { ReportTable } from "@/components/admin/ReportTable";
 import { AdminPage, PageHeader, StatCard } from "@/components/admin/ui";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { reportFilters, type ReportParams } from "@/lib/report-filters";
@@ -15,6 +15,7 @@ const when = (date: Date) => date.toLocaleString("vi-VN", { day: "2-digit", mont
 /** Báo cáo hủy món: món đã báo bếp bị thu ngân hủy hoặc bếp trả, kèm lý do. */
 export default async function CancelledDishesReportPage({ searchParams }: { searchParams: Promise<ReportParams> }) {
   const user = await requireAdminPageUser("reports:read", "/admin/reports/cancelled-dishes");
+  await requireAdminPageFeature("kitchen");
   const params = await searchParams;
   const { branches } = await currentBranch(user);
   const filters = reportFilters(params, branches, "today");

@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { DishOptionsClient } from "./DishOptionsClient";
 
@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 export default async function DishOptionsPage() {
   const user = await requireAdminPageUser("products:read", "/admin/dish-options");
+  await requireAdminPageFeature("dishOptions");
   const [groups, categories, products] = await Promise.all([
     prisma.dishOptionGroup.findMany({
       where: { status: { not: "ARCHIVED" } },

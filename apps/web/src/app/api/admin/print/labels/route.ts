@@ -5,6 +5,7 @@ import { canReadAdminPage } from "@/lib/admin-permissions";
 import { code128Svg, isCode128Text } from "@/lib/barcode";
 import { escapeHtml } from "@/lib/print-templates";
 import { prisma } from "@/lib/prisma";
+import { adminFeatureResponse } from "@/lib/admin-feature";
 
 /** Khổ tem: giấy A4 nhiều cột, cuộn 2 tem 35×22mm, hoặc tem đơn 50×30mm. */
 const LAYOUTS = {
@@ -30,6 +31,8 @@ export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user || user.status !== "ACTIVE") return new NextResponse("Phiên đăng nhập đã hết hạn.", { status: 401 });
   if (!canReadAdminPage(user.role, "products:read")) return new NextResponse("Bạn không có quyền in tem hàng hóa.", { status: 403 });
+  const featureResponse = await adminFeatureResponse("barcodeLabels");
+  if (featureResponse) return featureResponse;
 
   const params = request.nextUrl.searchParams;
   const layoutKey = (params.get("layout") || "A4") as LayoutKey;

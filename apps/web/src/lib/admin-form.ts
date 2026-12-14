@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export class AdminFormError extends Error {
   constructor(
-    public readonly code: "VALIDATION_ERROR" | "BUSINESS_RULE_ERROR" | "NOT_FOUND",
+    public readonly code: "VALIDATION_ERROR" | "BUSINESS_RULE_ERROR" | "NOT_FOUND" | "FEATURE_DISABLED",
     message: string,
   ) {
     super(message);

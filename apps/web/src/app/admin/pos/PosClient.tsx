@@ -65,7 +65,7 @@ function transferReference() {
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [] }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[] }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [], customerOrdersEnabled = true, dishOptionsEnabled = true }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[]; customerOrdersEnabled?: boolean; dishOptionsEnabled?: boolean }) {
   const [delivery, setDelivery] = useState<DeliveryFieldsValue | null>(null);
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
@@ -173,7 +173,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null) {
     setError("");
     if (product.soldOut) return setError(`${product.name} đang hết món.`);
-    if (!picked && product.optionGroups.length) return setPicking(product);
+    if (dishOptionsEnabled && !picked && product.optionGroups.length) return setPicking(product);
     const optionIds = [...(picked?.optionIds || [])].sort();
     const key = lineKey({ productId: product.id, unitId, optionIds });
     const existing = cart.find((line) => lineKey(line) === key);
@@ -344,7 +344,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   // Mở từ màn Đặt hàng (/admin/pos?order=...): nạp đơn đặt vào giỏ để lập hóa đơn.
   const loadedOrder = useRef(false);
   useEffect(() => {
-    if (!initialOrderId || loadedOrder.current) return;
+    if (!customerOrdersEnabled || !initialOrderId || loadedOrder.current) return;
     loadedOrder.current = true;
     fetch(`/api/admin/customer-orders?id=${encodeURIComponent(initialOrderId)}`)
       .then((response) => response.json())
@@ -360,7 +360,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
       if (event.key === "F3") { event.preventDefault(); searchRef.current?.focus(); }
       if (event.key === "F4") { event.preventDefault(); setCustomerOpen(true); customerRef.current?.focus(); }
       if (event.key === "F6" && !sale) { event.preventDefault(); setReturnOpen(true); }
-      if (event.key === "F7" && !sale) { event.preventDefault(); setOrdersOpen(true); }
+      if (customerOrdersEnabled && event.key === "F7" && !sale) { event.preventDefault(); setOrdersOpen(true); }
       if (event.key === "F9") { event.preventDefault(); if (sale) resetSale(); else void checkout(); }
       if (event.key === "Escape" && sale) resetSale();
     }
@@ -397,7 +397,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
             </label>
-            <button type="button" onClick={() => setOrdersOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ClipboardList className="size-4" />Đơn đặt (F7)</button>
+              {customerOrdersEnabled ? <button type="button" onClick={() => setOrdersOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ClipboardList className="size-4" />Đơn đặt (F7)</button> : null}
             <button type="button" onClick={() => setReturnOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeftRight className="size-4" />Đổi trả (F6)</button>
             <ShiftControl refreshKey={sale?.orderId || ""} />
             {usableBooks.length ? (
@@ -549,7 +549,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             {method === "TRANSFER" && payNow > 0 ? (hasBankInfo(bank) ? <VietQrBox bank={bank} amount={payNow} orderCode={reference} /> : <p className="rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">Chưa thiết lập tài khoản nhận tiền. Vào <a href="/admin/settings?tab=payment" className="font-semibold underline">Thiết lập &gt; Thanh toán mã QR</a> để hiện mã VietQR.</p>) : null}
             <input value={note} onChange={(event) => setNote(event.target.value)} placeholder="Ghi chú đơn hàng" className="h-8 rounded border border-slate-200 px-2" aria-label="Ghi chú đơn hàng" />
             {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
-            {!exchange && !fromOrder ? <button type="button" onClick={() => setSaveOrderOpen(true)} disabled={!lines.length || submitting} className="h-10 rounded-md border border-teal-600 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"><ClipboardList className="mr-2 inline size-4" />Đặt hàng (giữ hàng, nhận cọc)</button> : null}
+            {customerOrdersEnabled && !exchange && !fromOrder ? <button type="button" onClick={() => setSaveOrderOpen(true)} disabled={!lines.length || submitting} className="h-10 rounded-md border border-teal-600 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:cursor-not-allowed disabled:opacity-50"><ClipboardList className="mr-2 inline size-4" />Đặt hàng (giữ hàng, nhận cọc)</button> : null}
             <button type="button" onClick={() => void checkout()} disabled={!lines.length || submitting || shortCash || ((promotionIds.length > 0 || !!voucherCode) && (!previewCurrent || !!promotionError))} className="mt-1 h-12 rounded-md bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-base font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-50">
               {submitting ? "Đang tạo đơn..." : exchange ? `Đổi hàng (F9) · ${exchangeBack ? `trả khách ${money(exchangeBack)}` : money(payNow)}` : `Thanh toán (F9) · ${money(payNow)}`}
             </button>
@@ -557,11 +557,11 @@ export function PosClient({ products: initialProducts, customers: initialCustome
         </section>
       </div>
 
-      {ordersOpen ? <OpenOrdersModal onClose={() => setOrdersOpen(false)} onPick={loadCustomerOrder} /> : null}
-      {saveOrderOpen ? <SaveOrderModal customerName={customer?.name ?? null} total={total} payload={{ items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity })), customerId, priceBookId: priceBook?.id || null, discount: appliedDiscount }} onClose={() => setSaveOrderOpen(false)} onSaved={() => { const held: Record<string, number> = {}; for (const line of lines) held[line.productId] = (held[line.productId] || 0) + line.quantity * line.conversion; restockLocal(held, -1); setSaveOrderOpen(false); resetSale(); }} /> : null}
+      {customerOrdersEnabled && ordersOpen ? <OpenOrdersModal onClose={() => setOrdersOpen(false)} onPick={loadCustomerOrder} /> : null}
+      {customerOrdersEnabled && saveOrderOpen ? <SaveOrderModal customerName={customer?.name ?? null} total={total} payload={{ items: lines.map((line) => ({ productId: line.productId, unitId: line.unitId, quantity: line.quantity })), customerId, priceBookId: priceBook?.id || null, discount: appliedDiscount }} onClose={() => setSaveOrderOpen(false)} onSaved={() => { const held: Record<string, number> = {}; for (const line of lines) held[line.productId] = (held[line.productId] || 0) + line.quantity * line.conversion; restockLocal(held, -1); setSaveOrderOpen(false); resetSale(); }} /> : null}
       {returnOpen ? <CounterReturnModal canOverride={canOverrideReturns} onClose={() => setReturnOpen(false)} onExchange={startExchange} onReturned={(restock) => restockLocal(restock)} /> : null}
       {sale ? <Receipt sale={sale} store={store} cashier={cashier} onNew={resetSale} /> : null}
-      {picking ? <DishOptionPicker productName={picking.name} basePrice={basePrice(picking)} groups={picking.optionGroups} withNote={false} onClose={() => setPicking(null)} onConfirm={(picked) => { const product = picking; setPicking(null); addProduct(product, null, picked); }} /> : null}
+      {dishOptionsEnabled && picking ? <DishOptionPicker productName={picking.name} basePrice={basePrice(picking)} groups={picking.optionGroups} withNote={false} onClose={() => setPicking(null)} onConfirm={(picked) => { const product = picking; setPicking(null); addProduct(product, null, picked); }} /> : null}
     </main>
   );
 }

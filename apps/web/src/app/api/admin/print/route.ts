@@ -6,6 +6,7 @@ import { canReadAdminPage } from "@/lib/admin-permissions";
 import { prisma } from "@/lib/prisma";
 import { escapeHtml, paperSize, PRINT_TYPES, renderTemplate, type PrintType } from "@/lib/print-templates";
 import { loadPrintData, printPermission, resolveTemplate } from "@/server/services/print-service";
+import { adminFeatureResponse } from "@/lib/admin-feature";
 
 /**
  * Printable page for one document, rendered with the store's print template (Thiết lập > Mẫu in).
@@ -17,6 +18,10 @@ export async function GET(request: NextRequest) {
 
   const params = request.nextUrl.searchParams;
   const type = params.get("type") as PrintType;
+  if (type === "TAB_BILL") {
+    const response = await adminFeatureResponse("tables");
+    if (response) return response;
+  }
   const id = (params.get("id") || "").slice(0, 64);
   if (!PRINT_TYPES.some((item) => item.value === type) || !id) return new NextResponse("Yêu cầu không hợp lệ.", { status: 400 });
 

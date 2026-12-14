@@ -25,5 +25,5 @@ export async function POST(request: NextRequest) {
         default: return seedDefaultAttributes(tx, user.id);
       }
     }),
-    { forbidden: "Bạn không có quyền sửa thiết lập hàng hóa.", invalid: "Dữ liệu không hợp lệ.", failed: "Không thể lưu thiết lập hàng hóa." });
+    { feature: "variants", forbidden: "Bạn không có quyền sửa thiết lập hàng hóa.", invalid: "Dữ liệu không hợp lệ.", failed: "Không thể lưu thiết lập hàng hóa." });
 }
