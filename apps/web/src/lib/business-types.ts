@@ -12,7 +12,7 @@ export const FEATURE_LABELS = {
   weighing: "Bán theo cân",
   quickSale: "Thu ngân bán nhanh",
   rooms: "Phòng lưu trú",
-  store: "Thu ngân bán lẻ, giao hàng, trả hàng, kênh bán online",
+  store: "Bán lẻ: thu ngân, giao hàng, trả hàng, kênh bán online, chuyển hàng, xuất dùng nội bộ, bảng giá hàng hóa",
 } as const;
 
 export type FeatureKey = keyof typeof FEATURE_LABELS;
