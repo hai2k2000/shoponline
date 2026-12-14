@@ -1396,3 +1396,11 @@
 
 - Quét 73 trang quản trị ở khổ 375px: trước khi sửa, nhiều trang tràn ngang (thu ngân, hàng hóa, lô, báo cáo thời trang, báo cáo cuối ngày) làm cả trang bị thu nhỏ trên điện thoại. Nguyên nhân chung: lưới `grid` không khai báo cột nên giãn theo phần tử rộng nhất. Sửa tại gốc `AdminPage` (`grid-cols-1`), màn thu ngân, ô chọn báo cáo, bảng báo cáo cuối ngày cuộn ngang. Sau sửa 73/73 trang không tràn.
 - Lỗi thật phát hiện khi quét: nút "Đăng xuất" ở Dashboard dùng `Link` của Next nên bản production tự tải trước `/admin/logout` và đăng xuất người dùng ngay khi mở Dashboard. Đổi sang thẻ `<a>` thường.
+
+## 2026-12-14 — Homestay Phần 1: Hạng phòng và Phòng
+
+- Ngành mới `HOMESTAY` (tính năng `rooms`) trong `business-types.ts`.
+- Bảng `RoomType` (sức chứa tiêu chuẩn/tối đa, giá ngày đêm/buổi/giờ, phụ thu quá giờ/thêm người, tiện ích) và `Room` (khu, thứ tự, trạng thái dọn CLEAN/DIRTY). Migration `20261214000019_homestay_rooms`.
+- Trang `/admin/rooms` (tab Phòng / Hạng phòng, tạo sửa trong modal, đánh dấu đã dọn) và API `/api/admin/rooms`; mọi thay đổi ghi ActivityLog.
+- Sửa `handleAdminJson`: hàm không trả gì (ngừng dùng...) trước đây làm API trả 500, nay trả `{ ok: true }` (ảnh hưởng cả Phòng bàn và các API khác).
+- Kiểm thử: `scripts/smoke-rooms.ts` 13 checks; full loop tsx fails=0; cjs đều qua.

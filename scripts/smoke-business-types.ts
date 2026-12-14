@@ -5,6 +5,7 @@ const expected: Record<string, FeatureKey[]> = {
   FNB: ["tables", "kitchen", "reservations", "dishOptions", "qrOrdering", "productions"],
   GROCERY: ["barcodeLabels", "customerOrders", "batches", "weighing", "quickSale"],
   FASHION: ["variants", "barcodeLabels", "customerOrders"],
+  HOMESTAY: ["rooms"],
 };
 let checks = 0;
 for (const key of Object.keys(FEATURE_LABELS) as FeatureKey[]) {

@@ -31,7 +31,8 @@ export async function handleAdminJson<T extends z.ZodType>(
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: messages.invalid }, { status: 400 });
   try {
-    return NextResponse.json(await run(parsed.data, user));
+    // Mutations that return nothing (archive...) still answer with JSON.
+    return NextResponse.json((await run(parsed.data, user)) ?? { ok: true });
   } catch (error) {
     if (error instanceof AdminFormError) return NextResponse.json({ error: error.message }, { status: error.code === "FEATURE_DISABLED" ? 403 : error.code === "NOT_FOUND" ? 404 : 422 });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ error: messages.duplicate || "Dữ liệu bị trùng." }, { status: 422 });
