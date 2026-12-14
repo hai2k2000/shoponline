@@ -166,9 +166,11 @@ export async function receivePurchase(tx: Prisma.TransactionClient, id: string, 
   const shippingFee = Number(purchase.shippingFee);
   for (const item of [...purchase.items].sort((a, b) => a.productId.localeCompare(b.productId))) {
     const before = await lockInventoryForUpdate(tx, item.productId);
-    const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId }, select: { costPrice: true } });
+    const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId }, select: { costPrice: true, soldByWeight: true } });
     const unitCost = landedUnitCost({ quantity: item.quantity, costPrice: Number(item.costPrice) }, subtotal, discount, shippingFee);
-    const nextCost = round(averageCost(before.quantity, Number(product.costPrice), item.quantity, unitCost));
+    const average = averageCost(before.quantity, Number(product.costPrice), item.quantity, unitCost);
+    // Hàng cân lưu giá theo gram: làm tròn tới đồng theo kg.
+    const nextCost = product.soldByWeight ? Math.round(average * 1000) / 1000 : round(average);
     const batch = item.batchCode ? { code: item.batchCode, expiryDate: item.expiryDate } : null;
     await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}`, branchId: purchase.branchId, batch });
     if (nextCost !== Number(product.costPrice)) await tx.product.update({ where: { id: item.productId }, data: { costPrice: nextCost } });

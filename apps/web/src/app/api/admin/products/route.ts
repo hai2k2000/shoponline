@@ -1,5 +1,6 @@
 import { adminFeatureResponse, getBusinessType } from "@/lib/admin-feature";
 import { hasFeature } from "@/lib/business-types";
+import { perGram } from "@/lib/weight";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { moneyValue, nonNegativeIntValue, optionalText, parseAdminForm, requiredText } from "@/lib/admin-form";
@@ -22,8 +23,14 @@ export async function POST(request: NextRequest) {
       if (featureResponse) return featureResponse;
     }
     const { brandId, ...productInput } = input;
-    const trackExpiry = hasFeature(await getBusinessType(), "batches") ? formData.get("trackExpiry") === "on" : undefined;
-    const data = { ...productInput, ...(formData.has("brandId") ? { brandId } : {}), trackExpiry };
+    const businessType = await getBusinessType();
+    const trackExpiry = hasFeature(businessType, "batches") ? formData.get("trackExpiry") === "on" : undefined;
+    const weighing = hasFeature(businessType, "weighing");
+    const soldByWeight = weighing ? formData.get("soldByWeight") === "on" : undefined;
+    // Hàng cân: form nhập giá theo kg, DB lưu theo gram.
+    const prices = soldByWeight ? { costPrice: perGram(input.costPrice), salePrice: perGram(input.salePrice), promotionPrice: input.promotionPrice === null ? null : perGram(input.promotionPrice) } : {};
+    const scaleCode = weighing ? (soldByWeight ? String(formData.get("scaleCode") || "") : null) : undefined;
+    const data = { ...productInput, ...(formData.has("brandId") ? { brandId } : {}), trackExpiry, soldByWeight, scaleCode, ...prices };
     await prisma.$transaction((tx) => upsertProduct(tx, input.mode, data, user.id, input.id));
   
     return redirectTo(request, "/admin/products");

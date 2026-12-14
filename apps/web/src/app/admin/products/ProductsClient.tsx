@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Barcode, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { formatGrams, perKg } from "@/lib/weight";
 import { ProductGalleryPanel } from "./ProductGalleryPanel";
 import { ImportProductsModal, RecipePanel, UnitsPanel, VariantsPanel, type ProductType, type UnitRow } from "./ProductExtras";
 
@@ -38,6 +39,8 @@ type ProductRow = {
   ordered: number;
   weightGram: number | null;
   trackExpiry: boolean;
+  soldByWeight: boolean;
+  scaleCode: string | null;
   status: string;
   updatedAt: string;
   categoryId: string | null;
@@ -66,7 +69,7 @@ type SortKey = "updatedAt" | "name" | "sku" | "salePrice" | "quantity" | "status
 const statuses = ["ACTIVE", "DRAFT", "HIDDEN", "ARCHIVED"];
 const pageSize = 12;
 
-export function ProductsClient({ rows, categories, brands = [], attributes = [], variantsEnabled = true, barcodeLabelsEnabled = true, batchesEnabled = false, productionsEnabled = true, sessionToken, initialQuery = "", initialCategoryId = "", initialBrandId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; brands?: CategoryOption[]; attributes?: StandardAttribute[]; variantsEnabled?: boolean; barcodeLabelsEnabled?: boolean; batchesEnabled?: boolean; productionsEnabled?: boolean; sessionToken: string; initialQuery?: string; initialCategoryId?: string; initialBrandId?: string }) {
+export function ProductsClient({ rows, categories, brands = [], attributes = [], variantsEnabled = true, barcodeLabelsEnabled = true, batchesEnabled = false, weighingEnabled = false, productionsEnabled = true, sessionToken, initialQuery = "", initialCategoryId = "", initialBrandId = "" }: { rows: ProductRow[]; categories: CategoryOption[]; brands?: CategoryOption[]; attributes?: StandardAttribute[]; variantsEnabled?: boolean; barcodeLabelsEnabled?: boolean; batchesEnabled?: boolean; weighingEnabled?: boolean; productionsEnabled?: boolean; sessionToken: string; initialQuery?: string; initialCategoryId?: string; initialBrandId?: string }) {
   const [brandId, setBrandId] = useState(variantsEnabled ? initialBrandId : "");
   const [query, setQuery] = useState(initialQuery);
   const [status, setStatus] = useState("");
@@ -197,7 +200,7 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
                 ? <><StatusBadge tone={recipeAvailable(row, rowById) > 0 ? "emerald" : "red"}>Bán được {recipeAvailable(row, rowById)}</StatusBadge><p className="mt-1 text-xs text-slate-500">Theo định lượng {row.components.length} nguyên liệu</p></>
                 : row.productType === "SERVICE"
                   ? <span className="text-xs text-slate-500">Không quản lý tồn</span>
-                  : <><StatusBadge tone={stockTone(row)}>{available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity}{row.ordered ? ` · Khách đặt ${row.ordered}` : ""} · Min {row.minStock}</p></>;
+                  : <><StatusBadge tone={stockTone(row)}>{row.soldByWeight ? formatGrams(available) : available} khả dụng</StatusBadge><p className="mt-1 text-xs text-slate-500">Tổng {row.quantity} · Giữ {row.reservedQuantity}{row.ordered ? ` · Khách đặt ${row.ordered}` : ""} · Min {row.minStock}</p></>;
               return (
                 <tr key={row.id} className="border-t border-blue-50 align-top hover:bg-blue-50/50">
                   <td className="px-4 py-3">
@@ -212,8 +215,8 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
                   <td className="px-4 py-3"><strong>{row.name}</strong><p className="mt-1 max-w-72 truncate text-xs text-slate-500">{row.shortDescription || row.slug}</p><div className="mt-1 flex flex-wrap gap-1">{row.variantCount ? <StatusBadge tone="blue">{row.variantCount} biến thể</StatusBadge> : null}{row.parentId ? <StatusBadge tone="slate">Biến thể</StatusBadge> : null}{row.units.length ? <StatusBadge tone="emerald">{[row.unit, ...row.units.map((unit) => unit.name)].join(" / ")}</StatusBadge> : null}{row.productType !== "GOODS" ? <StatusBadge tone={row.productType === "PROCESSED" ? "amber" : row.productType === "MANUFACTURED" ? "blue" : "slate"}>{TYPE_LABELS[row.productType]}</StatusBadge> : null}</div></td>
                   <td className="px-4 py-3 font-mono text-xs text-slate-600">{row.sku}</td>
                   <td className="px-4 py-3">{row.categoryName || "-"}</td>
-                  <td className="px-4 py-3">{money(row.costPrice)}</td>
-                  <td className="px-4 py-3"><strong>{money(row.salePrice)}</strong>{row.promotionPrice ? <p className="text-xs font-semibold text-blue-600">KM {money(row.promotionPrice)}</p> : null}</td>
+                  <td className="px-4 py-3">{priceText(row, row.costPrice)}</td>
+                  <td className="px-4 py-3"><strong>{priceText(row, row.salePrice)}</strong>{row.promotionPrice ? <p className="text-xs font-semibold text-blue-600">KM {priceText(row, row.promotionPrice)}</p> : null}</td>
                   <td className="px-4 py-3">{stockCell}</td>
                   <td className="px-4 py-3"><StatusBadge tone={statusTone(row.status)}>{viStatus(row.status)}</StatusBadge></td>
                   <td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(row.updatedAt)}</td>
@@ -229,7 +232,7 @@ export function ProductsClient({ rows, categories, brands = [], attributes = [],
 
       {modal?.mode === "detail" ? <ProductDetail variantsEnabled={variantsEnabled} productionsEnabled={productionsEnabled} row={rows.find((item) => item.id === modal.row.id) || modal.row} rows={rows} attributes={attributes} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
       {modal?.mode === "import" ? <ImportProductsModal onClose={() => setModal(null)} /> : null}
-      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} brands={brands} variantsEnabled={variantsEnabled} batchesEnabled={batchesEnabled} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
+      {modal?.mode === "create" || modal?.mode === "edit" ? <ProductModal modal={modal} categories={categories} brands={brands} variantsEnabled={variantsEnabled} batchesEnabled={batchesEnabled} weighingEnabled={weighingEnabled} sessionToken={sessionToken} onClose={() => setModal(null)} /> : null}
     </AdminPage>
   );
 }
@@ -372,9 +375,9 @@ function ProductDetail({ row, rows, attributes, sessionToken, onClose, variantsE
                 <Info label="Vị trí" value={row.location || "-"} />
                 <Info label="Mã vạch" value={row.barcode || `${row.sku} (theo mã hàng)`} />
                 <Info label="Trọng lượng" value={row.weightGram ? `${row.weightGram} g` : "-"} />
-                <Info label="Giá vốn" value={money(row.costPrice)} />
-                <Info label="Giá bán" value={money(row.salePrice)} />
-                <Info label="Giá khuyến mãi" value={row.promotionPrice ? money(row.promotionPrice) : "-"} />
+                <Info label="Giá vốn" value={priceText(row, row.costPrice)} />
+                <Info label="Giá bán" value={priceText(row, row.salePrice)} />
+                <Info label="Giá khuyến mãi" value={row.promotionPrice ? priceText(row, row.promotionPrice) : "-"} />
                 <Info label="Loại hàng" value={TYPE_LABELS[row.productType]} />
                 <Info label="Đơn vị tính" value={row.units.length ? `${row.unit} (${row.units.map((unit) => `${unit.name} = ${unit.conversion} ${row.unit}`).join(", ")})` : row.unit} />
                 <Info label="Tồn tổng" value={row.quantity} />
@@ -420,7 +423,7 @@ function Info({ label, value, wide }: { label: string; value: string | number; w
   return <div className={`rounded-lg bg-slate-50 p-3 ${wide ? "md:col-span-3" : ""}`}><span className="text-xs font-semibold text-slate-500">{label}</span><strong className="mt-1 block break-words text-sm text-slate-900">{value}</strong></div>;
 }
 
-function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabled, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; variantsEnabled: boolean; batchesEnabled: boolean; sessionToken: string; onClose: () => void }) {
+function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabled, weighingEnabled, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: ProductRow }>; categories: CategoryOption[]; brands: CategoryOption[]; variantsEnabled: boolean; batchesEnabled: boolean; weighingEnabled: boolean; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
@@ -438,14 +441,16 @@ function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabl
             <Field label="Danh mục"><select className={inputClass} name="categoryId" defaultValue={row?.categoryId || ""}><option value="">Chưa chọn</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
             {variantsEnabled ? <Field label="Thương hiệu"><select className={inputClass} name="brandId" defaultValue={row?.brandId || ""}><option value="">Chưa chọn</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{row?.brandId && !brands.some((item) => item.id === row.brandId) ? <option value={row.brandId}>{row.brandName || "Thương hiệu ngừng dùng"}</option> : null}</select></Field> : null}
             <Field label="Vị trí (giá, kệ)"><input className={inputClass} name="location" maxLength={60} defaultValue={row?.location || ""} placeholder="Kệ A2" /></Field>
-            <Field label="Giá vốn"><input className={inputClass} name="costPrice" type="number" min="0" defaultValue={row?.costPrice || 0} /></Field>
-            <Field label="Giá bán"><input className={inputClass} name="salePrice" type="number" min="0" defaultValue={row?.salePrice || 0} /></Field>
-            <Field label="Giá khuyến mãi"><input className={inputClass} name="promotionPrice" type="number" min="0" defaultValue={row?.promotionPrice || ""} /></Field>
+            <Field label={`Giá vốn${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="costPrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.costPrice) : row?.costPrice || 0} /></Field>
+            <Field label={`Giá bán${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="salePrice" type="number" min="0" defaultValue={row?.soldByWeight ? perKg(row.salePrice) : row?.salePrice || 0} /></Field>
+            <Field label={`Giá khuyến mãi${row?.soldByWeight ? " / kg" : ""}`}><input className={inputClass} name="promotionPrice" type="number" min="0" defaultValue={row?.promotionPrice ? (row.soldByWeight ? perKg(row.promotionPrice) : row.promotionPrice) : ""} /></Field>
             <Field label="Tồn kho ban đầu"><input className={inputClass} name="stockQuantity" type="number" min="0" defaultValue={row?.quantity || 0} disabled={Boolean(row)} /></Field>
             <Field label="Đơn vị tính cơ bản"><input className={inputClass} name="unit" maxLength={30} defaultValue={row?.unit || "Cái"} /></Field>
             <Field label="Tồn tối thiểu"><input className={inputClass} name="minStock" type="number" min="0" defaultValue={row?.minStock || 0} /></Field>
             <Field label="Tồn tối đa"><input className={inputClass} name="maxStock" type="number" min="0" defaultValue={row?.maxStock ?? ""} placeholder="Không giới hạn" /></Field>
             <Field label="Trọng lượng (gram)"><input className={inputClass} name="weightGram" type="number" min="0" defaultValue={row?.weightGram ?? ""} placeholder="Dùng khi giao hàng" /></Field>
+            {weighingEnabled ? <Field label="Bán theo cân"><label className="flex h-10 items-center gap-2 text-sm"><input name="soldByWeight" type="checkbox" defaultChecked={row?.soldByWeight || false} /> Tồn, số lượng tính bằng gram; giá nhập theo kg</label></Field> : null}
+            {weighingEnabled ? <Field label="Mã PLU trên tem cân"><input className={inputClass} name="scaleCode" inputMode="numeric" maxLength={5} pattern="\d{5}" defaultValue={row?.scaleCode || ""} placeholder="5 chữ số, ví dụ 00123" /></Field> : null}
             {batchesEnabled ? <Field label="Lô, hạn sử dụng"><label className="flex h-10 items-center gap-2 text-sm"><input name="trackExpiry" type="checkbox" defaultChecked={row?.trackExpiry || false} /> Quản lý theo lô và hạn sử dụng</label></Field> : null}
             <Field label="Trạng thái"><select className={inputClass} name="status" defaultValue={row?.status || "DRAFT"}>{statuses.map((item) => <option key={item} value={item}>{viStatus(item)}</option>)}</select></Field>
             <Field label="Mô tả ngắn" wide><input className={inputClass} name="shortDescription" defaultValue={row?.shortDescription || ""} /></Field>
@@ -559,6 +564,11 @@ function csvCell(value: string | number) {
 
 function viStatus(status: string) {
   return ({ ACTIVE: "Đang bán", DRAFT: "Nháp", HIDDEN: "Ẩn", ARCHIVED: "Lưu trữ" } as Record<string, string>)[status] || status;
+}
+
+/** Hàng cân lưu giá theo gram, hiện theo kg. */
+function priceText(row: { soldByWeight: boolean }, value: number) {
+  return row.soldByWeight ? `${money(perKg(value))}/kg` : money(value);
 }
 
 function money(value: number) {

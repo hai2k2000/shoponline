@@ -541,6 +541,10 @@ model Product {
   weightGram       Int?
   /// Quản lý theo lô và hạn sử dụng (tạp hóa): tồn từng chi nhánh chia theo ProductBatch, xuất lô hết hạn trước.
   trackExpiry      Boolean                @default(false)
+  /// Bán theo cân: tồn và số lượng tính bằng gram, giá lưu theo gram (giao diện nhập theo kg).
+  soldByWeight     Boolean                @default(false)
+  /// Mã PLU 5 số in trên tem cân (mã vạch 2 + PLU + gram + số kiểm tra).
+  scaleCode        String?                @unique
   batches          ProductBatch[]
   metaTitle        String?
   metaDescription  String?

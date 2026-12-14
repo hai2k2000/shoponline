@@ -1,5 +1,6 @@
 "use client";
 
+import { perGram, perKg } from "@/lib/weight";
 import { printHref } from "@/lib/print-templates";
 
 import { useMemo, useState } from "react";
@@ -8,7 +9,7 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type SupplierOption = { id: string; name: string };
-type ProductOption = { id: string; name: string; sku: string; costPrice: number; stock: number; trackExpiry: boolean };
+type ProductOption = { id: string; name: string; sku: string; costPrice: number; stock: number; trackExpiry: boolean; soldByWeight: boolean };
 type PurchaseItem = { productId: string; productName: string; sku: string | null; quantity: number; costPrice: number; total: number; batchCode: string | null; expiryDate: string | null };
 type PurchaseRow = { id: string; code: string; supplierId: string | null; supplier: string; status: string; subtotal: number; discount: number; shippingFee: number; total: number; paidAmount: number; debtRemaining: number; expectedAt: string | null; receivedAt: string | null; note: string | null; items: PurchaseItem[] };
 type ModalState = { mode: "create" } | { mode: "edit"; row: PurchaseRow } | { mode: "receive"; row: PurchaseRow } | { mode: "detail"; row: PurchaseRow } | null;
@@ -281,9 +282,9 @@ function PurchaseEditor({ row, suppliers, products, initial, onClose }: { row: P
                           </div>
                         ) : null}
                       </td>
-                      <td className="px-3 py-2 text-right"><input aria-label={`Số lượng ${product?.name || ""}`} className={`${inputClass} ml-auto w-20 text-right`} inputMode="numeric" value={line.quantity} onChange={(event) => update(index, { quantity: moneyInput(event.target.value) })} /></td>
-                      <td className="px-3 py-2 text-right"><input aria-label={`Đơn giá ${product?.name || ""}`} className={`${inputClass} ml-auto w-28 text-right`} inputMode="numeric" value={line.costPrice} onChange={(event) => update(index, { costPrice: moneyInput(event.target.value) })} /></td>
-                      <td className="px-3 py-2 text-right font-semibold">{money(line.quantity * line.costPrice)}</td>
+                      <td className="px-3 py-2 text-right"><input aria-label={`Số lượng ${product?.name || ""}`} className={`${inputClass} ml-auto w-20 text-right`} inputMode="numeric" value={line.quantity} onChange={(event) => update(index, { quantity: moneyInput(event.target.value) })} />{product?.soldByWeight ? <span className="ml-1 text-xs text-slate-500">gram</span> : null}</td>
+                      <td className="px-3 py-2 text-right"><input aria-label={`Đơn giá ${product?.name || ""}`} className={`${inputClass} ml-auto w-28 text-right`} inputMode="numeric" value={product?.soldByWeight ? perKg(line.costPrice) : line.costPrice} onChange={(event) => update(index, { costPrice: product?.soldByWeight ? perGram(moneyInput(event.target.value)) : moneyInput(event.target.value) })} />{product?.soldByWeight ? <span className="ml-1 text-xs text-slate-500">/kg</span> : null}</td>
+                      <td className="px-3 py-2 text-right font-semibold">{money(Math.round(line.quantity * line.costPrice))}</td>
                       <td className="px-2 py-2"><button type="button" aria-label={`Bỏ ${product?.name || ""}`} onClick={() => setLines((current) => current.filter((_, at) => at !== index))} className="grid size-8 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600"><Trash2 className="size-4" /></button></td>
                     </tr>
                   );

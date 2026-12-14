@@ -14,9 +14,10 @@ import { ShiftControl } from "./ShiftControl";
 import { CounterReturnModal, type ExchangeDraft } from "./CounterReturnModal";
 import { OpenOrdersModal, SaveOrderModal, type OpenCustomerOrder } from "./CustomerOrderModals";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
+import { formatGrams, kgTextToGrams, parseScaleBarcode, perKg } from "@/lib/weight";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
-type Product = { id: string; name: string; sku: string; barcode: string | null; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean };
+type Product = { id: string; name: string; sku: string; barcode: string | null; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean; soldByWeight: boolean; scaleCode: string | null };
 type Customer = { id: string; name: string; phone: string | null; points: number; birthdayToday: boolean; groupId: string | null; groupName: string | null; groupDiscount: number };
 type PriceBookOption = { id: string; name: string; customerGroupId: string | null; prices: Record<string, number> };
 type CartLine = { productId: string; unitId: string | null; quantity: number; optionIds: string[]; optionLabel: string; extra: number; /** Giá đã chốt ở đơn đặt hàng. */ fixedPrice?: number };
@@ -64,6 +65,10 @@ function transferReference() {
 }
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
+
+function availableText(product: Product) {
+  return product.soldByWeight ? formatGrams(product.available) : `${product.available} ${product.unit}`;
+}
 
 export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [], customerOrdersEnabled = true, dishOptionsEnabled = true }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[]; customerOrdersEnabled?: boolean; dishOptionsEnabled?: boolean }) {
   const [delivery, setDelivery] = useState<DeliveryFieldsValue | null>(null);
@@ -135,7 +140,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     })
     .filter((line): line is NonNullable<typeof line> => Boolean(line));
   const itemCount = lines.reduce((sum, line) => sum + line.quantity, 0);
-  const rawSubtotal = lines.reduce((sum, line) => sum + line.price * line.quantity, 0);
+  const rawSubtotal = lines.reduce((sum, line) => sum + Math.round(line.price * line.quantity), 0);
   const promotionPayload = JSON.stringify({ items: cart.map(({ productId, unitId, quantity, optionIds }) => ({ productId, unitId, quantity, optionIds })), customerId, priceBookId: priceBook?.id || null, customerOrderId: fromOrder?.id ?? null, promotionIds, voucherCode });
   const previewCurrent = promotionPayload === previewPayload;
   const promotionSaving = previewCurrent ? (promotionPreview?.invoiceDiscount ?? 0) : 0;
@@ -170,7 +175,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     }, 0);
   }
 
-  function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null) {
+  /** grams: khối lượng từ tem cân; hàng cân bấm chọn thì thêm 1 kg. */
+  function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null, grams: number | null = null) {
     setError("");
     if (product.soldOut) return setError(`${product.name} đang hết món.`);
     if (dishOptionsEnabled && !picked && product.optionGroups.length) return setPicking(product);
@@ -178,11 +184,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     const key = lineKey({ productId: product.id, unitId, optionIds });
     const existing = cart.find((line) => lineKey(line) === key);
     const conversion = unitOf(product, unitId)?.conversion || 1;
-    if (baseInCart(product.id, cart) + conversion > product.available) {
-      setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
+    const step = product.soldByWeight ? grams ?? 1000 : 1;
+    if (baseInCart(product.id, cart) + step * conversion > product.available) {
+      setError(`${product.name} chỉ còn ${availableText(product)} khả dụng.`);
       return;
     }
-    setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + 1 } : line)) : [...cart, { productId: product.id, unitId, quantity: 1, optionIds, optionLabel: picked?.label || "", extra: picked?.extra || 0 }]);
+    setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + step } : line)) : [...cart, { productId: product.id, unitId, quantity: step, optionIds, optionLabel: picked?.label || "", extra: picked?.extra || 0 }]);
   }
 
   function setQuantity(key: string, quantity: number) {
@@ -192,7 +199,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     if (quantity <= 0) return setCart((current) => current.filter((item) => lineKey(item) !== key));
     const conversion = unitOf(product, line.unitId)?.conversion || 1;
     const max = Math.floor((product.available - baseInCart(product.id, cart, key)) / conversion);
-    if (quantity > max) setError(`${product.name} chỉ còn ${product.available} ${product.unit} khả dụng.`);
+    if (quantity > max) setError(`${product.name} chỉ còn ${availableText(product)} khả dụng.`);
     const clamped = Math.max(0, Math.min(quantity, max));
     setCart((current) => (clamped ? current.map((item) => (lineKey(item) === key ? { ...item, quantity: clamped } : item)) : current.filter((item) => lineKey(item) !== key)));
   }
@@ -372,6 +379,13 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     const term = query.trim().toLowerCase();
     if (!term) return;
     const exact = products.find((product) => product.barcode?.toLowerCase() === term) || products.find((product) => product.sku.toLowerCase() === term);
+    const scale = exact ? null : parseScaleBarcode(term);
+    const weighed = scale && products.find((product) => product.soldByWeight && product.scaleCode === scale.scaleCode);
+    if (scale && weighed) {
+      addProduct(weighed, null, null, scale.grams);
+      setQuery("");
+      return;
+    }
     const byUnit = exact ? null : products.find((product) => product.units.some((unit) => unit.sku?.toLowerCase() === term));
     if (byUnit) {
       addProduct(byUnit, byUnit.units.find((unit) => unit.sku?.toLowerCase() === term)!.id);
@@ -422,7 +436,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                   </div>
                   <span className="line-clamp-2 text-sm font-medium leading-5">{product.name}</span>
                   <span className="flex items-baseline justify-between gap-2 text-xs">
-                    <strong className="text-sm text-teal-700">{money(basePrice(product))}</strong>
+                    <strong className="text-sm text-teal-700">{product.soldByWeight ? `${money(perKg(basePrice(product)))}/kg` : money(basePrice(product))}</strong>
                     <span className={out ? "font-semibold text-red-600" : "text-slate-500"}>{product.soldOut ? "Hết món" : out ? "Hết hàng" : product.available >= 999_999 ? "Dịch vụ" : `Tồn ${product.available} ${product.unit}`}</span>
                   </span>
                 </button>
@@ -463,7 +477,7 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                       <span className="block truncate font-medium">{line.product.name}</span>
                       {line.optionLabel ? <span className="block truncate text-xs text-blue-700">{line.optionLabel}</span> : null}
                       <span className="flex flex-wrap items-center gap-1 text-xs text-slate-500">
-                        {line.product.sku} · {money(line.price)}
+                        {line.product.sku} · {line.product.soldByWeight ? `${money(perKg(line.price))}/kg` : money(line.price)}
                         {line.product.units.length ? (
                           <select value={line.unitId || ""} onChange={(event) => changeUnit(line.key, event.target.value || null)} className="h-6 rounded border border-slate-200 bg-white px-1 text-xs" aria-label={`Đơn vị ${line.product.name}`}>
                             <option value="">{line.product.unit}</option>
@@ -473,10 +487,19 @@ export function PosClient({ products: initialProducts, customers: initialCustome
                       </span>
                     </span>
                     <span className="flex items-center gap-1">
-                      <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Giảm ${line.product.name}`}><Minus className="size-3" /></button>
-                      <input value={line.quantity} onChange={(event) => setQuantity(line.key, Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" className="h-7 w-11 rounded border border-slate-200 text-center text-sm" aria-label={`Số lượng ${line.product.name}`} />
-                      <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Tăng ${line.product.name}`}><Plus className="size-3" /></button>
-                      <strong className="w-20 text-right">{money(line.price * line.quantity)}</strong>
+                      {line.product.soldByWeight ? (
+                        <label className="flex items-center gap-1 text-xs text-slate-500">
+                          <input key={`${line.key}:${line.quantity}`} defaultValue={String(line.quantity / 1000).replace(".", ",")} onBlur={(event) => { const grams = kgTextToGrams(event.target.value); if (grams !== null) setQuantity(line.key, grams); }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} inputMode="decimal" className="h-7 w-16 rounded border border-slate-200 text-center text-sm text-slate-900" aria-label={`Khối lượng kg ${line.product.name}`} />
+                          kg
+                        </label>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => setQuantity(line.key, line.quantity - 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Giảm ${line.product.name}`}><Minus className="size-3" /></button>
+                          <input value={line.quantity} onChange={(event) => setQuantity(line.key, Number(event.target.value.replace(/\D/g, "")) || 0)} inputMode="numeric" className="h-7 w-11 rounded border border-slate-200 text-center text-sm" aria-label={`Số lượng ${line.product.name}`} />
+                          <button type="button" onClick={() => setQuantity(line.key, line.quantity + 1)} className="grid size-7 place-items-center rounded border border-slate-200 hover:bg-slate-50" aria-label={`Tăng ${line.product.name}`}><Plus className="size-3" /></button>
+                        </>
+                      )}
+                      <strong className="w-20 text-right">{money(Math.round(line.price * line.quantity))}</strong>
                       <button type="button" onClick={() => setQuantity(line.key, 0)} className="grid size-7 place-items-center rounded text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Xóa ${line.product.name}`}><Trash2 className="size-4" /></button>
                     </span>
                   </li>
@@ -581,7 +604,7 @@ function Receipt({ sale, store, cashier, onNew }: { sale: Sale; store: { name: s
         </div>
         <table className="mt-3 w-full text-xs">
           <thead><tr className="border-b border-dashed border-slate-300 text-left"><th className="py-1">Hàng</th><th className="py-1 text-right">SL</th><th className="py-1 text-right">Đ.giá</th><th className="py-1 text-right">T.tiền</th></tr></thead>
-          <tbody>{sale.items.map((item, index) => <tr key={`${item.sku}-${item.unit}-${index}`}><td className="py-1 pr-1">{item.name}{item.note ? <span className="block text-[11px] text-slate-500">{item.note}</span> : null}</td><td className="py-1 text-right whitespace-nowrap">{item.quantity} {item.unit}</td><td className="py-1 text-right">{money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
+          <tbody>{sale.items.map((item, index) => <tr key={`${item.sku}-${item.unit}-${index}`}><td className="py-1 pr-1">{item.name}{item.note ? <span className="block text-[11px] text-slate-500">{item.note}</span> : null}</td><td className="py-1 text-right whitespace-nowrap">{item.unit === "g" ? formatGrams(item.quantity) : `${item.quantity} ${item.unit}`}</td><td className="py-1 text-right">{item.unit === "g" ? `${money(perKg(item.price))}/kg` : money(item.price)}</td><td className="py-1 text-right">{money(item.total)}</td></tr>)}</tbody>
         </table>
         <div className="mt-2 grid gap-1 border-t border-dashed border-slate-300 pt-2 text-xs">
           {sale.priceBookName ? <Row label="Bảng giá" value={sale.priceBookName} /> : null}

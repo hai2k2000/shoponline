@@ -26,7 +26,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     prisma.product.findMany({
       where: { status: { in: ["ACTIVE", "HIDDEN"] } },
       orderBy: { name: "asc" },
-      select: { id: true, name: true, sku: true, barcode: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } }, productType: true, soldOutAt: true, categoryId: true, components: { select: { componentId: true, quantity: true } } },
+      select: { id: true, name: true, sku: true, barcode: true, soldByWeight: true, scaleCode: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } }, productType: true, soldOutAt: true, categoryId: true, components: { select: { componentId: true, quantity: true } } },
     }),
     prisma.customer.findMany({
       where: { status: { not: "ARCHIVED" } },
@@ -93,6 +93,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
         available: availableOf(product),
         optionGroups: optionGroups.get(product.id) || [],
         soldOut: Boolean(product.soldOutAt),
+        soldByWeight: product.soldByWeight,
+        scaleCode: product.scaleCode,
       }))}
     />
   );

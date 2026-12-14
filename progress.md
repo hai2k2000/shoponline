@@ -1360,3 +1360,12 @@
 - Phiếu nhập: hàng quản lý lô bắt buộc số lô và hạn sử dụng, một hàng nhập được nhiều lô; cùng số lô khác hạn bị chặn.
 - Trang `/admin/inventory/batches` "Lô, hạn sử dụng": tìm kiếm, lọc trạng thái (đã hết hạn / sắp hết hạn / còn hạn), chọn số ngày cảnh báo, chi nhánh, phân trang, thẻ tổng giá trị vốn.
 - Kiểm tra: tsc, eslint, build; `scripts/smoke-grocery-batches.cjs` 17 kiểm tra (FEFO khi bán, kiểm kho tăng/giảm, tổng lô = tồn chi nhánh sau mỗi bước, chặn thiếu lô / trùng lô khác hạn / bán quá tồn); smoke đầy đủ 19/19, ngành 92 + 101, đa kênh 29, COD 52, khuyến mại nâng cao đạt. Chưa kiểm chuyển hàng nhiều chi nhánh với lô và chưa xem giao diện bằng trình duyệt.
+
+## 2026-12-14 Tạp hóa 2: bán theo cân (lưu theo gram)
+
+- Quyết định (anh Hải): không đổi số lượng sang thập phân. `Product.soldByWeight`: tồn, số lượng bán/nhập bằng gram (số nguyên), đơn vị `g`; giá lưu theo gram, giao diện nhập/hiện theo kg. `Product.scaleCode` = mã PLU 5 số (unique). Migration `20261214000018_sold_by_weight` chỉ thêm cột.
+- Tính năng `weighing` thuộc gói Tạp hóa. Form hàng hóa: ô "Bán theo cân" + mã PLU, giá nhập theo kg (route chia 1000). Danh sách hàng hiện giá /kg và tồn theo kg.
+- Thu ngân: bấm hàng cân thêm 1 kg, ô khối lượng nhập kg (0,35); quét tem cân EAN-13 `2x` + PLU 5 số + gram 5 số + số kiểm tra → thêm đúng khối lượng; mã không khớp hàng cân vẫn tìm như mã vạch thường. Hóa đơn in khối lượng kg và giá /kg. Thành tiền làm tròn tới đồng (server đã làm tròn từng dòng).
+- Phiếu nhập: hàng cân nhập số lượng gram, giá theo kg. Giá vốn bình quân hàng cân làm tròn tới đồng/kg.
+- Kiểm tra: tsc, eslint, build; `smoke-weighing.ts` 12 kiểm tra (tem cân, kg ↔ gram); `smoke-grocery-weighing.cjs` 10 kiểm tra (tạo hàng cân, trùng/sai PLU, bán 0,35 kg = 42.000, giá lẻ 125.500/kg × 351 g = 44.051, nhập 2 kg và giá vốn bình quân, chặn bán quá tồn); smoke đầy đủ 19/19, lô 17, ngành 92 + 101, đa kênh 29, COD, khuyến mại đạt.
+- Chưa làm: bảng giá, báo cáo, in tem mã vạch, đơn web/sàn vẫn hiện số gram và giá theo gram; chưa xem giao diện bằng trình duyệt.
