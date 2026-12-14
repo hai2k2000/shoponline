@@ -1481,3 +1481,4 @@
 - Lễ tân: thẻ phòng hiện số tài sản hỏng / đang sửa, ô đếm "Phòng có tài sản hỏng".
 - Seed demo: 94 tài sản (từng phòng và khu chung 3 tòa), 3 lần sửa chữa có chi phí đúng ngày, 1 TV hỏng, 1 bình nóng lạnh đang sửa; chạy lại trên demo đã có thì chỉ thêm tài sản.
 - Kiểm thử: smoke-room-assets 15 checks, smoke-rooms 22, room-bookings 23, smoke-business-types 221, lint, tsc, build.
+- Lễ tân (quyền `orders:write`, vai trò SALES) báo hỏng tài sản qua `/api/admin/room-assets/report`: chỉ chuyển Tốt → Hỏng. Thêm/sửa, ghi sửa chữa, ngừng vẫn cần `settings:write`. smoke-room-assets 20 checks.

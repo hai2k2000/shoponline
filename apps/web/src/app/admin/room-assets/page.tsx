@@ -27,6 +27,7 @@ export default async function RoomAssetsPage() {
   return (
     <AssetsClient
       canWrite={hasPermission(user, "settings:write")}
+      canReport={hasPermission(user, "orders:write") || hasPermission(user, "settings:write")}
       buildings={buildings}
       rooms={rooms}
       assets={assets.map((asset) => ({

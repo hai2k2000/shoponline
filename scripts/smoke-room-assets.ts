@@ -1,6 +1,7 @@
 // Kiểm thử Homestay: tài sản phòng / khu chung và sửa chữa qua API thật (server `next start -p 3099`, DB local).
 // Chạy: TSX_TSCONFIG_PATH=apps/web/tsconfig.json npx tsx scripts/smoke-room-assets.ts
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { config } from "dotenv";
 import { newPrismaClient } from "../apps/web/src/lib/prisma-client";
 
@@ -68,6 +69,20 @@ async function main() {
   const page = await fetch(base + "/admin/room-assets", { headers: { cookie } });
   const html = await page.text();
   assert.equal(page.status, 200); assert.ok(html.includes(`${prefix}MG`) && html.includes("Tài sản")); checks++;
+
+  // Lễ tân (SALES): được báo hỏng, không được sửa thông tin hay ghi sửa chữa.
+  const sales = await prisma.user.create({ data: { name: `${prefix} Lễ tân`, email: `${prefix.toLowerCase()}-sales@shoponline.local`, passwordHash: "not-used", role: "SALES", status: "ACTIVE" } });
+  const body = Buffer.from(JSON.stringify({ userId: sales.id, email: sales.email, role: sales.role, exp: Date.now() + 3_600_000 })).toString("base64url");
+  const salesCookie = `shoponline.session=${body}.${createHmac("sha256", process.env.AUTH_SECRET || "").update(body).digest("base64url")}`;
+  const asSales = async (url: string, payload: unknown) => fetch(base + url, { method: "POST", headers: { "content-type": "application/json", cookie: salesCookie }, body: JSON.stringify(payload) });
+  assert.equal((await asSales("/api/admin/room-assets/report", { id: common.id, note: "Máy kêu to" })).status, 200);
+  assert.equal((await prisma.roomAsset.findUniqueOrThrow({ where: { id: common.id } })).condition, "BROKEN"); checks++;
+  assert.equal((await asSales("/api/admin/room-assets/report", { id: common.id, note: null })).status, 422); checks++;
+  assert.equal((await asSales("/api/admin/room-assets", { action: "repair", id: common.id, description: "Tự sửa", cost: 0, fixed: true })).status, 403); checks++;
+  assert.equal((await asSales("/api/admin/room-assets", asset({ roomId: room.id }))).status, 403); checks++;
+  const salesPage = await (await fetch(base + "/admin/room-assets", { headers: { cookie: salesCookie } })).text();
+  assert.ok(salesPage.includes("Báo hỏng") && !salesPage.includes("Thêm tài sản")); checks++;
+  await prisma.user.update({ where: { id: sales.id }, data: { status: "ARCHIVED" } });
 
   const blank = await call("/api/admin/room-assets", { action: "repair", id: inRoom.id, description: "  ", cost: 0, fixed: true });
   assert.equal(blank.status, 400); checks++;
