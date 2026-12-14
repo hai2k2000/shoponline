@@ -93,18 +93,22 @@ async function main() {
     assert.equal(login.status, 303);
     cookie = login.headers.getSetCookie().find(value => value.startsWith('shoponline.session='))?.split(';')[0];
     assert.ok(cookie, 'Admin login failed');
-    for (const [industry, dining, retail, variants] of [['FASHION', false, true, true], ['FNB', true, false, false], ['GROCERY', false, true, false], [null, true, true, true]]) {
+    for (const [industry, dining, retail, variants, store, rooms] of [['FASHION', false, true, true, true, false], ['FNB', true, false, false, true, false], ['GROCERY', false, true, false, true, false], ['HOMESTAY', false, false, false, false, true], [null, true, true, true, true, true]]) {
       changed = true;
       await setIndustry(industry);
       for (const url of ['/admin/tables', '/admin/pos/tables', '/admin/kitchen', '/admin/reservations', '/admin/dish-options', '/admin/productions', '/admin/reports/cancelled-dishes']) await page(url, dining);
       await page('/admin/products/attributes', variants);
       await page('/admin/customer-orders', retail);
       await page('/admin/products', true);
-      const pos = await page('/admin/pos', true);
-      assert.equal(pos.includes('Đơn đặt (F7)'), retail);
+      const pos = await page('/admin/pos', store);
+      if (store) assert.equal(pos.includes('Đơn đặt (F7)'), retail);
+      for (const url of ['/admin/shipments', '/admin/shipments/partners', '/admin/shipments/cod', '/admin/returns', '/admin/reports/channels', '/admin/reports/shipping']) await page(url, store);
+      for (const url of ['/admin/rooms', '/admin/front-desk', '/admin/ota', '/admin/reports/stays']) await page(url, rooms);
       const dashboard = await page('/admin/dashboard', true);
       assert.equal(dashboard.includes('href="/admin/tables"'), dining);
       assert.equal(dashboard.includes('href="/admin/products/attributes"'), variants);
+      assert.equal(dashboard.includes('href="/admin/pos"'), store);
+      assert.equal(dashboard.includes('href="/admin/front-desk"'), rooms);
       for (const url of ['/api/admin/tables', '/api/admin/pos/tables', '/api/admin/kitchen', '/api/admin/reservations', '/api/admin/dish-options', '/api/admin/productions', '/api/admin/products/recipe']) await api(url, dining);
       await api('/api/admin/products/meta', variants);
       await api('/api/admin/products/variants', variants);
@@ -115,7 +119,7 @@ async function main() {
       checks++;
     }
     const logs = (await db.query('SELECT changes FROM "ActivityLog" WHERE "entityType" = $1 AND action = $2 AND description = $3 AND NOT (id = ANY($4::text[]))', ['StoreSetting', 'UPDATE', 'Cập nhật ngành kinh doanh', oldLogIds])).rows;
-    assert.equal(logs.length, 4);
+    assert.equal(logs.length, 5);
     assert.ok(logs.some(row => JSON.stringify(row.changes).includes('businessType')));
     checks++;
   } finally {

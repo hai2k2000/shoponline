@@ -10,7 +10,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:dev": "prisma migrate dev",
-    "prisma:seed": "tsx scripts/seed.ts"
+    "prisma:seed": "tsx scripts/seed.ts",
+    "seed:homestay-demo": "tsx scripts/seed-homestay-demo.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

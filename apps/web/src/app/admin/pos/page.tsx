@@ -1,4 +1,4 @@
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
@@ -17,6 +17,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const orderParam = (await searchParams).order;
   const initialOrderId = (Array.isArray(orderParam) ? orderParam[0] : orderParam)?.slice(0, 64) || null;
   const user = await requireAdminPageUser("orders:read", "/admin/pos");
+  await requireAdminPageFeature("store");
   const today = vnTodayIso().slice(5);
   // Stock shown to the cashier is the stock of the branch the sale will be taken from (open shift first, then the chosen branch).
   const [shift, { current }] = await Promise.all([currentShift(prisma, user.id), currentBranch(user)]);

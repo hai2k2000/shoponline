@@ -1454,3 +1454,8 @@
 - Lễ tân đặt / sửa / hủy / không đến / trả phòng: đẩy phòng trống ngay lên các kênh tự động (`after()`).
 - Bấm tay "Lấy đặt phòng" có đặt mới / hủy thì đẩy phòng trống luôn; bấm tay, tự động và xử lý lại dùng chung khóa nên không nhận trùng.
 - Kiểm thử: `scripts/smoke-ota-auto.ts` 14 checks (server chạy với OTA_AUTO_SYNC=off); đã chạy server thật và thấy bộ hẹn giờ tự đồng bộ Booking.com giả lập.
+
+## Homestay: menu gọn theo ngành + dữ liệu mẫu (2026-12-14)
+- Tính năng mới `store` (thu ngân bán lẻ, vận chuyển, đối tác giao hàng, đối soát COD, trả hàng, báo cáo kênh bán, báo cáo giao hàng) bật cho F&B, tạp hóa, thời trang; tắt cho Homestay: ẩn khỏi menu và trang chuyển về dashboard.
+- `apps/web/scripts/seed-homestay-demo.ts` (`npm run seed:homestay-demo --workspace apps/web`): 3 hạng phòng, 6 phòng, bảng giá cuối tuần + Tết Dương lịch, 6 hàng minibar/dịch vụ, 4 khách, 7 đặt phòng (đang ở, đã trả phòng có hóa đơn, sắp đến, đã hủy). Đi qua hàm nghiệp vụ; tự bỏ qua nếu đã có.
+- Kiểm thử: `smoke-business-types.cjs` thêm ca HOMESTAY, 176 checks.

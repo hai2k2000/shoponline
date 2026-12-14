@@ -2,7 +2,7 @@ import { BranchSelect } from "@/components/admin/BranchSelect";
 import { RangeFilter } from "@/components/admin/RangeFilter";
 import { ReportTable } from "@/components/admin/ReportTable";
 import { AdminPage, PageHeader, StatCard } from "@/components/admin/ui";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { reportFilters, type ReportParams } from "@/lib/report-filters";
@@ -14,6 +14,7 @@ const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.roun
 
 export default async function ChannelReportPage({ searchParams }: { searchParams: Promise<ReportParams> }) {
   const user = await requireAdminPageUser("reports:read", "/admin/reports/channels");
+  await requireAdminPageFeature("store");
   const params = await searchParams;
   const { branches } = await currentBranch(user);
   const filters = reportFilters(params, branches);
