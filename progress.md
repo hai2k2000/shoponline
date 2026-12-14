@@ -1391,3 +1391,8 @@
 
 - Đã xem trên trình duyệt (server local): báo cáo thời trang 3 kiểu, thu ngân bán nhanh (bật/tắt, `3*mã`, thu tiền xong giỏ trống và hiện dòng đơn vừa thu), trang lô/hạn dùng, danh sách và form hàng cân.
 - Sửa: form hàng hóa đổi nhãn "/ kg" và "(gram)" ngay khi tích "Bán theo cân" (trước chỉ đổi khi sửa hàng đã lưu); số tiền ở trang hàng hóa làm tròn (giá trị tồn hàng cân bị lẻ ",25"); báo cáo thời trang bỏ thẻ mã hàng bị tràn, thêm cột ĐVT, dự kiến hết hàng xếp hết hàng / dưới định mức lên đầu.
+
+## 2026-12-14 Kiểm khổ điện thoại (375px)
+
+- Quét 73 trang quản trị ở khổ 375px: trước khi sửa, nhiều trang tràn ngang (thu ngân, hàng hóa, lô, báo cáo thời trang, báo cáo cuối ngày) làm cả trang bị thu nhỏ trên điện thoại. Nguyên nhân chung: lưới `grid` không khai báo cột nên giãn theo phần tử rộng nhất. Sửa tại gốc `AdminPage` (`grid-cols-1`), màn thu ngân, ô chọn báo cáo, bảng báo cáo cuối ngày cuộn ngang. Sau sửa 73/73 trang không tràn.
+- Lỗi thật phát hiện khi quét: nút "Đăng xuất" ở Dashboard dùng `Link` của Next nên bản production tự tải trước `/admin/logout` và đăng xuất người dùng ngay khi mở Dashboard. Đổi sang thẻ `<a>` thường.

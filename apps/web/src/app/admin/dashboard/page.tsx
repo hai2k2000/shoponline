@@ -37,7 +37,8 @@ export default async function AdminDashboardPage() {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold" href="/">Ra website</Link>
-            <Link className="rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white" href="/admin/logout">Đăng xuất</Link>
+            {/* Thẻ <a> thường: Link của Next tự tải trước (prefetch) và sẽ chạy đăng xuất. */}
+            <a className="rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white" href="/admin/logout">Đăng xuất</a>
           </div>
         </header>
 

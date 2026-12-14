@@ -60,14 +60,14 @@ export default async function EndOfDayPage({ searchParams }: { searchParams: Pro
           <p className="text-xs">In lúc {printedAt} bởi {user.name}</p>
         </div>
 
-        <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <section className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Doanh thu" value={money(sales.revenue)} tone="emerald" hint={`${sales.orders} đơn hàng`} />
           <StatCard label="Tiền đã thu" value={money(sales.collected)} tone="blue" hint="Thu tiền đơn trong ngày" />
           <StatCard label="Lợi nhuận gộp" value={money(grossProfit)} tone={grossProfit >= 0 ? "slate" : "red"} hint="Doanh thu hàng hóa trừ giá vốn" />
           <StatCard label="Tồn quỹ cuối ngày" value={money(cash.cash.closing + cash.bank.closing)} hint={`Tiền mặt ${money(cash.cash.closing)}`} />
         </section>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card title="Bán hàng">
             <Rows
               rows={[
@@ -147,8 +147,9 @@ function Rows({ rows }: { rows: Array<[string, ReactNode, boolean?]> }) {
 
 function SubTable({ title, head, rows }: { title?: string; head: string[]; rows: ReactNode[][] }) {
   return (
-    <div className="grid gap-1">
+    <div className="grid grid-cols-1 gap-1">
       {title ? <h3 className="text-xs font-semibold uppercase text-slate-500">{title}</h3> : null}
+      <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-slate-500">
           <tr>{head.map((cell, index) => <th key={index} className={`py-1 font-semibold ${index ? "text-right" : "text-left"}`}>{cell}</th>)}</tr>
@@ -161,6 +162,7 @@ function SubTable({ title, head, rows }: { title?: string; head: string[]; rows:
           ))}
         </tbody>
       </table>
+      </div>
       {!rows.length ? <p className="py-2 text-sm text-slate-500">Không có dữ liệu.</p> : null}
     </div>
   );
