@@ -105,6 +105,17 @@ async function main() {
   const refund = await prisma.cashVoucher.findFirst({ where: { category: "Hoàn cọc đặt phòng", note: { contains: hourOut.orderCode } } });
   check("hoàn phần cọc dư", hourOut.depositRefund === 380000 && Number(refund?.amount) === 380000 && refund?.fund === "BANK");
 
+  // Chia thanh toán: tiền mặt + chuyển khoản, mỗi phần một dòng thanh toán.
+  const splitBooking = await booking({ ...stay, stayType: "HOUR", roomId: roomA.id, checkInAt: new Date(Date.now() - 10 * 60_000).toISOString(), checkOutAt: new Date(Date.now() + 2 * H).toISOString() });
+  await booking({ action: "checkIn", id: splitBooking.id, roomId: null });
+  const splitOut = { action: "checkOut", id: splitBooking.id, paymentMethod: "CASH", discount: 0, amountPaid: null, cashReceived: null, reference: null };
+  await fails("chia thanh toán cần 2 hình thức", { ...splitOut, splits: [{ method: "CASH", amount: 120000 }, { method: "CARD", amount: 0 }] }, "ít nhất 2");
+  await fails("chia thanh toán vượt số cần thu", { ...splitOut, splits: [{ method: "CASH", amount: 100000 }, { method: "TRANSFER", amount: 100000 }] }, "không hợp lệ");
+  const splitDone = await booking({ ...splitOut, splits: [{ method: "CASH", amount: 50000 }, { method: "TRANSFER", amount: 70000 }] });
+  const splitPayments = await prisma.paymentTransaction.findMany({ where: { orderId: splitDone.orderId }, orderBy: { method: "asc" } });
+  check("chia thanh toán ghi 2 dòng", splitDone.total === 120000 && splitDone.paid === 120000 && splitDone.debt === 0 && splitDone.change === 0
+    && splitPayments.map((payment) => `${payment.method}:${Number(payment.amount)}`).join(",") === "CASH:50000,TRANSFER:70000");
+
   const pos = await fetch(base + "/admin/pos", { headers: { cookie } }).then((response) => response.text());
   check("tiền phòng không hiện ở thu ngân", !pos.includes(`Tiền phòng ${prefix}`));
   const desk = await fetch(`${base}/admin/front-desk?view=list`, { headers: { cookie } });

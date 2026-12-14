@@ -274,7 +274,7 @@ export async function removeStayItem(tx: Prisma.TransactionClient, itemId: strin
   return { id: itemId };
 }
 
-export type CheckoutInput = { paymentMethod: PosPaymentMethod; discount: number; amountPaid: number | null; cashReceived: number | null; reference: string | null; branchId: string | null };
+export type CheckoutInput = { paymentMethod: PosPaymentMethod; discount: number; amountPaid: number | null; cashReceived: number | null; splits?: Array<{ method: PosPaymentMethod; amount: number }> | null; reference: string | null; branchId: string | null };
 
 /**
  * Trả phòng: lập hóa đơn (tiền phòng, phụ thu quá giờ / thêm người, dịch vụ), trừ cọc đang giữ (hoàn phần dư),
@@ -311,6 +311,7 @@ export async function checkOutBooking(tx: Prisma.TransactionClient, id: string, 
     paymentMethod: input.paymentMethod,
     amountPaid: input.amountPaid,
     cashReceived: input.cashReceived,
+    splits: input.splits,
     reference: input.reference,
     note: `${room?.name || type.name} (${booking.code}) · ${booking.customerName}`,
     branchId: input.branchId,
