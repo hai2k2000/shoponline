@@ -1369,3 +1369,10 @@
 - Phiếu nhập: hàng cân nhập số lượng gram, giá theo kg. Giá vốn bình quân hàng cân làm tròn tới đồng/kg.
 - Kiểm tra: tsc, eslint, build; `smoke-weighing.ts` 12 kiểm tra (tem cân, kg ↔ gram); `smoke-grocery-weighing.cjs` 10 kiểm tra (tạo hàng cân, trùng/sai PLU, bán 0,35 kg = 42.000, giá lẻ 125.500/kg × 351 g = 44.051, nhập 2 kg và giá vốn bình quân, chặn bán quá tồn); smoke đầy đủ 19/19, lô 17, ngành 92 + 101, đa kênh 29, COD, khuyến mại đạt.
 - Chưa làm: bảng giá, báo cáo, in tem mã vạch, đơn web/sàn vẫn hiện số gram và giá theo gram; chưa xem giao diện bằng trình duyệt.
+
+## 2026-12-14 Tạp hóa 3: thu ngân bán nhanh
+
+- Tính năng `quickSale` (gói Tạp hóa): nút "Bán nhanh" ở thu ngân, nhớ theo máy (localStorage). Khi bật: thêm hàng xong con trỏ quay lại ô quét; thu tiền (F9) xong không mở màn hóa đơn mà hiện dòng "Đã thu đơn ... · Trả lại ..." kèm nút In hóa đơn, giỏ trống ngay cho khách tiếp.
+- Ô tìm có tiền tố số lượng cho mọi ngành: `3*mã` hoặc `3x mã` thêm 3 cái (`src/lib/pos-search.ts`); hàng cân bỏ qua tiền tố.
+- Kiểm tra: tsc, eslint, build; `smoke-quick-pos.ts` 9 kiểm tra; trang thu ngân có nút Bán nhanh; smoke đầy đủ 19/19, ngành 110 + 101, lô 17, hàng cân 11, đa kênh 29, COD, khuyến mại đạt. Luồng bấm phím chưa kiểm bằng trình duyệt.
+- Đợt tạp hóa xong 3/3. Tiếp theo theo thứ tự đã duyệt: khảo sát KiotViet phần thời trang rồi làm Phần 8 báo cáo thời trang.

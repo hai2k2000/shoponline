@@ -7,7 +7,7 @@ import { DeliveryFields, type DeliveryFieldsValue, type DeliveryPartnerOption } 
 
 import { surchargeAmount, type SurchargeView } from "@/lib/surcharge";
 import { DishOptionPicker, type DishOptionGroupView } from "@/components/admin/DishOptionPicker";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeftRight, Banknote, ClipboardList, Cake, CreditCard, Minus, Plus, Printer, QrCode, Search, ShoppingBag, Trash2, User, X } from "lucide-react";
 import { VietQrBox } from "@/components/VietQrBox";
 import { ShiftControl } from "./ShiftControl";
@@ -15,6 +15,7 @@ import { CounterReturnModal, type ExchangeDraft } from "./CounterReturnModal";
 import { OpenOrdersModal, SaveOrderModal, type OpenCustomerOrder } from "./CustomerOrderModals";
 import { hasBankInfo, type BankInfo } from "@/lib/store-settings";
 import { formatGrams, kgTextToGrams, parseScaleBarcode, perKg } from "@/lib/weight";
+import { parseQuantityPrefix } from "@/lib/pos-search";
 
 type ProductUnitOption = { id: string; name: string; conversion: number; price: number; sku: string | null };
 type Product = { id: string; name: string; sku: string; barcode: string | null; price: number; listPrice: number; thumbnail: string | null; categoryId: string | null; categoryName: string | null; available: number; unit: string; units: ProductUnitOption[]; optionGroups: DishOptionGroupView[]; soldOut: boolean; soldByWeight: boolean; scaleCode: string | null };
@@ -66,11 +67,31 @@ function transferReference() {
 
 const lineKey = (line: { productId: string; unitId: string | null; optionIds?: string[] }) => `${line.productId}:${line.unitId || ""}:${(line.optionIds || []).join(",")}`;
 
+const QUICK_MODE_KEY = "shoponline.pos.quickMode";
+
+function subscribeQuickMode(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(QUICK_MODE_KEY, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(QUICK_MODE_KEY, onChange);
+  };
+}
+
+function readQuickMode() {
+  return window.localStorage.getItem(QUICK_MODE_KEY) === "1";
+}
+
+function setQuickMode(on: boolean) {
+  window.localStorage.setItem(QUICK_MODE_KEY, on ? "1" : "0");
+  window.dispatchEvent(new Event(QUICK_MODE_KEY));
+}
+
 function availableText(product: Product) {
   return product.soldByWeight ? formatGrams(product.available) : `${product.available} ${product.unit}`;
 }
 
-export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [], customerOrdersEnabled = true, dishOptionsEnabled = true }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[]; customerOrdersEnabled?: boolean; dishOptionsEnabled?: boolean }) {
+export function PosClient({ products: initialProducts, customers: initialCustomers, priceBooks = [], loyalty, store, bank, cashier, surcharges = [], canOverrideReturns = false, initialOrderId = null, deliveryPartners = [], customerOrdersEnabled = true, dishOptionsEnabled = true, quickSaleEnabled = false }: { products: Product[]; customers: Customer[]; priceBooks?: PriceBookOption[]; loyalty: Loyalty; store: { name: string; address: string | null; phone: string | null }; bank: BankInfo | null; cashier: string; surcharges?: SurchargeView[]; canOverrideReturns?: boolean; initialOrderId?: string | null; deliveryPartners?: DeliveryPartnerOption[]; customerOrdersEnabled?: boolean; dishOptionsEnabled?: boolean; quickSaleEnabled?: boolean }) {
   const [delivery, setDelivery] = useState<DeliveryFieldsValue | null>(null);
   const [customers, setCustomers] = useState(initialCustomers);
   const [products, setProducts] = useState(initialProducts);
@@ -100,6 +121,10 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [sale, setSale] = useState<Sale | null>(null);
+  const quickPreference = useSyncExternalStore(subscribeQuickMode, readQuickMode, () => false);
+  const quickMode = quickSaleEnabled && quickPreference;
+  /** Bán nhanh: đơn vừa thu, hiện gọn ở đầu giỏ thay cho màn hóa đơn. */
+  const [lastSale, setLastSale] = useState<{ orderId: string; code: string; total: number; change: number } | null>(null);
   const [returnOpen, setReturnOpen] = useState(false);
   const [exchange, setExchange] = useState<ExchangeDraft | null>(null);
   const [ordersOpen, setOrdersOpen] = useState(false);
@@ -175,8 +200,8 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     }, 0);
   }
 
-  /** grams: khối lượng từ tem cân; hàng cân bấm chọn thì thêm 1 kg. */
-  function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null, grams: number | null = null) {
+  /** amount: hàng cân là số gram (từ tem cân, mặc định 1 kg), hàng thường là số lượng (mặc định 1). */
+  function addProduct(product: Product, unitId: string | null = null, picked: { optionIds: string[]; label: string; extra: number } | null = null, amount: number | null = null) {
     setError("");
     if (product.soldOut) return setError(`${product.name} đang hết món.`);
     if (dishOptionsEnabled && !picked && product.optionGroups.length) return setPicking(product);
@@ -184,12 +209,13 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     const key = lineKey({ productId: product.id, unitId, optionIds });
     const existing = cart.find((line) => lineKey(line) === key);
     const conversion = unitOf(product, unitId)?.conversion || 1;
-    const step = product.soldByWeight ? grams ?? 1000 : 1;
+    const step = amount ?? (product.soldByWeight ? 1000 : 1);
     if (baseInCart(product.id, cart) + step * conversion > product.available) {
       setError(`${product.name} chỉ còn ${availableText(product)} khả dụng.`);
       return;
     }
     setCart(existing ? cart.map((line) => (lineKey(line) === key ? { ...line, quantity: line.quantity + step } : line)) : [...cart, { productId: product.id, unitId, quantity: step, optionIds, optionLabel: picked?.label || "", extra: picked?.extra || 0 }]);
+    if (quickMode) searchRef.current?.focus();
   }
 
   function setQuantity(key: string, quantity: number) {
@@ -338,7 +364,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
       const sold = new Map<string, number>();
       for (const line of data.sale.items) sold.set(line.productId, (sold.get(line.productId) || 0) + line.baseQuantity);
       setProducts((current) => current.map((product) => (sold.has(product.id) ? { ...product, available: product.available - sold.get(product.id)! } : product)));
-      setSale({ ...data.sale, exchanged: data.exchanged ?? null });
+      if (quickMode) {
+        setLastSale({ orderId: data.sale.orderId, code: data.sale.orderCode, total: data.sale.total, change });
+        resetSale();
+      } else {
+        setSale({ ...data.sale, exchanged: data.exchanged ?? null });
+      }
       const soldTo = data.sale;
       if (customerId && soldTo.customerPoints != null) setCustomers((current) => current.map((item) => (item.id === customerId ? { ...item, points: soldTo.customerPoints! } : item)));
     } catch {
@@ -376,8 +407,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
   });
 
   function onSearchEnter() {
-    const term = query.trim().toLowerCase();
-    if (!term) return;
+    // "3*mã": thêm 3 cái (không áp dụng cho hàng cân).
+    const parsed = parseQuantityPrefix(query);
+    const count = parsed.count;
+    const term = parsed.term.toLowerCase();
+    if (!term || count < 1) return;
+    const amountFor = (product: Product) => (product.soldByWeight || count === 1 ? null : count);
     const exact = products.find((product) => product.barcode?.toLowerCase() === term) || products.find((product) => product.sku.toLowerCase() === term);
     const scale = exact ? null : parseScaleBarcode(term);
     const weighed = scale && products.find((product) => product.soldByWeight && product.scaleCode === scale.scaleCode);
@@ -388,13 +423,13 @@ export function PosClient({ products: initialProducts, customers: initialCustome
     }
     const byUnit = exact ? null : products.find((product) => product.units.some((unit) => unit.sku?.toLowerCase() === term));
     if (byUnit) {
-      addProduct(byUnit, byUnit.units.find((unit) => unit.sku?.toLowerCase() === term)!.id);
+      addProduct(byUnit, byUnit.units.find((unit) => unit.sku?.toLowerCase() === term)!.id, null, amountFor(byUnit));
       setQuery("");
       return;
     }
     const target = exact || results[0];
     if (target) {
-      addProduct(target);
+      addProduct(target, null, null, amountFor(target));
       setQuery("");
     }
   }
@@ -409,11 +444,16 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             <h1 className="mr-2 text-lg font-semibold">Thu ngân</h1>
             <label className="relative min-w-64 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-              <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm kiếm hàng theo tên hoặc mã, quét mã vạch (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
+              <input ref={searchRef} autoFocus value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onSearchEnter(); } }} placeholder="Tìm hàng theo tên hoặc mã, quét mã vạch, 3*mã để thêm 3 cái (F3)" className={`${fieldClass} pl-9`} aria-label="Tìm kiếm hàng hóa" />
             </label>
               {customerOrdersEnabled ? <button type="button" onClick={() => setOrdersOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ClipboardList className="size-4" />Đơn đặt (F7)</button> : null}
             <button type="button" onClick={() => setReturnOpen(true)} className="flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"><ArrowLeftRight className="size-4" />Đổi trả (F6)</button>
-            <ShiftControl refreshKey={sale?.orderId || ""} />
+            {quickSaleEnabled ? (
+              <button type="button" aria-pressed={quickMode} onClick={() => { setQuickMode(!quickMode); searchRef.current?.focus(); }} className={`flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-semibold ${quickMode ? "border-teal-600 bg-teal-600 text-white" : "border-slate-200 text-slate-700 hover:bg-slate-50"}`}>
+                Bán nhanh{quickMode ? ": bật" : ""}
+              </button>
+            ) : null}
+            <ShiftControl refreshKey={sale?.orderId || lastSale?.orderId || ""} />
             {usableBooks.length ? (
               <select value={priceBook?.id || ""} onChange={(event) => setPriceBookId(event.target.value)} className={`${fieldClass} w-auto min-w-44`} aria-label="Bảng giá">
                 <option value="">Bảng giá chung</option>
@@ -467,6 +507,12 @@ export function PosClient({ products: initialProducts, customers: initialCustome
             ) : null}
           </div>
 
+          {quickMode && lastSale ? (
+            <div role="status" className="mx-3 mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-teal-200 bg-teal-50 px-3 py-2 text-sm">
+              <span>Đã thu đơn <strong>{lastSale.code}</strong>: {money(lastSale.total)}{lastSale.change ? <> · Trả lại <strong>{money(lastSale.change)}</strong></> : null}</span>
+              <button type="button" onClick={() => window.open(printHref("ORDER", lastSale.orderId), "_blank", "noopener")} className="flex items-center gap-1 font-semibold text-teal-700 hover:underline"><Printer className="size-4" />In hóa đơn</button>
+            </div>
+          ) : null}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {lines.length ? (
               <ul className="divide-y divide-slate-100">

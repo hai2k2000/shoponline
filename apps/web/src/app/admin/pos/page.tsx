@@ -56,6 +56,7 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
     <PosClient
       deliveryPartners={await prisma.deliveryPartner.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true }, orderBy: { name: "asc" } })}
       customerOrdersEnabled={hasFeature(setting?.businessType, "customerOrders")}
+      quickSaleEnabled={hasFeature(setting?.businessType, "quickSale")}
       dishOptionsEnabled={hasFeature(setting?.businessType, "dishOptions")}
       surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
