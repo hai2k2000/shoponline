@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Home, Sparkles, Wrench } from "lucide-react";
+import { BedDouble, Home, Sparkles, Wrench } from "lucide-react";
 
 const ITEMS = [
   { href: "/m", label: "Hôm nay", icon: Home },
+  { href: "/m/rooms", label: "Phòng", icon: BedDouble },
   { href: "/m/housekeeping", label: "Dọn phòng", icon: Sparkles },
   { href: "/m/assets", label: "Báo hỏng", icon: Wrench },
 ];
@@ -15,7 +16,7 @@ export function MobileNav() {
   const building = useSearchParams().get("b");
   return (
     <nav aria-label="Điều hướng" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
-      <div className="mx-auto grid max-w-md grid-cols-3">
+      <div className="mx-auto grid max-w-md grid-cols-4">
         {ITEMS.map(({ href, label, icon: Icon }) => {
           const active = href === "/m" ? pathname === "/m" : pathname.startsWith(href);
           return (
