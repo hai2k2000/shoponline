@@ -2,7 +2,11 @@ import Link from "next/link";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
+import { getBusinessType } from "@/lib/admin-feature";
+import { hasFeature } from "@/lib/business-types";
 import { getDashboardData } from "@/server/services/reporting-service";
+import { stayReport, stayToday } from "@/server/services/room-report-service";
+import { auditDateBounds } from "@/server/services/audit-service";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +28,8 @@ export default async function AdminDashboardPage() {
   const user = await requireAdminPageUser("dashboard:read", "/admin/dashboard");
 
   const { metrics, recentOrders } = await getDashboardData(prisma);
+  const stays = hasFeature(await getBusinessType(), "rooms") ? await stayToday(prisma, null) : null;
+  const stayMonth = stays?.rooms ? await stayReport(prisma, auditDateBounds({ range: "month", from: "", to: "" }), null) : null;
   const visibleLinks = adminLinks.filter(([, , permission]) => canReadAdminPage(user.role, permission));
 
   return (
@@ -53,6 +59,23 @@ export default async function AdminDashboardPage() {
           <Metric label="Tồn thấp" value={metrics.lowStockCount} tone={metrics.lowStockCount ? "amber" : "emerald"} />
           <Metric label="Chi phí tháng" value={money(metrics.expenses)} />
         </section>
+
+        {stays?.rooms ? (
+          <section className="grid gap-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">Lưu trú hôm nay</h2>
+              <div className="flex gap-3 text-sm font-semibold text-emerald-700"><Link href="/admin/front-desk">Lễ tân</Link>{canReadAdminPage(user.role, "reports:read") ? <Link href="/admin/reports/stays">Báo cáo lưu trú</Link> : null}</div>
+            </div>
+            <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+              <Metric label="Phòng có khách" value={`${stays.inHouse} / ${stays.rooms}`} tone="emerald" />
+              <Metric label="Khách đến hôm nay" value={stays.arrivals} />
+              <Metric label="Khách trả phòng hôm nay" value={stays.departures} />
+              <Metric label="Phòng chưa dọn" value={stays.dirty} tone={stays.dirty ? "amber" : "emerald"} />
+              <Metric label="Công suất tháng" value={`${stayMonth!.occupancy}%`} />
+              <Metric label="Doanh thu lưu trú tháng" value={money(stayMonth!.revenue)} tone="emerald" />
+            </div>
+          </section>
+        ) : null}
 
         <section className="grid gap-4 lg:grid-cols-[1fr_360px]">
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
