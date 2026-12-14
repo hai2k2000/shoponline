@@ -1437,3 +1437,12 @@
 - Dashboard: nhóm ô "Lưu trú hôm nay" khi bật gói rooms và có phòng.
 - Giới hạn: số phòng tính theo hiện tại (không theo lịch sử mở / đóng phòng); bảng theo ngày tối đa 92 ngày gần nhất.
 - Kiểm thử: `scripts/smoke-room-reports.ts` 12 checks; full loop tsx fails=0, cjs đều qua.
+
+## 2026-12-14 — Homestay: Kênh OTA giả lập
+
+- Bảng `OtaChannel` (Booking.com, Agoda, Airbnb, Traveloka; khóa API mã hóa), `OtaRoomMap` (ghép hạng phòng với mã phòng trên kênh), `OtaReservation`, `OtaSyncLog`. Migration `20261214000023_ota_channels`.
+- `server/integrations/ota.ts`: bộ chuyển đổi MOCK (giả lập) và LIVE (báo cần tài khoản đối tác của kênh).
+- `ota-service.ts`: đẩy phòng trống và giá 30 ngày tới (theo bảng giá), nhận đặt phòng thành đặt phòng ở Lễ tân (kênh = tên OTA), khách hủy trên kênh thì hủy đặt phòng, lỗi (mã phòng chưa ghép, hết phòng) giữ lại để Xử lý lại; mọi thao tác ghi nhật ký.
+- Màn `/admin/ota` "Kênh OTA" (quyền thiết lập, gói rooms).
+- Chưa làm: kết nối thật (cần tài khoản đối tác từng kênh), đồng bộ tự động theo lịch.
+- Kiểm thử: `scripts/smoke-ota.ts` 18 checks; full loop tsx fails=0, cjs đều qua.

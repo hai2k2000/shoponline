@@ -71,6 +71,7 @@ async function main() {
     ["/admin/tables", "Phòng bàn"],
     ["/admin/rooms", "Phòng lưu trú"],
     ["/admin/front-desk", "Lễ tân"],
+    ["/admin/ota", "Kênh OTA"],
     ["/admin/reports/stays", "Báo cáo lưu trú"],
     ["/admin/reservations", "Đặt bàn"],
     ["/admin/pos/tables", "Thu ngân phòng bàn"],
