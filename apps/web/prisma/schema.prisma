@@ -1439,6 +1439,7 @@ model RoomType {
   rooms            Room[]
   bookings         RoomBooking[]
   priceItems       RoomPriceBookItem[]
+  otaMaps          OtaRoomMap[]
 }
 
 /// Homestay: phòng lưu trú, nhóm theo khu (Nhà chính, Khu vườn...).
@@ -1537,6 +1538,72 @@ model RoomBookingItem {
   createdAt   DateTime    @default(now())
 
   @@index([bookingId])
+}
+
+/// Homestay: kênh OTA (Booking.com, Agoda, Airbnb, Traveloka). provider MOCK = giả lập; LIVE cần tài khoản đối tác của kênh.
+model OtaChannel {
+  id           String           @id @default(cuid())
+  /// BOOKING, AGODA, AIRBNB, TRAVELOKA.
+  code         String           @unique
+  name         String
+  enabled      Boolean          @default(false)
+  provider     String           @default("MOCK")
+  /// Mã khách sạn / chỗ nghỉ trên kênh.
+  propertyId   String?
+  /// Tài khoản, khóa API: chuỗi đã mã hóa, không gửi ra trình duyệt.
+  secrets      String?
+  lastPulledAt DateTime?
+  lastPushedAt DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  roomMaps     OtaRoomMap[]
+  reservations OtaReservation[]
+  syncLogs     OtaSyncLog[]
+}
+
+/// Ghép hạng phòng với mã loại phòng trên kênh OTA.
+model OtaRoomMap {
+  id          String     @id @default(cuid())
+  channelId   String
+  channel     OtaChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  roomTypeId  String
+  roomType    RoomType   @relation(fields: [roomTypeId], references: [id])
+  otaRoomCode String
+  createdAt   DateTime   @default(now())
+
+  @@unique([channelId, otaRoomCode])
+  @@unique([channelId, roomTypeId])
+}
+
+/// Đặt phòng nhận từ kênh OTA. status: IMPORTED (đã tạo đặt phòng), FAILED (lỗi, chờ xử lý lại), CANCELLED (khách hủy trên kênh).
+model OtaReservation {
+  id        String     @id @default(cuid())
+  channelId String
+  channel   OtaChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  otaCode   String
+  status    String
+  bookingId String?
+  raw       Json
+  error     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([channelId, otaCode])
+  @@index([bookingId])
+}
+
+/// Nhật ký đồng bộ OTA. action: TEST, PUSH (phòng trống và giá), PULL (lấy đặt phòng). status: SUCCESS, PARTIAL, FAILED.
+model OtaSyncLog {
+  id          String     @id @default(cuid())
+  channelId   String
+  channel     OtaChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  action      String
+  status      String
+  message     String
+  createdById String?
+  createdAt   DateTime   @default(now())
+
+  @@index([channelId, createdAt])
 }
 
 /// Homestay: bảng giá linh hoạt (cuối tuần, mùa, dịp lễ). Áp cho ngày khớp thứ trong tuần và khoảng ngày; nhiều bảng khớp thì lấy ưu tiên cao nhất.

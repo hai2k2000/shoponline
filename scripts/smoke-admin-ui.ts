@@ -43,6 +43,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/front-desk?view=list", title: "Lễ tân", requireText: ["Trạng thái"] },
   { path: "/admin/front-desk?view=calendar", title: "Lễ tân", requireText: ["Tuần sau"] },
   { path: "/admin/reports/stays", title: "Báo cáo lưu trú", requireText: ["Công suất phòng", "Theo kênh đặt phòng", "Xuất file"] },
+  { path: "/admin/ota", title: "Kênh OTA", requireText: ["Booking.com", "Agoda", "Nhật ký đồng bộ"] },
   { path: "/admin/reservations", title: "Đặt bàn", table: true, createText: "Đặt bàn" },
   { path: "/admin/pos/tables", title: "Thu ngân phòng bàn", requireText: ["Phòng bàn", "Thực đơn"] },
   { path: "/admin/kitchen", title: "Màn hình bếp", requireText: ["Chờ chế biến", "chờ cung ứng"] },
