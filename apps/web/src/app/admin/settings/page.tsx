@@ -3,14 +3,15 @@ import { requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { hoursAgo, isoFromVnDate, vnTodayIso } from "@/lib/store-settings";
+import { BUSINESS_TYPES } from "@/lib/business-types";
 import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-const tabs: SettingsTab[] = ["store", "branches", "sales", "payment", "loyalty", "print", "einvoice", "messaging", "surcharges", "channels", "users", "period-lock", "audit"];
+const tabs: SettingsTab[] = ["store", "business-type", "branches", "sales", "payment", "loyalty", "print", "einvoice", "messaging", "surcharges", "channels", "users", "period-lock", "audit"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireAdminPageUser("settings:read", "/admin/settings");
+  const currentUser = await requireAdminPageUser("settings:read", "/admin/settings");
   const params = await searchParams;
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) || "";
   const tab = tabs.find((item) => item === first(params.tab)) || "store";
@@ -52,7 +53,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         loyaltyPointValue: setting.loyaltyPointValue,
         returnDays: setting.returnDays,
         allowOrderOutOfStock: setting.allowOrderOutOfStock,
+        businessType: setting.businessType,
       }}
+      businessTypes={BUSINESS_TYPES}
+      canEditBusinessType={currentUser.role === "ADMIN"}
     />
   );
 }

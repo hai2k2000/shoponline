@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { CatalogMetaClient } from "./CatalogMetaClient";
 
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 /** Thương hiệu và thuộc tính chuẩn (Màu, Size, Chất liệu) cho hàng thời trang. */
 export default async function CatalogMetaPage() {
   const user = await requireAdminPageUser("products:read", "/admin/products/attributes");
+  await requireAdminPageFeature("variants");
   const [brands, attributes, brandCounts] = await Promise.all([
     prisma.brand.findMany({ orderBy: [{ status: "asc" }, { name: "asc" }] }),
     prisma.productAttribute.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }] }),

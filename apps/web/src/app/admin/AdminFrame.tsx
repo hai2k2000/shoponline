@@ -4,9 +4,10 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { PackageCheck, Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, SlidersHorizontal, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
+import { hasFeature, type FeatureKey } from "@/lib/business-types";
 
 type AdminUser = { name: string; email: string; role: string } | null;
-type NavItem = { label: string; href: string; icon: ComponentType<{ className?: string }>; permission: AdminPagePermission };
+type NavItem = { label: string; href: string; icon: ComponentType<{ className?: string }>; permission: AdminPagePermission; feature?: FeatureKey };
 type NavGroup = { label: string; items: NavItem[] };
 
 const navGroups: NavGroup[] = [
@@ -15,11 +16,11 @@ const navGroups: NavGroup[] = [
     label: "Bán hàng",
     items: [
       { label: "Thu ngân", href: "/admin/pos", icon: Store, permission: "orders:read" },
-      { label: "Thu ngân phòng bàn", href: "/admin/pos/tables", icon: UtensilsCrossed, permission: "orders:read" },
-      { label: "Màn hình bếp", href: "/admin/kitchen", icon: ChefHat, permission: "orders:read" },
-      { label: "Phòng bàn", href: "/admin/tables", icon: Armchair, permission: "orders:read" },
-      { label: "Đặt bàn", href: "/admin/reservations", icon: CalendarClock, permission: "orders:read" },
-      { label: "Đặt hàng", href: "/admin/customer-orders", icon: PackageCheck, permission: "orders:read" },
+      { label: "Thu ngân phòng bàn", href: "/admin/pos/tables", icon: UtensilsCrossed, permission: "orders:read", feature: "tables" },
+      { label: "Màn hình bếp", href: "/admin/kitchen", icon: ChefHat, permission: "orders:read", feature: "kitchen" },
+      { label: "Phòng bàn", href: "/admin/tables", icon: Armchair, permission: "orders:read", feature: "tables" },
+      { label: "Đặt bàn", href: "/admin/reservations", icon: CalendarClock, permission: "orders:read", feature: "reservations" },
+      { label: "Đặt hàng", href: "/admin/customer-orders", icon: PackageCheck, permission: "orders:read", feature: "customerOrders" },
       { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
       { label: "Vận chuyển", href: "/admin/shipments", icon: Truck, permission: "shipments:read" },
       { label: "Đối tác giao hàng", href: "/admin/shipments/partners", icon: Truck, permission: "shipments:read" },
@@ -33,9 +34,9 @@ const navGroups: NavGroup[] = [
     items: [
       { label: "Sản phẩm", href: "/admin/products", icon: Package, permission: "products:read" },
       { label: "Danh mục", href: "/admin/categories", icon: Boxes, permission: "categories:read" },
-      { label: "Thuộc tính, thương hiệu", href: "/admin/products/attributes", icon: Tags, permission: "products:read" },
+      { label: "Thuộc tính, thương hiệu", href: "/admin/products/attributes", icon: Tags, permission: "products:read", feature: "variants" },
       { label: "Bảng giá", href: "/admin/price-books", icon: Tags, permission: "products:read" },
-      { label: "Ghi chú món", href: "/admin/dish-options", icon: ListChecks, permission: "products:read" },
+      { label: "Ghi chú món", href: "/admin/dish-options", icon: ListChecks, permission: "products:read", feature: "dishOptions" },
       { label: "Kho hàng", href: "/admin/inventory", icon: Boxes, permission: "inventory:read" },
       { label: "Kiểm kho", href: "/admin/stocktakes", icon: ClipboardCheck, permission: "inventory:read" },
       { label: "Chuyển hàng", href: "/admin/stock-transfers", icon: ArrowLeftRight, permission: "inventory:read" },
@@ -43,7 +44,7 @@ const navGroups: NavGroup[] = [
       { label: "Trả hàng nhập", href: "/admin/supplier-returns", icon: Undo2, permission: "purchases:read" },
       { label: "Xuất hủy", href: "/admin/write-offs", icon: PackageX, permission: "inventory:read" },
       { label: "Xuất dùng nội bộ", href: "/admin/internal-uses", icon: PackageMinus, permission: "inventory:read" },
-      { label: "Sản xuất", href: "/admin/productions", icon: Factory, permission: "inventory:read" },
+      { label: "Sản xuất", href: "/admin/productions", icon: Factory, permission: "inventory:read", feature: "productions" },
     ],
   },
   {
@@ -71,7 +72,7 @@ const navGroups: NavGroup[] = [
       { label: "Báo cáo kênh bán", href: "/admin/reports/channels", icon: Store, permission: "reports:read" },
       { label: "Báo cáo khuyến mại", href: "/admin/reports/promotions", icon: BarChart3, permission: "reports:read" },
       { label: "Báo cáo giao hàng", href: "/admin/reports/shipping", icon: Truck, permission: "shipments:read" },
-      { label: "Báo cáo hủy món", href: "/admin/reports/cancelled-dishes", icon: Ban, permission: "reports:read" },
+      { label: "Báo cáo hủy món", href: "/admin/reports/cancelled-dishes", icon: Ban, permission: "reports:read", feature: "kitchen" },
       { label: "Báo cáo khách hàng", href: "/admin/reports/customers", icon: Users, permission: "reports:read" },
       { label: "Báo cáo nhà cung cấp", href: "/admin/reports/suppliers", icon: Truck, permission: "reports:read" },
       { label: "Báo cáo tài chính", href: "/admin/reports/finance", icon: WalletCards, permission: "reports:read" },
@@ -106,12 +107,12 @@ const activeNavClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 
 
 type BranchState = { currentId: string | null; options: Array<{ id: string; name: string }> } | null;
 
-export function AdminFrame({ user, branch, children }: { user: AdminUser; branch?: BranchState; children: ReactNode }) {
+export function AdminFrame({ user, branch, businessType, children }: { user: AdminUser; branch?: BranchState; businessType?: string | null; children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === "/admin/login") return <>{children}</>;
 
   const visibleGroups = navGroups
-    .map((group) => ({ ...group, items: group.items.filter((item) => canReadAdminPage(user?.role, item.permission)) }))
+    .map((group) => ({ ...group, items: group.items.filter((item) => canReadAdminPage(user?.role, item.permission) && (!item.feature || hasFeature(businessType, item.feature))) }))
     .filter((group) => group.items.length > 0);
   // Highlight only the most specific matching item (e.g. "Báo cáo cuối ngày" rather than "Báo cáo").
   const activeHref = navGroups

@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { TablesClient } from "./TablesClient";
@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 export default async function TablesPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/tables");
+  await requireAdminPageFeature("tables");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
   const [areas, tables, setting] = await Promise.all([

@@ -1,3 +1,4 @@
+import { assertAdminFeature } from "@/lib/admin-feature";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
@@ -19,6 +20,7 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "settings:write", schema,
     async (input, user) => {
+      if (input.action === "rotateQr" || input.action === "setQrOrdering") await assertAdminFeature("qrOrdering");
       const branchId = (await currentBranch(user)).current?.id ?? null;
       return prisma.$transaction(async (tx) => {
         switch (input.action) {
@@ -31,5 +33,5 @@ export async function POST(request: NextRequest) {
         }
       });
     },
-    { forbidden: "Bạn không có quyền thiết lập phòng bàn.", invalid: "Dữ liệu phòng bàn không hợp lệ.", duplicate: "Tên bị trùng.", failed: "Không thể lưu phòng bàn." });
+    { forbidden: "Bạn không có quyền thiết lập phòng bàn.", invalid: "Dữ liệu phòng bàn không hợp lệ.", duplicate: "Tên bị trùng.", failed: "Không thể lưu phòng bàn.", feature: "tables" });
 }

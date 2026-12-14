@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { SESSION_COOKIE } from "@/lib/session";
 import { ProductsClient } from "./ProductsClient";
 import { orderedQuantities } from "@/server/services/customer-order-service";
+import { hasFeature } from "@/lib/business-types";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
   const cookieStore = await cookies();
   const params = await searchParams;
   const sessionToken = cookieStore.get(SESSION_COOKIE)?.value || "";
-  const [rows, categories, brands, attributes, ordered] = await Promise.all([
+  const [rows, categories, brands, attributes, ordered, setting] = await Promise.all([
     prisma.product.findMany({
       orderBy: [{ updatedAt: "desc" }],
       include: {
@@ -34,6 +35,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     prisma.brand.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     prisma.productAttribute.findMany({ orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { name: true, values: true } }),
     orderedQuantities(prisma),
+    prisma.storeSetting.findUnique({ where: { id: "default" }, select: { businessType: true } }),
   ]);
 
   return (
@@ -45,6 +47,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       categories={categories}
       brands={brands}
       attributes={attributes}
+      variantsEnabled={hasFeature(setting?.businessType, "variants")}
+      barcodeLabelsEnabled={hasFeature(setting?.businessType, "barcodeLabels")}
+      productionsEnabled={hasFeature(setting?.businessType, "productions")}
       rows={rows.map((row) => ({
         id: row.id,
         name: row.name,

@@ -17,5 +17,5 @@ export async function POST(request: NextRequest) {
       await prisma.$transaction((tx) => saveRecipe(tx, input.productId, input, user.id));
       return { ok: true };
     },
-    { forbidden: "Bạn không có quyền sửa hàng hóa.", invalid: "Định lượng không hợp lệ (số lượng là số nguyên theo đơn vị cơ bản của nguyên liệu).", failed: "Không thể lưu định lượng." });
+    { forbidden: "Bạn không có quyền sửa hàng hóa.", invalid: "Định lượng không hợp lệ (số lượng là số nguyên theo đơn vị cơ bản của nguyên liệu).", failed: "Không thể lưu định lượng.", feature: "productions" });
 }

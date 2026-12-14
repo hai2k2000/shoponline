@@ -1345,3 +1345,10 @@
 - Rà và sửa toàn bộ chuỗi tiếng Việt bị lỗi mã hóa trong các file Phần 7; không sửa `memory-bank/decisionLog.md` theo yêu cầu.
 - Đã chạy `npx prisma generate`, `npx tsc --noEmit -p .`, `npx eslint .`, `npm run build` trong `apps/web`; khởi động `next start -p 3099` và chạy `node scripts/smoke-sales-channels.cjs` trên PostgreSQL local: **29 PASS, 0 FAIL**.
 - Không commit/push, không sửa `.env`, không gọi API ngoài.
+
+## 2026-12-14 Bộ mẫu chia gói theo ngành
+
+- Registry duy nhất `src/lib/business-types.ts`: FNB (phòng bàn, bếp, đặt bàn, tùy chọn món, QR, sản xuất/định lượng), GROCERY (tem mã vạch, đặt hàng), FASHION (biến thể/thương hiệu, tem mã vạch, đặt hàng). Lõi và đa kênh luôn bật. Thêm ngành = thêm một mục registry; code chỉ gọi `hasFeature`.
+- `StoreSetting.businessType` (chuỗi, nullable; null = tất cả tính năng như cũ), migration `20261209000016_business_type` chỉ ADD COLUMN; seed nhận `SEED_BUSINESS_TYPE`.
+- Gắn feature vào menu, page guard (`requireAdminPageFeature` → về dashboard), API guard (403 "Tính năng không bật cho ngành này"); ẩn lối vào ở thu ngân và form sản phẩm. Thiết lập có ô "Ngành kinh doanh", chỉ ADMIN lưu, ghi ActivityLog.
+- Đã kiểm: tsc, eslint, build; `smoke-business-types.ts` 83 kiểm tra; `smoke-business-types.cjs` 101 kiểm tra (tự bật server 3099, khôi phục businessType); smoke đầy đủ 19/19; đa kênh 29/29; COD 52/52. Chưa kiểm giao diện bằng trình duyệt.

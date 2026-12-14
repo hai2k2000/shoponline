@@ -1,3 +1,4 @@
+import { assertAdminFeature } from "@/lib/admin-feature";
 import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
@@ -34,6 +35,8 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "orders:write", schema,
     async (input, user) => {
+      if (input.action === "sendKitchen" || input.action === "soldOut") await assertAdminFeature("kitchen");
+      if ((input.action === "open" || input.action === "addItems") && input.items.some((item) => item.optionIds.length)) await assertAdminFeature("dishOptions");
       const branchId = input.action === "pay" ? (await currentBranch(user)).current?.id ?? null : null;
       return prisma.$transaction(async (tx) => {
         switch (input.action) {
@@ -56,5 +59,5 @@ export async function POST(request: NextRequest) {
         }
       }, { timeout: 30_000 });
     },
-    { forbidden: "Bạn không có quyền bán hàng.", invalid: "Dữ liệu gọi món không hợp lệ.", duplicate: "Mã phiếu bị trùng, vui lòng thử lại.", failed: "Không thể lưu phiếu gọi món." });
+    { forbidden: "Bạn không có quyền bán hàng.", invalid: "Dữ liệu gọi món không hợp lệ.", duplicate: "Mã phiếu bị trùng, vui lòng thử lại.", failed: "Không thể lưu phiếu gọi món.", feature: "tables" });
 }

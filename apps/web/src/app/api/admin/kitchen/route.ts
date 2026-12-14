@@ -19,5 +19,5 @@ export async function POST(request: NextRequest) {
       if (input.action === "soldOut") return setProductsSoldOut(tx, input.productIds, input.soldOut, user.id);
       return setKitchenStatus(tx, input.itemIds, input.status, user.id);
     }),
-    { forbidden: "Bạn không có quyền cập nhật bếp.", invalid: "Dữ liệu không hợp lệ.", failed: "Không thể cập nhật món." });
+    { forbidden: "Bạn không có quyền cập nhật bếp.", invalid: "Dữ liệu không hợp lệ.", failed: "Không thể cập nhật món.", feature: "kitchen" });
 }

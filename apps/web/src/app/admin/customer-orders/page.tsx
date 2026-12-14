@@ -1,4 +1,4 @@
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { prisma } from "@/lib/prisma";
 import { CustomerOrdersClient } from "./CustomerOrdersClient";
 
@@ -6,6 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function CustomerOrdersPage() {
   await requireAdminPageUser("orders:read", "/admin/customer-orders");
+  await requireAdminPageFeature("customerOrders");
   const rows = await prisma.customerOrder.findMany({
     orderBy: { createdAt: "desc" },
     take: 1000,

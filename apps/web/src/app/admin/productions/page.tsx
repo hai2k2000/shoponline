@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { branchQuantityOf, defaultBranchId } from "@/server/services/inventory-service";
@@ -9,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 export default async function ProductionsPage() {
   const user = await requireAdminPageUser("inventory:read", "/admin/productions");
+  await requireAdminPageFeature("productions");
   const [{ current }, defaultId] = await Promise.all([currentBranch(user), defaultBranchId(prisma)]);
   const branchId = current?.id ?? defaultId;
   const [docs, products] = await Promise.all([

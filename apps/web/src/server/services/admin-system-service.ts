@@ -26,6 +26,7 @@ export async function createCustomerTimeline(tx: Prisma.TransactionClient, input
 }
 
 const storeSettingChangeFields: Record<string, string> = {
+  businessType: "Ngành kinh doanh",
   storeName: "Tên cửa hàng",
   logo: "Logo",
   phone: "Số điện thoại",
@@ -46,6 +47,7 @@ const storeSettingChangeFields: Record<string, string> = {
 };
 
 export type StoreSettingInput = Partial<{
+  businessType: string | null;
   storeName: string;
   logo: string | null;
   phone: string | null;

@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { activeSurcharges } from "@/server/services/surcharge-service";
@@ -17,6 +17,7 @@ function reservationWindow() {
 
 export default async function TablePosPage() {
   const user = await requireAdminPageUser("orders:read", "/admin/pos/tables");
+  await requireAdminPageFeature("tables");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
   const [areas, tables, products] = await Promise.all([

@@ -1,3 +1,4 @@
+import { assertAdminFeature } from "@/lib/admin-feature";
 import type { NextRequest } from "next/server";
 import { handleAdminJson } from "@/lib/admin-json";
 import { AdminFormError } from "@/lib/admin-form";
@@ -11,6 +12,8 @@ import { currentShift } from "@/server/services/staff-service";
 
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "orders:write", previewPromotionsSchema, async (input, user) => {
+    if (input.customerOrderId) await assertAdminFeature("customerOrders");
+    if (input.items.some((item) => item.optionIds?.length)) await assertAdminFeature("dishOptions");
     const branches = await currentBranch(user);
     if (input.branchId && !branches.branches.some(b => b.id === input.branchId)) throw new AdminFormError("BUSINESS_RULE_ERROR", "Chi nhánh không hợp lệ.");
     return prisma.$transaction(async tx => {

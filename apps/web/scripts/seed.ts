@@ -58,8 +58,8 @@ async function main() {
 
   await prisma.storeSetting.upsert({
     where: { id: "default" },
-    update: {},
-    create: { id: "default", storeName: "ShopOnline", email: "admin@shoponline.local", shippingFee: 30000 },
+    update: process.env.SEED_BUSINESS_TYPE === undefined ? {} : { businessType: process.env.SEED_BUSINESS_TYPE.trim() || null },
+    create: { id: "default", storeName: "ShopOnline", email: "admin@shoponline.local", shippingFee: 30000, businessType: process.env.SEED_BUSINESS_TYPE?.trim() || null },
   });
 
   await prisma.activityLog.create({

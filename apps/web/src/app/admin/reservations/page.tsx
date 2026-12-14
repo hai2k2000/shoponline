@@ -1,5 +1,5 @@
 import { hasPermission } from "@/lib/admin-api";
-import { requireAdminPageUser } from "@/lib/admin-page";
+import { requireAdminPageFeature, requireAdminPageUser } from "@/lib/admin-page";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { vnDateFromIso, vnTodayIso } from "@/lib/store-settings";
@@ -13,6 +13,7 @@ const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 /** Lễ tân: đặt bàn theo ngày. */
 export default async function ReservationsPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const user = await requireAdminPageUser("orders:read", "/admin/reservations");
+  await requireAdminPageFeature("reservations");
   const params = await searchParams;
   const today = vnTodayIso();
   const date = isoDate.test(params.date || "") ? params.date! : today;

@@ -4,11 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { redirectTo, redirectWithAdminError, requireAdminFormUser } from "@/lib/admin-api";
 import { VIETQR_BANKS, vnDateFromIso } from "@/lib/store-settings";
 import { updateStoreSetting, type StoreSettingInput } from "@/server/services/admin-system-service";
+import { BUSINESS_TYPES } from "@/lib/business-types";
 
 function text(formData: FormData, key: string) { return String(formData.get(key) || "").trim(); }
 function money(formData: FormData, key: string) { return Math.max(0, Number(formData.get(key) || 0) || 0); }
 
-const sections = ["store", "sales", "payment", "loyalty", "period-lock"] as const;
+const sections = ["store", "sales", "payment", "loyalty", "period-lock", "business-type"] as const;
 type Section = (typeof sections)[number];
 
 const sectionDescriptions: Record<Section, string> = {
@@ -17,6 +18,7 @@ const sectionDescriptions: Record<Section, string> = {
   payment: "Cập nhật thiết lập thanh toán mã QR",
   loyalty: "Cập nhật thiết lập tích điểm",
   "period-lock": "Cập nhật khóa sổ",
+  "business-type": "Cập nhật ngành kinh doanh",
 };
 
 export async function POST(request: NextRequest) {
@@ -27,6 +29,7 @@ export async function POST(request: NextRequest) {
   try {
     const { user, response } = await requireAdminFormUser(request, formData, "settings:write", "/admin/settings");
     if (!user) return response;
+    if (section === "business-type" && user.role !== "ADMIN") throw new AdminFormError("BUSINESS_RULE_ERROR", "Chỉ ADMIN được đổi ngành kinh doanh.");
     const data = section ? sectionData(section, formData) : legacyData(formData);
     await prisma.$transaction((tx) => updateStoreSetting(tx, data, user.id, section ? sectionDescriptions[section] : undefined));
     return redirectTo(request, `${backPath}${backPath.includes("?") ? "&" : "?"}saved=1`);
@@ -75,6 +78,11 @@ function sectionData(section: Section, formData: FormData): StoreSettingInput {
       const periodLockDate = /^\d{4}-\d{2}-\d{2}$/.test(dateValue) ? vnDateFromIso(dateValue) : null;
       if (enabled && periodLockDate && periodLockDate > new Date()) throw new AdminFormError("VALIDATION_ERROR", "Ngày khóa sổ không được ở tương lai.");
       return { periodLockEnabled: enabled, periodLockDate: enabled ? periodLockDate : null };
+    }
+    case "business-type": {
+      const value = text(formData, "businessType");
+      if (value && !Object.hasOwn(BUSINESS_TYPES, value)) throw new AdminFormError("VALIDATION_ERROR", "Ngành kinh doanh không hợp lệ.");
+      return { businessType: value || null };
     }
   }
 }

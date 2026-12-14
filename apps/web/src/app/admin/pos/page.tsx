@@ -9,6 +9,7 @@ import { optionGroupsByProduct } from "@/server/services/dish-option-service";
 import { processedAvailable, UNTRACKED_STOCK } from "@/server/services/recipe-service";
 import { currentShift } from "@/server/services/staff-service";
 import { PosClient } from "./PosClient";
+import { hasFeature } from "@/lib/business-types";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   return (
     <PosClient
       deliveryPartners={await prisma.deliveryPartner.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true }, orderBy: { name: "asc" } })}
+      customerOrdersEnabled={hasFeature(setting?.businessType, "customerOrders")}
+      dishOptionsEnabled={hasFeature(setting?.businessType, "dishOptions")}
       surcharges={await activeSurcharges(prisma)}
       cashier={user.name || user.email}
       initialOrderId={initialOrderId}

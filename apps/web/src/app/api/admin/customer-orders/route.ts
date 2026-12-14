@@ -3,6 +3,7 @@ import { z } from "zod";
 import { hasPermission } from "@/lib/admin-api";
 import { handleAdminJson } from "@/lib/admin-json";
 import { getCurrentUser } from "@/lib/auth";
+import { adminFeatureResponse } from "@/lib/admin-feature";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { addDeposit, cancelCustomerOrder, createCustomerOrder, mergeCustomerOrders, topUpReservations } from "@/server/services/customer-order-service";
@@ -33,6 +34,8 @@ const schema = z.discriminatedUnion("action", [
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !hasPermission(user, "orders:write")) return NextResponse.json({ error: "Bạn không có quyền xem đơn đặt hàng." }, { status: 403 });
+  const featureResponse = await adminFeatureResponse("customerOrders");
+  if (featureResponse) return featureResponse;
   const params = request.nextUrl.searchParams;
   const one = (params.get("id") || "").slice(0, 64);
   const q = (params.get("q") || "").trim().slice(0, 60);
@@ -76,5 +79,5 @@ export async function POST(request: NextRequest) {
     if (input.action === "cancel") return prisma.$transaction((tx) => cancelCustomerOrder(tx, input.id, input.reason, input.deposit, user.id));
     if (input.action === "merge") return prisma.$transaction((tx) => mergeCustomerOrders(tx, input.ids, user.id));
     return prisma.$transaction((tx) => topUpReservations(tx, input.id, user.id));
-  }, { forbidden: "Bạn không có quyền xử lý đơn đặt hàng.", invalid: "Dữ liệu đơn đặt hàng không hợp lệ.", failed: "Không thể xử lý đơn đặt hàng." });
+  }, { forbidden: "Bạn không có quyền xử lý đơn đặt hàng.", invalid: "Dữ liệu đơn đặt hàng không hợp lệ.", failed: "Không thể xử lý đơn đặt hàng.", feature: "customerOrders" });
 }
