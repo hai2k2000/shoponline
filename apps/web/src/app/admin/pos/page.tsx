@@ -24,7 +24,8 @@ export default async function PosPage({ searchParams }: { searchParams: Promise<
   const saleBranchId = shift?.branchId ?? current?.id ?? defaultId;
   const [products, customers, setting, priceBooks] = await Promise.all([
     prisma.product.findMany({
-      where: { status: { in: ["ACTIVE", "HIDDEN"] } },
+      // Hàng dịch vụ ghi tiền phòng (ROOM-…) chỉ dùng khi trả phòng ở Lễ tân.
+      where: { status: { in: ["ACTIVE", "HIDDEN"] }, NOT: { sku: { startsWith: "ROOM-" } } },
       orderBy: { name: "asc" },
       select: { id: true, name: true, sku: true, barcode: true, soldByWeight: true, scaleCode: true, salePrice: true, promotionPrice: true, thumbnail: true, unit: true, units: { orderBy: { conversion: "asc" }, select: { id: true, name: true, conversion: true, salePrice: true, sku: true } }, category: { select: { id: true, name: true } }, inventory: { select: { quantity: true, reservedQuantity: true } }, branchStocks: { select: { branchId: true, quantity: true } }, productType: true, soldOutAt: true, categoryId: true, components: { select: { componentId: true, quantity: true } } },
     }),

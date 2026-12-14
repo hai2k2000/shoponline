@@ -1413,3 +1413,11 @@
 - Màn `/admin/front-desk` (menu "Lễ tân"): Sơ đồ phòng theo khu, Danh sách đặt phòng, Lịch tuần phòng × ngày; form đặt phòng hiện phòng trống theo hạng (`/api/admin/room-bookings/availability`).
 - Kiểm thử: `scripts/smoke-room-bookings.ts` 23 checks; full loop tsx fails=0, cjs đều qua, business-types.cjs 101.
 - Chưa làm (Phần 3): nhận phòng, trả phòng, hóa đơn, trừ cọc.
+
+## 2026-12-14 — Homestay Phần 3: Nhận phòng, trả phòng, hóa đơn
+
+- Bảng `RoomBookingItem` (dịch vụ, minibar trong phòng, giá chốt lúc thêm) và `RoomBooking.orderId`. Migration `20261214000021_room_checkout`.
+- `checkoutCharge` trong `room-pricing.ts`: ngày đêm / buổi tính theo lịch đặt, trả trễ quá 15 phút phụ thu theo giờ (`extraHourPrice`); theo giờ tính giờ thực ở.
+- Nhận phòng (chọn phòng lúc nhận nếu chưa xếp, chặn phòng có khách / đã được đặt), thêm / bỏ dịch vụ, trả phòng lập hóa đơn qua `createPosSale`: tiền phòng và phụ thu ghi bằng hàng dịch vụ ẩn mã `ROOM-…` (không hiện ở Thu ngân), dịch vụ trừ tồn kho; trừ cọc (thanh toán DEPOSIT), hoàn cọc dư bằng phiếu chi; phòng chuyển Chưa dọn. Lễ tân (quyền bán hàng) báo "Đã dọn" ngay trên sơ đồ.
+- Màn Lễ tân: nút Nhận phòng trong form đặt phòng, cửa sổ phòng đang ở (dịch vụ, tiền phòng, giảm giá, thanh toán, In hóa đơn).
+- Kiểm thử: `scripts/smoke-room-checkout.ts` 24 checks; full loop tsx fails=0, cjs đều qua.

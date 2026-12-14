@@ -1,7 +1,8 @@
 import type { CashFund, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
-import { estimateStay, type StayType } from "@/lib/room-pricing";
+import { checkoutCharge, estimateStay, type StayType } from "@/lib/room-pricing";
 import { createCashVoucher } from "@/server/services/cash-book-service";
+import { createPosSale, type PosPaymentMethod } from "@/server/services/pos-service";
 
 /* ------------------------------------------------------------------ */
 /* Homestay: đặt phòng, phòng trống, tiền cọc                           */
@@ -183,4 +184,132 @@ export async function closeBooking(tx: Prisma.TransactionClient, id: string, sta
   const depositText = held ? `, ${deposit === "REFUND" ? "hoàn cọc" : "khách mất cọc"} ${money(amount)}đ` : "";
   await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomBooking", entityId: id, description: `${status === "CANCELLED" ? "Hủy" : "Khách không đến"} đặt phòng ${current.code} (${current.customerName})${reason ? `: ${reason}` : ""}${depositText}`.slice(0, 1000) } });
   return { id };
+}
+
+/* ------------------------------------------------------------------ */
+/* Nhận phòng, dịch vụ trong phòng, trả phòng                            */
+/* ------------------------------------------------------------------ */
+
+/** Mã hàng dịch vụ dùng để ghi tiền phòng, phụ thu vào hóa đơn (ẩn khỏi màn thu ngân). */
+export const ROOM_PRODUCT_PREFIX = "ROOM-";
+const SURCHARGE_SKU = `${ROOM_PRODUCT_PREFIX}SURCHARGE`;
+
+async function serviceProduct(tx: Prisma.TransactionClient, sku: string, name: string, unit: string) {
+  const found = await tx.product.findUnique({ where: { sku } });
+  if (found) return found.name === name && found.status !== "ARCHIVED" && found.status !== "DRAFT" ? found : tx.product.update({ where: { id: found.id }, data: { name, status: "HIDDEN" } });
+  return tx.product.create({ data: { sku, slug: sku.toLowerCase(), name, unit, productType: "SERVICE", status: "HIDDEN", salePrice: 0, costPrice: 0 } });
+}
+
+const roomTypePrices = (type: { standardAdults: number; standardChildren: number; priceNight: Prisma.Decimal; priceSession: Prisma.Decimal; priceHour: Prisma.Decimal; extraAdultPrice: Prisma.Decimal; extraChildPrice: Prisma.Decimal; extraHourPrice: Prisma.Decimal }) => ({
+  standardAdults: type.standardAdults, standardChildren: type.standardChildren,
+  priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
+  extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice), extraHourPrice: Number(type.extraHourPrice),
+});
+
+/** Nhận phòng: cần đã xếp phòng (hoặc chọn phòng lúc nhận), phòng không có khách khác đang ở hay đặt chồng giờ. */
+export async function checkInBooking(tx: Prisma.TransactionClient, id: string, roomId: string | null, userId: string) {
+  const current = await lockBooking(tx, id);
+  if (current.status !== "BOOKED") throw new AdminFormError("BUSINESS_RULE_ERROR", "Chỉ nhận phòng cho đặt phòng đang chờ nhận.");
+  const now = new Date();
+  if (current.checkOutAt <= now) throw new AdminFormError("BUSINESS_RULE_ERROR", "Đã quá giờ trả phòng đã đặt. Sửa giờ trả phòng trước khi nhận phòng.");
+  const targetId = roomId || current.roomId;
+  if (!targetId) throw new AdminFormError("VALIDATION_ERROR", "Chọn phòng cho khách trước khi nhận phòng.");
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`roomtype:${current.roomTypeId}`}))`;
+  const room = await tx.room.findUnique({ where: { id: targetId } });
+  if (!room || room.status !== "ACTIVE") throw new AdminFormError("NOT_FOUND", "Phòng không còn sử dụng.");
+  if (room.roomTypeId !== current.roomTypeId) throw new AdminFormError("VALIDATION_ERROR", "Phòng phải cùng hạng phòng đã đặt.");
+  const start = now < current.checkInAt ? now : current.checkInAt;
+  const clash = await tx.roomBooking.findFirst({
+    where: { id: { not: id }, roomId: room.id, OR: [{ status: "CHECKED_IN" }, { status: "BOOKED", checkInAt: { lt: current.checkOutAt }, checkOutAt: { gt: start } }] },
+    select: { code: true, customerName: true, status: true },
+  });
+  if (clash) throw new AdminFormError("BUSINESS_RULE_ERROR", `${room.name} ${clash.status === "CHECKED_IN" ? "đang có khách" : "đã được đặt"} (${clash.customerName}, ${clash.code}).`);
+  await tx.roomBooking.update({ where: { id }, data: { status: "CHECKED_IN", checkedInAt: now, roomId: room.id } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomBooking", entityId: id, description: `Nhận phòng ${room.name}: ${current.code} (${current.customerName})${room.cleanStatus === "DIRTY" ? ", phòng chưa dọn" : ""}` } });
+  return { id, roomName: room.name, dirty: room.cleanStatus === "DIRTY" };
+}
+
+async function stayingBooking(tx: Prisma.TransactionClient, id: string) {
+  const current = await lockBooking(tx, id);
+  if (current.status !== "CHECKED_IN") throw new AdminFormError("BUSINESS_RULE_ERROR", "Chỉ thêm dịch vụ cho phòng đang có khách ở.");
+  return current;
+}
+
+/** Thêm dịch vụ / minibar vào phòng đang ở. Giá chốt lúc thêm; cùng hàng, cùng đơn vị thì cộng dồn. */
+export async function addStayItem(tx: Prisma.TransactionClient, bookingId: string, input: { productId: string; unitId: string | null; quantity: number }, userId: string) {
+  const booking = await stayingBooking(tx, bookingId);
+  if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 1000) throw new AdminFormError("VALIDATION_ERROR", "Số lượng không hợp lệ.");
+  const product = await tx.product.findUnique({ where: { id: input.productId }, include: { units: true } });
+  if (!product || product.status === "ARCHIVED" || product.status === "DRAFT" || product.sku.startsWith(ROOM_PRODUCT_PREFIX)) throw new AdminFormError("BUSINESS_RULE_ERROR", "Hàng hóa không còn kinh doanh.");
+  const unit = input.unitId ? product.units.find((item) => item.id === input.unitId) : null;
+  if (input.unitId && !unit) throw new AdminFormError("BUSINESS_RULE_ERROR", `Đơn vị tính của ${product.name} không còn tồn tại.`);
+  const price = unit ? Number(unit.salePrice) : Number(product.promotionPrice || product.salePrice);
+  const same = await tx.roomBookingItem.findFirst({ where: { bookingId, productId: product.id, unitId: unit?.id ?? null, price } });
+  const item = same
+    ? await tx.roomBookingItem.update({ where: { id: same.id }, data: { quantity: same.quantity + input.quantity } })
+    : await tx.roomBookingItem.create({ data: { bookingId, productId: product.id, productName: product.name, unitId: unit?.id ?? null, unitName: unit?.name || product.unit, quantity: input.quantity, price, createdById: userId } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomBooking", entityId: bookingId, description: `Thêm ${input.quantity} ${item.unitName} ${product.name} vào ${booking.code} (${booking.customerName})` } });
+  return { id: item.id };
+}
+
+export async function removeStayItem(tx: Prisma.TransactionClient, itemId: string, userId: string) {
+  const item = await tx.roomBookingItem.findUnique({ where: { id: itemId } });
+  if (!item) throw new AdminFormError("NOT_FOUND", "Không tìm thấy dịch vụ.");
+  const booking = await stayingBooking(tx, item.bookingId);
+  await tx.roomBookingItem.delete({ where: { id: itemId } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomBooking", entityId: booking.id, description: `Bỏ ${item.quantity} ${item.unitName} ${item.productName} khỏi ${booking.code} (${booking.customerName})` } });
+  return { id: itemId };
+}
+
+export type CheckoutInput = { paymentMethod: PosPaymentMethod; discount: number; amountPaid: number | null; cashReceived: number | null; reference: string | null; branchId: string | null };
+
+/**
+ * Trả phòng: lập hóa đơn (tiền phòng, phụ thu quá giờ / thêm người, dịch vụ), trừ cọc đang giữ (hoàn phần dư),
+ * phòng chuyển sang Chưa dọn.
+ */
+export async function checkOutBooking(tx: Prisma.TransactionClient, id: string, input: CheckoutInput, userId: string) {
+  const booking = await stayingBooking(tx, id);
+  const [type, room, items] = await Promise.all([
+    tx.roomType.findUniqueOrThrow({ where: { id: booking.roomTypeId } }),
+    booking.roomId ? tx.room.findUnique({ where: { id: booking.roomId } }) : null,
+    tx.roomBookingItem.findMany({ where: { bookingId: id }, orderBy: { createdAt: "asc" } }),
+  ]);
+  const now = new Date();
+  const charge = checkoutCharge(roomTypePrices(type), booking, now);
+  const roomProduct = await serviceProduct(tx, `${ROOM_PRODUCT_PREFIX}${type.id}`, `Tiền phòng ${type.name}`, "Lượt");
+  const lines: Array<{ productId: string; unitId?: string | null; quantity: number; price: number; note: string | null }> = [
+    { productId: roomProduct.id, quantity: 1, price: charge.base, note: `${room?.name || type.name}: ${charge.units} ${charge.unitLabel} × ${money(charge.unitPrice)}` },
+  ];
+  const surcharge = charge.extra + charge.lateFee;
+  if (surcharge > 0) {
+    const product = await serviceProduct(tx, SURCHARGE_SKU, "Phụ thu lưu trú", "Lần");
+    const parts = [charge.lateHours ? `quá giờ ${charge.lateHours} giờ ${money(charge.lateFee)}` : "", charge.extra ? `thêm người ${money(charge.extra)}` : ""].filter(Boolean);
+    lines.push({ productId: product.id, quantity: 1, price: surcharge, note: `Phụ thu ${parts.join(", ")}` });
+  }
+  for (const item of items) lines.push({ productId: item.productId, unitId: item.unitId, quantity: item.quantity, price: Number(item.price), note: null });
+  const deposit = booking.depositStatus === "HELD" ? Number(booking.depositAmount) : 0;
+  const sale = await createPosSale(tx, {
+    items: lines,
+    prepaid: deposit,
+    prepaidNote: `Trừ tiền cọc đặt phòng ${booking.code}`,
+    customerId: booking.customerId,
+    surchargeIds: [],
+    discount: input.discount,
+    paymentMethod: input.paymentMethod,
+    amountPaid: input.amountPaid,
+    cashReceived: input.cashReceived,
+    reference: input.reference,
+    note: `${room?.name || type.name} (${booking.code}) · ${booking.customerName}`,
+    branchId: input.branchId,
+    fixedBranchId: booking.branchId,
+  }, userId);
+  let depositRefund = 0;
+  if (deposit > 0) {
+    depositRefund = Math.max(0, deposit - sale.prepaid);
+    if (depositRefund > 0) await createCashVoucher(tx, { type: "PAYMENT", fund: booking.depositFund || "CASH", category: ROOM_DEPOSIT_REFUND_CATEGORY, amount: depositRefund, partnerName: booking.customerName, note: `Hoàn phần cọc dư đặt phòng ${booking.code} (đơn ${sale.orderCode})`, occurredAt: null }, userId, { customerId: booking.customerId, branchId: booking.branchId });
+  }
+  await tx.roomBooking.update({ where: { id }, data: { status: "CHECKED_OUT", checkedOutAt: now, orderId: sale.orderId, ...(deposit > 0 ? { depositStatus: "APPLIED", depositSettledAt: now } : {}) } });
+  if (room) await tx.room.update({ where: { id: room.id }, data: { cleanStatus: "DIRTY" } });
+  await tx.activityLog.create({ data: { userId, action: "UPDATE", entityType: "RoomBooking", entityId: id, description: `Trả phòng ${room?.name || ""} ${booking.code} (${booking.customerName}) bằng đơn ${sale.orderCode}: ${money(sale.total)}đ${deposit ? `, trừ cọc ${money(sale.prepaid)}đ` : ""}${depositRefund ? `, hoàn cọc dư ${money(depositRefund)}đ` : ""}`.slice(0, 1000) } });
+  return { orderId: sale.orderId, orderCode: sale.orderCode, total: sale.total, prepaid: sale.prepaid, paid: sale.paid, debt: sale.debt, change: sale.change, depositRefund, charge };
 }
