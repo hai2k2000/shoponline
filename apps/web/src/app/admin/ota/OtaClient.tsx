@@ -5,7 +5,7 @@ import { useState } from "react";
 import { DownloadCloud, PlugZap, RefreshCw, Settings2, UploadCloud } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, inputClass, ModalShell, PageHeader, SelectField, StatusBadge, type Tone } from "@/components/admin/ui";
 
-type Channel = { code: string; name: string; saved: boolean; enabled: boolean; provider: string; propertyId: string; savedSecrets: string[]; maps: Array<{ roomTypeId: string; otaRoomCode: string }>; lastPulledAt: string | null; lastPushedAt: string | null };
+type Channel = { code: string; name: string; saved: boolean; enabled: boolean; provider: string; propertyId: string; savedSecrets: string[]; maps: Array<{ roomTypeId: string; otaRoomCode: string }>; autoSync: boolean; syncMinutes: number; lastPulledAt: string | null; lastPushedAt: string | null };
 type Reservation = { id: string; channel: string; otaCode: string; status: string; error: string | null; guestName: string; checkIn: string; checkOut: string; otaRoomCode: string; amount: number; bookingCode: string | null; bookingStatus: string | null; updatedAt: string };
 type Log = { id: string; channel: string; action: string; status: string; message: string; createdAt: string };
 type RoomType = { id: string; name: string; code: string };
@@ -51,7 +51,7 @@ export function OtaClient({ channels, types, reservations, logs, canWrite }: { c
       <DataPanel>
         <table className="w-full min-w-[960px] text-left text-sm">
           <thead className="bg-slate-100 text-slate-600">
-            <tr><th className="px-4 py-3 font-semibold">Kênh</th><th className="px-4 py-3 font-semibold">Kết nối</th><th className="px-4 py-3 font-semibold">Hạng phòng ghép</th><th className="px-4 py-3 font-semibold">Đồng bộ gần nhất</th><th className="px-4 py-3 text-right font-semibold">Thao tác</th></tr>
+            <tr><th className="px-4 py-3 font-semibold">Kênh</th><th className="px-4 py-3 font-semibold">Kết nối</th><th className="px-4 py-3 font-semibold">Hạng phòng ghép</th><th className="px-4 py-3 font-semibold">Đồng bộ</th><th className="px-4 py-3 text-right font-semibold">Thao tác</th></tr>
           </thead>
           <tbody>
             {channels.map((channel) => (
@@ -59,7 +59,7 @@ export function OtaClient({ channels, types, reservations, logs, canWrite }: { c
                 <td className="px-4 py-3"><strong>{channel.name}</strong><div className="mt-1">{channel.enabled ? <StatusBadge tone="emerald">Đang bật</StatusBadge> : <StatusBadge tone="slate">{channel.saved ? "Đang tắt" : "Chưa thiết lập"}</StatusBadge>}</div></td>
                 <td className="px-4 py-3">{channel.provider === "MOCK" ? <StatusBadge tone="amber">Giả lập</StatusBadge> : <StatusBadge tone="blue">Kết nối thật</StatusBadge>}{channel.propertyId ? <p className="mt-1 text-xs text-slate-500">Mã chỗ nghỉ: {channel.propertyId}</p> : null}</td>
                 <td className="px-4 py-3">{channel.maps.length ? channel.maps.map((map) => <p key={map.roomTypeId}>{typeName.get(map.roomTypeId) || "Hạng đã ngừng"} → <code className="text-xs">{map.otaRoomCode}</code></p>) : <span className="text-slate-500">Chưa ghép</span>}</td>
-                <td className="px-4 py-3 text-xs text-slate-600"><p>Đẩy phòng trống: {time(channel.lastPushedAt)}</p><p>Lấy đặt phòng: {time(channel.lastPulledAt)}</p></td>
+                <td className="px-4 py-3 text-xs text-slate-600"><p className="mb-1">{channel.autoSync ? <StatusBadge tone="emerald">Tự động mỗi {channel.syncMinutes} phút</StatusBadge> : <StatusBadge tone="slate">Đồng bộ bằng tay</StatusBadge>}</p><p>Đẩy phòng trống: {time(channel.lastPushedAt)}</p><p>Lấy đặt phòng: {time(channel.lastPulledAt)}</p></td>
                 <td className="px-4 py-3">
                   {canWrite ? (
                     <div className="flex flex-wrap justify-end gap-2">
@@ -124,6 +124,8 @@ function ChannelModal({ channel, types, onClose, onSaved }: { channel: Channel; 
   const [enabled, setEnabled] = useState(channel.enabled);
   const [provider, setProvider] = useState(channel.provider);
   const [propertyId, setPropertyId] = useState(channel.propertyId);
+  const [autoSync, setAutoSync] = useState(channel.autoSync);
+  const [syncMinutes, setSyncMinutes] = useState(String(channel.syncMinutes));
   const [secrets, setSecrets] = useState<Record<string, string>>({});
   const [codes, setCodes] = useState<Record<string, string>>(() => Object.fromEntries(types.map((type) => [type.id, channel.maps.find((map) => map.roomTypeId === type.id)?.otaRoomCode || ""])));
   const [saving, setSaving] = useState(false);
@@ -133,9 +135,12 @@ function ChannelModal({ channel, types, onClose, onSaved }: { channel: Channel; 
     if (saving) return;
     const maps = types.map((type) => ({ roomTypeId: type.id, otaRoomCode: codes[type.id].trim() })).filter((map) => map.otaRoomCode);
     if (enabled && !maps.length) return setError("Ghép ít nhất một hạng phòng trước khi bật kênh.");
+    if (autoSync && !enabled) return setError("Bật kênh trước khi bật đồng bộ tự động.");
+    const minutes = Number(syncMinutes);
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440) return setError("Chu kỳ đồng bộ từ 5 đến 1440 phút.");
     setSaving(true);
     setError("");
-    const result = await postOta({ action: "save", code: channel.code, enabled, provider, propertyId: propertyId.trim() || null, secrets: Object.fromEntries(SECRET_FIELDS.map((field) => [field.key, field.key in secrets ? secrets[field.key] : null])), maps });
+    const result = await postOta({ action: "save", code: channel.code, enabled, provider, autoSync, syncMinutes: minutes, propertyId: propertyId.trim() || null, secrets: Object.fromEntries(SECRET_FIELDS.map((field) => [field.key, field.key in secrets ? secrets[field.key] : null])), maps });
     setSaving(false);
     if (result.error) setError(result.error);
     else onSaved();
@@ -145,6 +150,11 @@ function ChannelModal({ channel, types, onClose, onSaved }: { channel: Channel; 
     <ModalShell title={`Thiết lập ${channel.name}`} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu"}</Button></>}>
       <div className="grid gap-4 text-sm">
         <label className="inline-flex items-center gap-2 font-semibold"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />Bật kênh</label>
+        <div className="grid grid-cols-1 items-end gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_10rem]">
+          <label className="inline-flex items-center gap-2 font-semibold"><input type="checkbox" checked={autoSync} onChange={(event) => setAutoSync(event.target.checked)} />Đồng bộ tự động (lấy đặt phòng, đẩy phòng trống và giá)</label>
+          <Field label="Chu kỳ (phút)"><input className={inputClass} type="number" min={5} max={1440} value={syncMinutes} onChange={(event) => setSyncMinutes(event.target.value)} /></Field>
+          <p className="text-xs text-slate-500 sm:col-span-2">Đặt phòng thay đổi ở Lễ tân (đặt mới, sửa, hủy, trả phòng) cũng đẩy phòng trống lên kênh ngay. Đặt phòng nhận tự động ghi dưới tên người bật đồng bộ tự động.</p>
+        </div>
         <SelectField label="Kiểu kết nối" value={provider} onChange={setProvider}>{PROVIDERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</SelectField>
         {provider === "LIVE" ? <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">Kết nối thật cần tài khoản đối tác kết nối (Connectivity Partner / API) do {channel.name} cấp. Khi chưa có, mọi thao tác đồng bộ sẽ báo lỗi; dùng chế độ Giả lập để thử quy trình.</p> : null}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">

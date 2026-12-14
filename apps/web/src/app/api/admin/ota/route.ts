@@ -11,6 +11,8 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("save"), code,
     enabled: z.boolean(), provider: z.string().max(10),
     propertyId: z.string().trim().max(60).nullable().default(null),
+    autoSync: z.boolean().default(false),
+    syncMinutes: z.number().int().min(5).max(1440).default(15),
     secrets: z.object(Object.fromEntries(OTA_SECRET_FIELDS.map((field) => [field.key, z.string().max(300).nullable().default(null)])) as Record<(typeof OTA_SECRET_FIELDS)[number]["key"], z.ZodDefault<z.ZodNullable<z.ZodString>>>).default({ username: null, apiKey: null }),
     maps: z.array(z.object({ roomTypeId: z.string().min(1).max(40), otaRoomCode: z.string().trim().max(60) })).max(100).default([]),
   }),

@@ -28,6 +28,7 @@ export default async function OtaPage() {
           code, name: OTA_CHANNELS[code], saved: Boolean(row), enabled: Boolean(row?.enabled), provider: row?.provider || "MOCK", propertyId: row?.propertyId || "",
           savedSecrets: Object.entries(openSecrets(row?.secrets) || {}).filter(([, value]) => value).map(([key]) => key),
           maps: (row?.roomMaps || []).map((item) => ({ roomTypeId: item.roomTypeId, otaRoomCode: item.otaRoomCode })),
+          autoSync: Boolean(row?.autoSync), syncMinutes: row?.syncMinutes ?? 15,
           lastPulledAt: row?.lastPulledAt?.toISOString() || null, lastPushedAt: row?.lastPushedAt?.toISOString() || null,
         };
       })}

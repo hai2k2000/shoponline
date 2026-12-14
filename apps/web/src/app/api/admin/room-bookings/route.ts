@@ -1,9 +1,10 @@
-import type { NextRequest } from "next/server";
+import { after, type NextRequest } from "next/server";
 import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
 import { addStayItem, checkInBooking, checkOutBooking, closeBooking, collectBookingDeposit, removeStayItem, saveBooking } from "@/server/services/room-booking-service";
+import { pushAutoChannels } from "@/server/services/ota-service";
 import { setRoomClean } from "@/server/services/room-service";
 
 const id = z.string().min(1).max(64);
@@ -47,6 +48,8 @@ export async function POST(request: NextRequest) {
   return handleAdminJson(request, "orders:write", schema,
     async (input, user) => {
       const branchId = input.action === "save" || input.action === "checkOut" ? (await currentBranch(user)).current?.id ?? null : null;
+      // Room availability changed: push it to auto-sync OTA channels right after the response.
+      if (["save", "cancel", "noShow", "checkOut"].includes(input.action)) after(() => pushAutoChannels(prisma).catch((error) => console.error("OTA push failed", error)));
       return prisma.$transaction(async (tx): Promise<unknown> => {
         if (input.action === "save") return saveBooking(tx, { ...input, checkInAt: new Date(input.checkInAt), checkOutAt: new Date(input.checkOutAt), branchId }, user.id);
         if (input.action === "deposit") return collectBookingDeposit(tx, input.id, input.amount, input.fund, user.id);

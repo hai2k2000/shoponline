@@ -1554,6 +1554,13 @@ model OtaChannel {
   secrets      String?
   lastPulledAt DateTime?
   lastPushedAt DateTime?
+  /// Đồng bộ tự động: lấy đặt phòng và đẩy phòng trống / giá mỗi syncMinutes phút.
+  autoSync     Boolean          @default(false)
+  syncMinutes  Int              @default(15)
+  /// Người bật đồng bộ tự động; các đặt phòng nhận tự động ghi dưới tên người này.
+  autoSyncById String?
+  /// Khóa chống hai lần đồng bộ cùng lúc (giữ đến thời điểm này).
+  syncLockedUntil DateTime?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
   roomMaps     OtaRoomMap[]

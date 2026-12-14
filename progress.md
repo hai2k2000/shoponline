@@ -1446,3 +1446,11 @@
 - Màn `/admin/ota` "Kênh OTA" (quyền thiết lập, gói rooms).
 - Chưa làm: kết nối thật (cần tài khoản đối tác từng kênh), đồng bộ tự động theo lịch.
 - Kiểm thử: `scripts/smoke-ota.ts` 18 checks; full loop tsx fails=0, cjs đều qua.
+
+## 2026-12-14 — Homestay: Đồng bộ OTA tự động theo lịch
+
+- `OtaChannel`: `autoSync`, `syncMinutes` (5–1440), `autoSyncById` (đặt phòng nhận tự động ghi dưới tên người bật), `syncLockedUntil` (khóa trong DB chống chạy chồng, kể cả nhiều bản server). Migration `20261214000024_ota_auto_sync`.
+- `src/instrumentation.ts` + `instrumentation-node.ts`: bộ hẹn giờ mỗi phút trong tiến trình server gọi `autoSyncOta` (kênh đến hạn: lấy đặt phòng rồi đẩy phòng trống / giá). Tắt bằng `OTA_AUTO_SYNC=off`.
+- Lễ tân đặt / sửa / hủy / không đến / trả phòng: đẩy phòng trống ngay lên các kênh tự động (`after()`).
+- Bấm tay "Lấy đặt phòng" có đặt mới / hủy thì đẩy phòng trống luôn; bấm tay, tự động và xử lý lại dùng chung khóa nên không nhận trùng.
+- Kiểm thử: `scripts/smoke-ota-auto.ts` 14 checks (server chạy với OTA_AUTO_SYNC=off); đã chạy server thật và thấy bộ hẹn giờ tự đồng bộ Booking.com giả lập.

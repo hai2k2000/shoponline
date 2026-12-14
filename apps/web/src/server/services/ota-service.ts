@@ -13,6 +13,7 @@ export const OTA_PUSH_DAYS = 30;
 
 export type OtaChannelInput = {
   code: OtaCode; enabled: boolean; provider: string; propertyId: string | null;
+  autoSync: boolean; syncMinutes: number;
   secrets: Record<string, string | null>;
   maps: Array<{ roomTypeId: string; otaRoomCode: string }>;
 };
@@ -24,6 +25,8 @@ export async function saveOtaChannel(tx: Prisma.TransactionClient, input: OtaCha
   if (new Set(maps.map((item) => item.roomTypeId)).size !== maps.length) throw new AdminFormError("VALIDATION_ERROR", "Mỗi hạng phòng chỉ ghép một mã phòng.");
   if (maps.length && (await tx.roomType.count({ where: { id: { in: maps.map((item) => item.roomTypeId) }, status: "ACTIVE" } })) !== maps.length) throw new AdminFormError("VALIDATION_ERROR", "Có hạng phòng không còn kinh doanh.");
   if (input.enabled && !maps.length) throw new AdminFormError("VALIDATION_ERROR", "Ghép ít nhất một hạng phòng trước khi bật kênh.");
+  if (input.autoSync && !input.enabled) throw new AdminFormError("VALIDATION_ERROR", "Bật kênh trước khi bật đồng bộ tự động.");
+  if (!Number.isInteger(input.syncMinutes) || input.syncMinutes < 5 || input.syncMinutes > 1440) throw new AdminFormError("VALIDATION_ERROR", "Chu kỳ đồng bộ từ 5 đến 1440 phút.");
 
   const current = await tx.otaChannel.findUnique({ where: { code: input.code }, include: { roomMaps: true } });
   const secrets: Record<string, string> = { ...(openSecrets(current?.secrets) || {}) };
@@ -35,14 +38,19 @@ export async function saveOtaChannel(tx: Prisma.TransactionClient, input: OtaCha
     else delete secrets[field.key];
     changed.push(field.label);
   }
-  const data = { enabled: input.enabled, provider: input.provider, propertyId: input.propertyId?.trim() || null, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null };
+  const data = {
+    enabled: input.enabled, provider: input.provider, propertyId: input.propertyId?.trim() || null, secrets: Object.keys(secrets).length ? sealSecrets(secrets) : null,
+    autoSync: input.autoSync, syncMinutes: input.syncMinutes,
+    // Auto-imported bookings are recorded under whoever (re)enabled auto sync.
+    autoSyncById: input.autoSync ? (current?.autoSync ? current.autoSyncById || userId : userId) : null,
+  };
   const channel = await tx.otaChannel.upsert({ where: { code: input.code }, update: data, create: { code: input.code, name: OTA_CHANNELS[input.code], ...data } });
   // Keep maps whose code is unchanged so their createdAt (and reservation history) stays.
   const keep = new Set(maps.map((item) => `${item.roomTypeId}|${item.otaRoomCode}`));
   await tx.otaRoomMap.deleteMany({ where: { channelId: channel.id, id: { in: (current?.roomMaps || []).filter((item) => !keep.has(`${item.roomTypeId}|${item.otaRoomCode}`)).map((item) => item.id) } } });
   const existing = new Set((current?.roomMaps || []).map((item) => `${item.roomTypeId}|${item.otaRoomCode}`));
   for (const item of maps) if (!existing.has(`${item.roomTypeId}|${item.otaRoomCode}`)) await tx.otaRoomMap.create({ data: { channelId: channel.id, ...item } });
-  const parts = [input.enabled ? "bật" : "tắt", `kiểu ${input.provider}`, `${maps.length} hạng phòng ghép`, changed.length ? `đổi ${changed.join(", ").toLowerCase()}` : ""].filter(Boolean);
+  const parts = [input.enabled ? "bật" : "tắt", `kiểu ${input.provider}`, input.autoSync ? `tự động mỗi ${input.syncMinutes} phút` : "đồng bộ bằng tay", `${maps.length} hạng phòng ghép`, changed.length ? `đổi ${changed.join(", ").toLowerCase()}` : ""].filter(Boolean);
   await tx.activityLog.create({ data: { userId, action: current ? "UPDATE" : "CREATE", entityType: "OtaChannel", entityId: channel.id, description: `Thiết lập kênh OTA ${channel.name}: ${parts.join(", ")}` } });
   return { id: channel.id };
 }
@@ -95,14 +103,33 @@ export async function buildAri(db: PrismaClient, maps: Array<{ roomTypeId: strin
   return rows;
 }
 
-export async function pushOta(db: PrismaClient, code: OtaCode, userId: string) {
-  const channel = await loadChannel(db, code, true);
+type LoadedChannel = Awaited<ReturnType<typeof loadChannel>>;
+
+/** Giữ kênh trong lúc đồng bộ, để bấm tay và chạy tự động không chạy chồng nhau (nhận trùng đặt phòng). */
+const LOCK_MS = 5 * 60_000;
+async function withLock<T>(db: PrismaClient, channel: { id: string; name: string }, run: () => Promise<T>) {
+  const now = new Date();
+  const got = await db.otaChannel.updateMany({ where: { id: channel.id, OR: [{ syncLockedUntil: null }, { syncLockedUntil: { lt: now } }] }, data: { syncLockedUntil: new Date(now.getTime() + LOCK_MS) } });
+  if (!got.count) throw new AdminFormError("BUSINESS_RULE_ERROR", `${channel.name} đang đồng bộ, thử lại sau ít phút.`);
+  try {
+    return await run();
+  } finally {
+    await db.otaChannel.update({ where: { id: channel.id }, data: { syncLockedUntil: null } });
+  }
+}
+
+function runPush(db: PrismaClient, channel: LoadedChannel, userId: string, label = "") {
   return logged(db, channel.id, "PUSH", userId, async () => {
     const rows = await buildAri(db, channel.roomMaps);
-    const { pushed } = await otaAdapter(code, channel.provider).pushAri(rows);
+    const { pushed } = await otaAdapter(channel.code as OtaCode, channel.provider).pushAri(rows);
     await db.otaChannel.update({ where: { id: channel.id }, data: { lastPushedAt: new Date() } });
-    return { message: `Đã đẩy phòng trống và giá ${OTA_PUSH_DAYS} ngày tới cho ${channel.roomMaps.length} hạng phòng (${pushed} dòng).`, pushed, rows: rows.slice(0, 7) };
+    return { message: `${label}Đã đẩy phòng trống và giá ${OTA_PUSH_DAYS} ngày tới cho ${channel.roomMaps.length} hạng phòng (${pushed} dòng).`, pushed, rows: rows.slice(0, 7) };
   });
+}
+
+export async function pushOta(db: PrismaClient, code: OtaCode, userId: string) {
+  const channel = await loadChannel(db, code, true);
+  return withLock(db, channel, () => runPush(db, channel, userId));
 }
 
 /** Nhận một đặt phòng từ kênh: tạo đặt phòng, hoặc hủy đặt phòng đã nhận nếu khách hủy trên kênh. */
@@ -151,18 +178,57 @@ async function applyReservation(db: PrismaClient, channel: { id: string; name: s
   }
 }
 
-/** shortcut: hai lần lấy cùng lúc có thể nhận trùng một đặt phòng; cần chạy tự động theo lịch thì thêm khóa theo kênh. */
-export async function pullOta(db: PrismaClient, code: OtaCode, userId: string) {
-  const channel = await loadChannel(db, code, true);
+function runPull(db: PrismaClient, channel: LoadedChannel, userId: string, label = "") {
   return logged(db, channel.id, "PULL", userId, async () => {
     const pulledAt = new Date();
-    const list = await otaAdapter(code, channel.provider).pullReservations(channel.lastPulledAt, channel.roomMaps);
+    const list = await otaAdapter(channel.code as OtaCode, channel.provider).pullReservations(channel.lastPulledAt, channel.roomMaps);
     const counts = { imported: 0, cancelled: 0, failed: 0, skipped: 0 };
     for (const item of list) counts[await applyReservation(db, channel, item, userId)] += 1;
     await db.otaChannel.update({ where: { id: channel.id }, data: { lastPulledAt: pulledAt } });
-    const message = `Nhận ${list.length} đặt phòng từ ${channel.name}: ${counts.imported} mới, ${counts.cancelled} hủy, ${counts.failed} lỗi, ${counts.skipped} đã có.`;
+    const message = `${label}Nhận ${list.length} đặt phòng từ ${channel.name}: ${counts.imported} mới, ${counts.cancelled} hủy, ${counts.failed} lỗi, ${counts.skipped} đã có.`;
     return { message, status: counts.failed ? "PARTIAL" : "SUCCESS", ...counts };
   });
+}
+
+export async function pullOta(db: PrismaClient, code: OtaCode, userId: string) {
+  const channel = await loadChannel(db, code, true);
+  // Pull then push, so new OTA bookings reduce availability on every channel right away.
+  return withLock(db, channel, async () => {
+    const result = await runPull(db, channel, userId);
+    if (result.imported || result.cancelled) await runPush(db, channel, userId, "Sau khi nhận đặt phòng: ").catch(() => null);
+    return result;
+  });
+}
+
+/**
+ * Chạy theo lịch (mỗi phút, từ instrumentation): kênh bật đồng bộ tự động và đến hạn thì lấy đặt phòng rồi đẩy phòng trống, giá.
+ * Lỗi của một kênh được ghi nhật ký và không chặn kênh khác.
+ */
+export async function autoSyncOta(db: PrismaClient, now = new Date()) {
+  const channels = await db.otaChannel.findMany({ where: { enabled: true, autoSync: true, autoSyncById: { not: null } }, include: { roomMaps: { orderBy: { createdAt: "asc" } } } });
+  const due = channels.filter((channel) => !channel.lastPulledAt || now.getTime() - channel.lastPulledAt.getTime() >= channel.syncMinutes * 60_000 - 5_000);
+  const results: Array<{ code: string; ok: boolean; message: string }> = [];
+  for (const channel of due) {
+    try {
+      await withLock(db, channel, async () => {
+        const pulled = await runPull(db, channel, channel.autoSyncById!, "Tự động: ");
+        await runPush(db, channel, channel.autoSyncById!, "Tự động: ");
+        results.push({ code: channel.code, ok: true, message: pulled.message });
+      });
+    } catch (error) {
+      results.push({ code: channel.code, ok: false, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return results;
+}
+
+/** Đặt phòng thay đổi ở Lễ tân: đẩy ngay phòng trống lên các kênh tự động, tránh bán trùng phòng. Kênh đang đồng bộ thì bỏ qua (lần chạy đó sẽ đẩy). */
+export async function pushAutoChannels(db: PrismaClient) {
+  const channels = await db.otaChannel.findMany({ where: { enabled: true, autoSync: true, autoSyncById: { not: null } }, include: { roomMaps: { orderBy: { createdAt: "asc" } } } });
+  for (const channel of channels) {
+    await withLock(db, channel, () => runPush(db, channel, channel.autoSyncById!, "Tự động sau khi đặt phòng thay đổi: ")).catch(() => null);
+  }
+  return channels.length;
 }
 
 /** Xử lý lại một đặt phòng OTA bị lỗi (sau khi đã ghép mã phòng hoặc thêm phòng). */
@@ -173,7 +239,7 @@ export async function retryOtaReservation(db: PrismaClient, id: string, userId: 
   const item = row.raw as unknown as PulledReservation;
   if (item.status === "NEW" && row.bookingId) throw new AdminFormError("BUSINESS_RULE_ERROR", "Đặt phòng này đã được tạo.");
   // Re-run as if just pulled: a FAILED NEW reservation is imported again, a FAILED cancellation is re-checked.
-  const result = await applyReservation(db, row.channel, item, userId);
+  const result = await withLock(db, row.channel, () => applyReservation(db, row.channel, item, userId));
   if (result === "failed") throw new AdminFormError("BUSINESS_RULE_ERROR", (await db.otaReservation.findUniqueOrThrow({ where: { id } })).error || "Vẫn lỗi.");
   await db.activityLog.create({ data: { userId, action: "UPDATE", entityType: "OtaReservation", entityId: id, description: `Xử lý lại đặt phòng ${row.channel.name} mã ${row.otaCode}` } });
   return { result };
