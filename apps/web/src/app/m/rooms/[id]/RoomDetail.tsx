@@ -3,14 +3,15 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogIn, Minus, Plus, Search, Trash2, Wallet } from "lucide-react";
+import { LogIn, Minus, Plus, Printer, Search, Trash2, Wallet, XCircle } from "lucide-react";
+import { printHref } from "@/lib/print-templates";
 import { checkoutCharge, estimateStay, STAY_TYPE_LABELS, type RoomPrices, type StayType } from "@/lib/room-pricing";
 
 type RoomType = RoomPrices & { id: string; name: string; maxAdults: number };
 type Item = { id: string; productName: string; unitName: string; quantity: number; price: number };
 type Booking = { id: string; code: string; status: string; customerName: string; phone: string | null; stayType: StayType; checkInAt: string; checkOutAt: string; checkedInAt: string | null; adults: number; children: number; deposit: number; items: Item[] };
 type Product = { id: string; name: string; unit: string; price: number };
-type Receipt = { orderCode: string; total: number; paid: number; debt: number; change: number; depositRefund: number };
+type Receipt = { orderId: string; orderCode: string; total: number; paid: number; debt: number; change: number; depositRefund: number };
 
 const HOUR = 3_600_000;
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
@@ -24,6 +25,7 @@ function defaultCheckOut(stayType: StayType, now: number) {
   return local(now + (stayType === "SESSION" ? 4 : 2) * HOUR);
 }
 const field = "h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm";
+const secondary = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-base font-semibold text-slate-800";
 const primary = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 text-base font-semibold text-white disabled:opacity-60";
 
 async function post(body: unknown) {
@@ -38,6 +40,7 @@ export function RoomDetail({ room, type, booking, products, canWrite, back }: { 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   async function run(body: unknown) {
     if (busy) return null;
@@ -56,6 +59,7 @@ export function RoomDetail({ room, type, booking, products, canWrite, back }: { 
         <p className="text-sm">Hóa đơn <b>{receipt.orderCode}</b> · tổng {money(receipt.total)} đ</p>
         <p className="text-sm">Đã thu {money(receipt.paid)} đ{receipt.change ? ` · trả lại khách ${money(receipt.change)} đ` : ""}{receipt.debt ? ` · còn nợ ${money(receipt.debt)} đ` : ""}{receipt.depositRefund ? ` · hoàn cọc ${money(receipt.depositRefund)} đ` : ""}</p>
         <p className="text-sm text-emerald-800">Phòng chuyển sang chưa dọn.</p>
+        <a href={printHref("ORDER", receipt.orderId)} target="_blank" rel="noopener" className={secondary}><Printer className="size-5" />In hóa đơn</a>
         <Link href={back} className={primary}>Về danh sách phòng</Link>
       </section>
     );
@@ -65,6 +69,7 @@ export function RoomDetail({ room, type, booking, products, canWrite, back }: { 
   if (!canWrite) return <p className="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-600">{booking ? `${booking.customerName} · ${booking.status === "CHECKED_IN" ? "đang ở" : "sắp nhận"}` : "Phòng trống."} Bạn chỉ có quyền xem.</p>;
   if (!booking) return <WalkIn room={room} type={type} busy={busy} errorBox={errorBox} run={run} onDone={() => router.refresh()} />;
   if (booking.status === "BOOKED") {
+    if (cancelling) return <Cancel booking={booking} busy={busy} errorBox={errorBox} run={run} onBack={() => { setCancelling(false); setError(""); }} onDone={() => router.push(back)} />;
     return (
       <section className="grid gap-3 rounded-xl border border-blue-200 bg-white p-4">
         <p className="text-xs font-semibold text-blue-700">Đặt phòng {booking.code} · sắp nhận</p>
@@ -75,6 +80,7 @@ export function RoomDetail({ room, type, booking, products, canWrite, back }: { 
         {room.dirty ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Phòng đang chưa dọn.</p> : null}
         {errorBox}
         <button type="button" disabled={busy} className={primary} onClick={async () => { if (await run({ action: "checkIn", id: booking.id, roomId: room.id })) router.refresh(); }}><LogIn className="size-5" />{busy ? "Đang lưu..." : "Nhận phòng"}</button>
+        <button type="button" disabled={busy} className={`${secondary} text-red-700`} onClick={() => { setCancelling(true); setError(""); }}><XCircle className="size-5" />Hủy đặt phòng</button>
       </section>
     );
   }
@@ -82,6 +88,42 @@ export function RoomDetail({ room, type, booking, products, canWrite, back }: { 
 }
 
 type Run = (body: unknown) => Promise<Record<string, unknown> | null>;
+
+function Cancel({ booking, busy, errorBox, run, onBack, onDone }: { booking: Booking; busy: boolean; errorBox: ReactNode; run: Run; onBack: () => void; onDone: () => void }) {
+  const [kind, setKind] = useState<"cancel" | "noShow">("cancel");
+  const [reason, setReason] = useState("");
+  const [deposit, setDeposit] = useState<"REFUND" | "FORFEIT">("REFUND");
+  const choice = (active: boolean) => `min-h-11 rounded-xl border text-sm font-semibold ${active ? "border-red-600 bg-red-50 text-red-800" : "border-slate-300"}`;
+
+  async function save() {
+    const depositText = booking.deposit ? (deposit === "REFUND" ? `, hoàn cọc ${money(booking.deposit)} đ` : ", giữ cọc") : "";
+    if (!confirm(`${kind === "cancel" ? "Hủy" : "Ghi khách không đến cho"} đặt phòng ${booking.code}${depositText}?`)) return;
+    if (await run({ action: kind, id: booking.id, reason: reason.trim() || null, deposit: booking.deposit ? deposit : null })) onDone();
+  }
+
+  return (
+    <section className="grid gap-3 rounded-xl border border-red-200 bg-white p-4">
+      <h2 className="font-bold">Hủy đặt phòng {booking.code}</h2>
+      <p className="text-sm text-slate-600">{booking.customerName} · {when(booking.checkInAt)} → {when(booking.checkOutAt)}. Phòng được trả lại để nhận khách khác.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" aria-pressed={kind === "cancel"} onClick={() => setKind("cancel")} className={choice(kind === "cancel")}>Khách hủy</button>
+        <button type="button" aria-pressed={kind === "noShow"} onClick={() => setKind("noShow")} className={choice(kind === "noShow")}>Khách không đến</button>
+      </div>
+      <label className="grid gap-1 text-sm font-semibold">Ghi chú<input className={field} value={reason} maxLength={200} onChange={(event) => setReason(event.target.value)} autoComplete="off" /></label>
+      {booking.deposit ? (
+        <div className="grid gap-1 text-sm font-semibold">Tiền cọc {money(booking.deposit)} đ
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" aria-pressed={deposit === "REFUND"} onClick={() => setDeposit("REFUND")} className={choice(deposit === "REFUND")}>Hoàn cọc</button>
+            <button type="button" aria-pressed={deposit === "FORFEIT"} onClick={() => setDeposit("FORFEIT")} className={choice(deposit === "FORFEIT")}>Giữ cọc</button>
+          </div>
+        </div>
+      ) : null}
+      {errorBox}
+      <button type="button" disabled={busy} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 text-base font-semibold text-white disabled:opacity-60" onClick={() => void save()}><XCircle className="size-5" />{busy ? "Đang lưu..." : "Xác nhận hủy"}</button>
+      <button type="button" disabled={busy} className={secondary} onClick={onBack}>Quay lại</button>
+    </section>
+  );
+}
 
 function WalkIn({ room, type, busy, errorBox, run, onDone }: { room: { id: string; dirty: boolean }; type: RoomType; busy: boolean; errorBox: ReactNode; run: Run; onDone: () => void }) {
   const [now] = useState(() => Date.now());
@@ -135,12 +177,14 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
   const [term, setTerm] = useState("");
   const [method, setMethod] = useState<"CASH" | "TRANSFER" | "CARD">("CASH");
   const [paid, setPaid] = useState("");
+  const [discount, setDiscount] = useState("");
   const [now] = useState(() => Date.now());
   const lowered = term.trim().toLowerCase();
   const matches = lowered ? products.filter((product) => product.name.toLowerCase().includes(lowered)).slice(0, 6) : [];
   const charge = checkoutCharge(type, { stayType: booking.stayType, checkInAt: new Date(booking.checkInAt), checkOutAt: new Date(booking.checkOutAt), checkedInAt: booking.checkedInAt ? new Date(booking.checkedInAt) : null, adults: booking.adults, children: booking.children }, new Date(now));
   const services = booking.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const total = charge.total + services;
+  const discountValue = Math.max(0, Math.round(Number(discount) || 0));
+  const total = Math.max(0, charge.total + services - discountValue);
   const due = Math.max(0, total - booking.deposit);
 
   async function add(product: Product) {
@@ -155,7 +199,7 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
     const short = given !== null && given < due;
     const label = method === "CASH" ? "tiền mặt" : method === "TRANSFER" ? "chuyển khoản" : "thẻ";
     if (!confirm(short ? `Trả phòng, khách trả ${money(given)} đ (${label}), còn thiếu ${money(due - given)} đ?` : `Trả phòng và thu đủ ${money(due)} đ (${label})?`)) return;
-    const result = await run({ action: "checkOut", id: booking.id, paymentMethod: method, discount: 0, amountPaid: short ? given : null, cashReceived: !short && method === "CASH" ? given : null, reference: null });
+    const result = await run({ action: "checkOut", id: booking.id, paymentMethod: method, discount: discountValue, amountPaid: short ? given : null, cashReceived: !short && method === "CASH" ? given : null, reference: null });
     if (result) onReceipt(result as unknown as Receipt);
   }
 
@@ -193,9 +237,11 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
           <p className="flex justify-between"><span>Tiền phòng ({charge.priceText})</span><b>{money(charge.total - charge.lateFee)}</b></p>
           {charge.lateFee ? <p className="flex justify-between text-amber-700"><span>Trả trễ {charge.lateHours} giờ</span><b>{money(charge.lateFee)}</b></p> : null}
           <p className="flex justify-between"><span>Dịch vụ</span><b>{money(services)}</b></p>
+          {discountValue ? <p className="flex justify-between text-emerald-700"><span>Giảm giá</span><b>−{money(discountValue)}</b></p> : null}
           {booking.deposit ? <p className="flex justify-between text-emerald-700"><span>Trừ cọc</span><b>−{money(booking.deposit)}</b></p> : null}
           <p className="flex justify-between border-t border-slate-100 pt-2 text-base"><span>Cần thu</span><b>{money(due)} đ</b></p>
         </div>
+        <label className="grid gap-1 text-sm font-semibold">Giảm giá (đ)<input className={field} type="number" min={0} inputMode="numeric" value={discount} placeholder="0" onChange={(event) => setDiscount(event.target.value)} /></label>
         <div className="grid grid-cols-3 gap-2">
           {([["CASH", "Tiền mặt"], ["TRANSFER", "Chuyển khoản"], ["CARD", "Thẻ"]] as const).map(([value, label]) => (
             <button key={value} type="button" aria-pressed={method === value} onClick={() => setMethod(value)} className={`min-h-11 rounded-xl border text-sm font-semibold ${method === value ? "border-teal-600 bg-teal-50 text-teal-800" : "border-slate-300"}`}>{label}</button>
@@ -204,7 +250,6 @@ function Stay({ booking, type, products, busy, errorBox, run, onChanged, onRecei
         <label className="grid gap-1 text-sm font-semibold">{method === "CASH" ? "Khách đưa (đ), để trống nếu đưa đủ" : "Khách trả (đ), để trống nếu trả đủ"}<input className={field} type="number" min={0} inputMode="numeric" value={paid} placeholder={String(due)} onChange={(event) => setPaid(event.target.value)} /></label>
         {errorBox}
         <button type="button" disabled={busy} className={primary} onClick={() => void checkOut()}><Wallet className="size-5" />{busy ? "Đang lưu..." : "Trả phòng & thu tiền"}</button>
-        <p className="text-xs text-slate-500">Giảm giá, in hóa đơn, chia thanh toán: dùng bản đầy đủ.</p>
       </section>
     </div>
   );
