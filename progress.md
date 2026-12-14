@@ -1429,3 +1429,11 @@
 - Áp tự động khi lưu đặt phòng, khi trả phòng và trên màn Lễ tân; ghi chú hóa đơn ghi rõ giá từng đêm khi khác nhau.
 - Tab "Bảng giá" ở Phòng lưu trú: thêm / sửa (nút nhanh Giá cuối tuần T6, T7 và Giá mùa, dịp lễ), tạm ngừng / áp dụng, xóa có xác nhận.
 - Kiểm thử: `scripts/smoke-room-pricing.ts` 15 checks; các smoke phòng, uat-pages, admin-ui, vietnamese-data đều qua.
+
+## 2026-12-14 — Homestay Phần 5: Báo cáo lưu trú và Dashboard
+
+- `room-report-service.ts`: `stayReport` (công suất = đêm phòng đã bán / (số phòng × số ngày), ADR, RevPAR, theo hạng phòng, theo kênh đặt, công suất theo ngày) và `stayToday` (phòng có khách, khách đến / trả phòng hôm nay, phòng chưa dọn).
+- Trang `/admin/reports/stays` "Báo cáo lưu trú" (quyền reports:read, gói rooms), menu Báo cáo. Doanh thu theo hóa đơn trả phòng: tiền phòng (hàng ROOM-…) và dịch vụ tách riêng.
+- Dashboard: nhóm ô "Lưu trú hôm nay" khi bật gói rooms và có phòng.
+- Giới hạn: số phòng tính theo hiện tại (không theo lịch sử mở / đóng phòng); bảng theo ngày tối đa 92 ngày gần nhất.
+- Kiểm thử: `scripts/smoke-room-reports.ts` 12 checks; full loop tsx fails=0, cjs đều qua.
