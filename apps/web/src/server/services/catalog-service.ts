@@ -94,6 +94,8 @@ export type ProductInput = {
   maxStock?: number | null;
   weightGram?: number | null;
   trackExpiry?: boolean;
+  soldByWeight?: boolean;
+  scaleCode?: string | null;
   /** Mã vạch in trên tem (ASCII). undefined = giữ nguyên, null/"" = bỏ (in theo mã hàng). */
   barcode?: string | null;
 };
@@ -129,6 +131,12 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     const taken = await tx.product.findFirst({ where: { barcode, ...(id ? { id: { not: id } } : {}) }, select: { name: true } });
     if (taken) throw new AdminFormError("VALIDATION_ERROR", `Mã vạch ${barcode} đã dùng cho hàng ${taken.name}.`);
   }
+  const scaleCode = input.scaleCode === undefined ? undefined : input.scaleCode?.trim() || null;
+  if (scaleCode) {
+    if (!/^\d{5}$/.test(scaleCode)) throw new AdminFormError("VALIDATION_ERROR", "Mã PLU cân gồm đúng 5 chữ số.");
+    const taken = await tx.product.findFirst({ where: { scaleCode, ...(id ? { id: { not: id } } : {}) }, select: { name: true } });
+    if (taken) throw new AdminFormError("VALIDATION_ERROR", `Mã PLU ${scaleCode} đã dùng cho hàng ${taken.name}.`);
+  }
   const sku = await uniqueSku(tx, input.sku, id || undefined);
   const slug = await uniqueProductSlug(tx, input.name, input.slug, id || undefined);
   const data = {
@@ -153,6 +161,9 @@ export async function upsertProduct(tx: Prisma.TransactionClient, mode: "create"
     ...(input.maxStock !== undefined ? { maxStock: input.maxStock } : {}),
     ...(input.weightGram !== undefined ? { weightGram: input.weightGram } : {}),
     ...(input.trackExpiry !== undefined ? { trackExpiry: input.trackExpiry } : {}),
+    ...(input.soldByWeight !== undefined ? { soldByWeight: input.soldByWeight } : {}),
+    ...(input.soldByWeight ? { unit: "g" } : {}),
+    ...(scaleCode !== undefined ? { scaleCode } : {}),
     ...(barcode !== undefined ? { barcode } : {}),
   };
   const before = mode === "update" ? await tx.product.findUnique({ where: { id: id! } }) : null;

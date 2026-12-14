@@ -25,7 +25,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
       },
     }),
     prisma.supplier.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    prisma.product.findMany({ where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, trackExpiry: true, inventory: { select: { quantity: true } } } }),
+    prisma.product.findMany({ where: { status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, orderBy: { name: "asc" }, select: { id: true, name: true, sku: true, costPrice: true, trackExpiry: true, soldByWeight: true, inventory: { select: { quantity: true } } } }),
   ]);
   const debtIds = purchases.map((row) => row.debtId).filter((id): id is string => Boolean(id));
   const debts = debtIds.length ? await prisma.debt.findMany({ where: { id: { in: debtIds } }, select: { id: true, amount: true, paidAmount: true } }) : [];
@@ -51,7 +51,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         items: row.items.map((item) => ({ productId: item.productId, productName: item.productName, sku: item.sku, quantity: item.quantity, costPrice: Number(item.costPrice), total: Number(item.total), batchCode: item.batchCode, expiryDate: item.expiryDate ? vnDay(item.expiryDate) : null })),
       }))}
       suppliers={suppliers}
-      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice), stock: row.inventory?.quantity || 0, trackExpiry: row.trackExpiry }))}
+      products={products.map((row) => ({ id: row.id, name: row.name, sku: row.sku, costPrice: Number(row.costPrice), stock: row.inventory?.quantity || 0, trackExpiry: row.trackExpiry, soldByWeight: row.soldByWeight }))}
       sessionToken={sessionToken}
       initialProductId={params.productId || ""}
       initialQuery={params.search || ""}
