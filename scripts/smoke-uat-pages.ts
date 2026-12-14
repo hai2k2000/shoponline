@@ -69,6 +69,7 @@ async function main() {
     ["/admin/staff/commissions", "Bảng hoa hồng"],
     ["/admin/staff/salary-settings", "Thiết lập lương"],
     ["/admin/tables", "Phòng bàn"],
+    ["/admin/rooms", "Phòng lưu trú"],
     ["/admin/reservations", "Đặt bàn"],
     ["/admin/pos/tables", "Thu ngân phòng bàn"],
     ["/admin/kitchen", "Màn hình bếp"],

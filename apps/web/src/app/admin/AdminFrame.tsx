@@ -2,7 +2,7 @@
 
 import { useState, type ComponentType, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { PackageCheck, Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, SlidersHorizontal, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks } from "lucide-react";
+import { PackageCheck, Armchair, Ban, Banknote, BarChart3, Bell, BookOpen, Boxes, Building2, CalendarCheck, CalendarClock, CalendarDays, ChefHat, ClipboardCheck, ClipboardList, FileCheck2, Fingerprint, LayoutDashboard, ArrowLeftRight, LogOut, Package, PackageMinus, PackageX, Percent, ReceiptText, Settings, SlidersHorizontal, ShieldCheck, Store, Tags, Timer, Truck, UserCheck, Undo2, Users, UtensilsCrossed, WalletCards, MessageSquareText, Factory, ListChecks, BedDouble } from "lucide-react";
 import { canReadAdminPage, type AdminPagePermission } from "@/lib/admin-permissions";
 import { hasFeature, type FeatureKey } from "@/lib/business-types";
 
@@ -20,6 +20,7 @@ const navGroups: NavGroup[] = [
       { label: "Màn hình bếp", href: "/admin/kitchen", icon: ChefHat, permission: "orders:read", feature: "kitchen" },
       { label: "Phòng bàn", href: "/admin/tables", icon: Armchair, permission: "orders:read", feature: "tables" },
       { label: "Đặt bàn", href: "/admin/reservations", icon: CalendarClock, permission: "orders:read", feature: "reservations" },
+      { label: "Phòng lưu trú", href: "/admin/rooms", icon: BedDouble, permission: "orders:read", feature: "rooms" },
       { label: "Đặt hàng", href: "/admin/customer-orders", icon: PackageCheck, permission: "orders:read", feature: "customerOrders" },
       { label: "Đơn hàng", href: "/admin/orders", icon: ClipboardList, permission: "orders:read" },
       { label: "Vận chuyển", href: "/admin/shipments", icon: Truck, permission: "shipments:read" },

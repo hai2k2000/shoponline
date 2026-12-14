@@ -1,0 +1,43 @@
+import type { NextRequest } from "next/server";
+import { z } from "zod";
+import { handleAdminJson } from "@/lib/admin-json";
+import { currentBranch } from "@/lib/current-branch";
+import { prisma } from "@/lib/prisma";
+import { archiveRoom, archiveRoomType, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
+
+const id = z.string().min(1).max(64);
+const count = z.number().int().min(0).max(50);
+const money = z.number().min(0).max(1_000_000_000);
+const optionalText = (max: number) => z.string().trim().max(max).nullable().default(null).transform((value) => value || null);
+const schema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("saveType"), id: id.nullable().default(null),
+    code: z.string().trim().min(1).max(30), name: z.string().trim().min(1).max(80),
+    standardAdults: count.default(2), standardChildren: count.default(0), maxAdults: count.default(2), maxChildren: count.default(0),
+    priceNight: money.default(0), priceSession: money.default(0), priceHour: money.default(0),
+    extraHourPrice: money.default(0), extraAdultPrice: money.default(0), extraChildPrice: money.default(0),
+    amenities: optionalText(300), description: optionalText(1000),
+  }),
+  z.object({ action: z.literal("archiveType"), id }),
+  z.object({ action: z.literal("saveRoom"), id: id.nullable().default(null), name: z.string().trim().min(1).max(60), roomTypeId: id, area: optionalText(60), sortOrder: z.number().int().min(0).max(9999).default(0), note: optionalText(200) }),
+  z.object({ action: z.literal("archiveRoom"), id }),
+  z.object({ action: z.literal("setClean"), id, clean: z.boolean() }),
+]);
+
+/** Homestay: hạng phòng và phòng (JSON only). Bản ghi mới thuộc chi nhánh đang làm việc. */
+export async function POST(request: NextRequest) {
+  return handleAdminJson(request, "settings:write", schema,
+    async (input, user) => {
+      const branchId = (await currentBranch(user)).current?.id ?? null;
+      return prisma.$transaction(async (tx) => {
+        switch (input.action) {
+          case "saveType": return saveRoomType(tx, { ...input, branchId }, user.id);
+          case "archiveType": return archiveRoomType(tx, input.id, user.id);
+          case "saveRoom": return saveRoom(tx, { ...input, branchId }, user.id);
+          case "setClean": return setRoomClean(tx, input.id, input.clean, user.id);
+          default: return archiveRoom(tx, input.id, user.id);
+        }
+      });
+    },
+    { forbidden: "Bạn không có quyền thiết lập phòng.", invalid: "Dữ liệu phòng không hợp lệ.", duplicate: "Mã hoặc tên bị trùng.", failed: "Không thể lưu phòng.", feature: "rooms" });
+}

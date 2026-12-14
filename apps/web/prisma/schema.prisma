@@ -1406,6 +1406,58 @@ model PointTransaction {
   @@index([customerId, createdAt])
 }
 
+/// Homestay: trạng thái dọn phòng.
+enum RoomCleanStatus {
+  CLEAN
+  DIRTY
+}
+
+/// Homestay: hạng phòng (Phòng đôi, Bungalow...). Giá cơ sở theo kiểu lưu trú: ngày đêm, buổi, giờ.
+model RoomType {
+  id               String       @id @default(cuid())
+  code             String       @unique
+  name             String
+  branchId         String?
+  standardAdults   Int          @default(2)
+  standardChildren Int          @default(0)
+  maxAdults        Int          @default(2)
+  maxChildren      Int          @default(0)
+  priceNight       Decimal      @default(0)
+  priceSession     Decimal      @default(0)
+  priceHour        Decimal      @default(0)
+  /// Phụ thu mỗi giờ quá giờ trả phòng.
+  extraHourPrice   Decimal      @default(0)
+  /// Phụ thu mỗi người lớn / trẻ em vượt sức chứa tiêu chuẩn (mỗi đêm).
+  extraAdultPrice  Decimal      @default(0)
+  extraChildPrice  Decimal      @default(0)
+  /// Tiện ích, cách nhau bằng dấu phẩy (Điều hòa, Wifi, Bồn tắm...).
+  amenities        String?
+  description      String?
+  status           RecordStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  rooms            Room[]
+}
+
+/// Homestay: phòng lưu trú, nhóm theo khu (Nhà chính, Khu vườn...).
+model Room {
+  id          String          @id @default(cuid())
+  name        String
+  roomTypeId  String
+  roomType    RoomType        @relation(fields: [roomTypeId], references: [id])
+  area        String?
+  branchId    String?
+  sortOrder   Int             @default(0)
+  note        String?
+  cleanStatus RoomCleanStatus @default(CLEAN)
+  status      RecordStatus    @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([roomTypeId])
+  @@index([branchId])
+}
+
 /// Khu vực phòng bàn (tầng, sân vườn, phòng VIP...).
 model DiningArea {
   id        String        @id @default(cuid())
