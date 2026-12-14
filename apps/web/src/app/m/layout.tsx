@@ -3,6 +3,8 @@ import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 import { InstallApp } from "./InstallApp";
 import { MobileNav } from "./MobileNav";
+import { OfflineGuard } from "./OfflineGuard";
+import { vnTime } from "./time";
 
 export const metadata: Metadata = {
   title: "Homestay NV",
@@ -23,7 +25,7 @@ export default function MobileLayout({ children }: { children: ReactNode }) {
           <span className="text-base font-bold">Homestay NV</span>
           <Link href="/admin/dashboard" className="rounded-md px-2 py-1 text-xs font-semibold text-teal-50 underline-offset-2 hover:underline">Bản đầy đủ</Link>
         </header>
-        <main className="flex-1 px-4 pb-28 pt-4"><InstallApp />{children}</main>
+        <main className="flex-1 px-4 pb-28 pt-4"><InstallApp /><Suspense fallback={children}><OfflineGuard renderedAt={vnTime(new Date())}>{children}</OfflineGuard></Suspense></main>
         <Suspense fallback={null}><MobileNav /></Suspense>
       </div>
     </div>
