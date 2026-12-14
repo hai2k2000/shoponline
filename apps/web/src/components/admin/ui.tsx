@@ -22,7 +22,7 @@ const badgeStyles: Record<Tone, string> = {
 export const tealGradientClass = "bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 text-white shadow-sm shadow-teal-900/15 hover:from-teal-800 hover:via-cyan-700 hover:to-teal-500";
 
 export function AdminPage({ children }: { children: ReactNode }) {
-  return <main className="min-h-screen bg-slate-50 px-4 py-4 text-slate-950 sm:px-5 lg:px-6"><div className="mx-auto grid max-w-7xl gap-4">{children}</div></main>;
+  return <main className="min-h-screen bg-slate-50 px-4 py-4 text-slate-950 sm:px-5 lg:px-6"><div className="mx-auto grid max-w-7xl grid-cols-1 gap-4">{children}</div></main>;
 }
 
 export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description?: string; action?: ReactNode }) {
