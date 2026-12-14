@@ -14,13 +14,49 @@ import { createExpense } from "@/server/services/expense-service";
 import { savePurchase } from "@/server/services/purchase-service";
 import { saveRecipe } from "@/server/services/recipe-service";
 import { addStayItem, checkInBooking, checkOutBooking, closeBooking, saveBooking } from "@/server/services/room-booking-service";
-import { savePriceBook, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
+import { saveBuilding, savePriceBook, saveRoom, saveRoomType, setRoomClean } from "@/server/services/room-service";
 import { createSupplier } from "@/server/services/supplier-service";
 
 type Tx = Prisma.TransactionClient;
 type Booking = Parameters<typeof saveBooking>[1];
 const HOUR = 3_600_000;
 const TYPE_CODES = ["Double", "Family", "Bungalow", "Vip"];
+/** Ba tòa ở ba địa chỉ; phòng theo [tòa, hạng phòng, tầng, tên]. Bungalow là hạng riêng của khu vườn. */
+const BUILDINGS = [
+  { key: "a", name: "Tòa A - Trung tâm", address: "12 Thạch Sơn, thị xã Sa Pa, Lào Cai", phone: "0901000101", note: "Lễ tân chính, nhận khách 24/7." },
+  { key: "b", name: "Tòa B - Đồi Mây", address: "45 Mường Hoa, thị xã Sa Pa, Lào Cai", phone: "0901000102", note: "Phòng VIP view thung lũng, cách tòa A 1,5 km." },
+  { key: "c", name: "Khu vườn Bungalow", address: "Thôn Lao Chải, San Sả Hồ, Sa Pa", phone: "0901000103", note: "Nhà gỗ riêng, có chỗ đỗ ô tô." },
+] as const;
+const LAYOUT: Array<["a" | "b" | "c", "double" | "family" | "bungalow" | "vip", string, string[]]> = [
+  ["a", "double", "Tầng 1", ["101", "102", "103", "104"]],
+  ["a", "family", "Tầng 2", ["201", "202", "203", "204"]],
+  ["b", "vip", "Tầng 3", ["301", "302", "303", "304"]],
+  ["c", "bungalow", "Khu vườn", ["B1", "B2", "B3", "B4"]],
+];
+
+async function createBuildings(tx: Tx, uid: string) {
+  const ids: Record<string, string> = {};
+  let order = 0;
+  for (const { key, ...data } of BUILDINGS) ids[key] = (await saveBuilding(tx, { id: null, ...data, sortOrder: ++order, branchId: null }, uid)).id;
+  return ids;
+}
+
+/** Bản demo cũ (trước khi có tòa nhà): tạo tòa rồi gán phòng có sẵn vào tòa, giữ nguyên lịch sử. */
+async function upgradeToBuildings(uid: string) {
+  if (await prisma.roomBuilding.count()) return false;
+  await run(async (tx) => {
+    const ids = await createBuildings(tx, uid);
+    const bungalow = await tx.roomType.findUnique({ where: { code: "Bungalow" } });
+    if (bungalow) await tx.roomType.update({ where: { id: bungalow.id }, data: { buildingId: ids.c } });
+    for (const [building, , area, names] of LAYOUT) {
+      for (const name of names) {
+        const room = await tx.room.findFirst({ where: { name: `Phòng ${name}`, status: "ACTIVE", buildingId: null } });
+        if (room) await saveRoom(tx, { id: room.id, name: room.name, roomTypeId: room.roomTypeId, buildingId: ids[building], area, sortOrder: room.sortOrder, note: room.note, branchId: room.branchId }, uid);
+      }
+    }
+  });
+  return true;
+}
 
 const run = <T>(fn: (tx: Tx) => Promise<T>) => prisma.$transaction(fn, { timeout: 60_000 });
 
@@ -53,32 +89,27 @@ async function inPast<T>(days: number, fn: (tx: Tx) => Promise<T>) {
 }
 
 async function main() {
-  if (await prisma.roomType.findFirst({ where: { code: { in: TYPE_CODES } } })) {
-    console.log("Đã có dữ liệu mẫu Homestay, bỏ qua.");
-    return;
-  }
   const admin = await prisma.user.findFirstOrThrow({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } });
   const uid = admin.id;
+  if (await prisma.roomType.findFirst({ where: { code: { in: TYPE_CODES } } })) {
+    console.log(await upgradeToBuildings(uid) ? "Đã gán phòng mẫu vào 3 tòa nhà." : "Đã có dữ liệu mẫu Homestay, bỏ qua.");
+    return;
+  }
 
   // Phòng và giá: dựng từ 15 ngày trước để báo cáo công suất có đủ số phòng.
   const setup = await inPast(15, async (tx) => {
+    const buildings = await createBuildings(tx, uid);
     const base = { id: null, amenities: "Wifi, điều hòa, nóng lạnh, TV", branchId: null, extraHourPrice: 80000, extraChildPrice: 100000 };
     const types = {
       double: (await saveRoomType(tx, { ...base, code: "Double", name: "Phòng đôi", standardAdults: 2, standardChildren: 1, maxAdults: 3, maxChildren: 2, priceNight: 800000, priceSession: 500000, priceHour: 100000, extraAdultPrice: 150000, description: "Giường đôi 1m8, cửa sổ, phòng tắm riêng." }, uid)).id,
       family: (await saveRoomType(tx, { ...base, code: "Family", name: "Phòng gia đình", standardAdults: 4, standardChildren: 2, maxAdults: 6, maxChildren: 3, priceNight: 1200000, priceSession: 800000, priceHour: 120000, extraAdultPrice: 200000, description: "2 giường đôi, phù hợp nhóm 4–6 người." }, uid)).id,
-      bungalow: (await saveRoomType(tx, { ...base, code: "Bungalow", name: "Bungalow", standardAdults: 2, standardChildren: 2, maxAdults: 3, maxChildren: 2, priceNight: 1500000, priceSession: 1000000, priceHour: 150000, extraAdultPrice: 200000, description: "Nhà gỗ riêng trong vườn, hiên ngắm đồi." }, uid)).id,
+      bungalow: (await saveRoomType(tx, { ...base, buildingId: buildings.c, code: "Bungalow", name: "Bungalow", standardAdults: 2, standardChildren: 2, maxAdults: 3, maxChildren: 2, priceNight: 1500000, priceSession: 1000000, priceHour: 150000, extraAdultPrice: 200000, description: "Nhà gỗ riêng trong vườn, hiên ngắm đồi." }, uid)).id,
       vip: (await saveRoomType(tx, { ...base, code: "Vip", name: "Phòng VIP", standardAdults: 2, standardChildren: 2, maxAdults: 4, maxChildren: 2, priceNight: 2000000, priceSession: 1400000, priceHour: 200000, extraAdultPrice: 250000, description: "Ban công view thung lũng, bồn tắm, minibar miễn phí." }, uid)).id,
     };
     const rooms: Record<string, string[]> = { double: [], family: [], bungalow: [], vip: [] };
     let order = 0;
-    const layout: Array<[keyof typeof types, string, string[]]> = [
-      ["double", "Tầng 1", ["101", "102", "103", "104"]],
-      ["family", "Tầng 2", ["201", "202", "203", "204"]],
-      ["vip", "Tầng 3", ["301", "302", "303", "304"]],
-      ["bungalow", "Khu vườn", ["B1", "B2", "B3", "B4"]],
-    ];
-    for (const [type, area, names] of layout) {
-      for (const name of names) rooms[type].push((await saveRoom(tx, { id: null, name: `Phòng ${name}`, roomTypeId: types[type], area, sortOrder: ++order, note: null, branchId: null }, uid)).id);
+    for (const [building, type, area, names] of LAYOUT) {
+      for (const name of names) rooms[type].push((await saveRoom(tx, { id: null, name: `Phòng ${name}`, roomTypeId: types[type], buildingId: buildings[building], area, sortOrder: ++order, note: null, branchId: null }, uid)).id);
     }
     const priceItems = (rate: number) => [
       { roomTypeId: types.double, priceNight: Math.round(800000 * rate), priceSession: null, priceHour: null },

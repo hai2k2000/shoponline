@@ -24,7 +24,7 @@ export default async function StayReportPage({ searchParams }: { searchParams: P
 
   return (
     <AdminPage>
-      <PageHeader eyebrow="Admin / Báo cáo / Lưu trú" title="Báo cáo lưu trú" description={`Công suất phòng, doanh thu theo hạng phòng và kênh đặt, từ ${date(report.from)} đến ${date(report.to)}. Doanh thu tính theo hóa đơn trả phòng; công suất tính theo đêm phòng đã bán (đặt ngày đêm, chưa hủy).`} />
+      <PageHeader eyebrow="Admin / Báo cáo / Lưu trú" title="Báo cáo lưu trú" description={`Công suất phòng, doanh thu theo tòa nhà, hạng phòng và kênh đặt, từ ${date(report.from)} đến ${date(report.to)}. Doanh thu tính theo hóa đơn trả phòng; công suất tính theo đêm phòng đã bán (đặt ngày đêm, chưa hủy).`} />
       <RangeFilter ranges={filters.ranges} range={filters.range} from={filters.from} to={filters.to}>
         <BranchSelect branches={branches.map((item) => ({ id: item.id, name: item.name }))} value={filters.branch || ""} />
       </RangeFilter>
@@ -34,6 +34,16 @@ export default async function StayReportPage({ searchParams }: { searchParams: P
         <StatCard label="Giá bình quân mỗi đêm (ADR)" value={money(report.adr)} hint="Tiền phòng / đêm phòng đã bán" />
         <StatCard label="Doanh thu mỗi phòng sẵn có (RevPAR)" value={money(report.revpar)} hint="Tiền phòng / (số phòng × số ngày)" />
       </section>
+      {report.byBuilding.length ? (
+        <ReportTable
+          title="Theo tòa nhà"
+          fileName="bao-cao-luu-tru-toa-nha.csv"
+          emptyText="Chưa có số liệu."
+          columns={[{ label: "Tòa nhà" }, { label: "Số phòng", kind: "int" }, { label: "Đêm đã bán", kind: "int" }, { label: "Công suất %" }, { label: "Lượt trả phòng", kind: "int" }, { label: "Tiền phòng", kind: "money" }, { label: "Dịch vụ", kind: "money" }, { label: "Doanh thu", kind: "money" }]}
+          rows={report.byBuilding.map((row) => [row.name, row.rooms, row.sold, `${row.occupancy}%`, row.stays, row.room, row.service, row.total])}
+          totals={["Tổng", report.totalRooms, report.soldNights, `${report.occupancy}%`, report.stays, sum(report.byBuilding, (row) => row.room), sum(report.byBuilding, (row) => row.service), sum(report.byBuilding, (row) => row.total)]}
+        />
+      ) : null}
       <ReportTable
         title="Theo hạng phòng"
         fileName="bao-cao-luu-tru-hang-phong.csv"

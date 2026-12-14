@@ -3,7 +3,7 @@ import { z } from "zod";
 import { handleAdminJson } from "@/lib/admin-json";
 import { currentBranch } from "@/lib/current-branch";
 import { prisma } from "@/lib/prisma";
-import { archivePriceBook, archiveRoom, archiveRoomType, savePriceBook, saveRoom, saveRoomType, setPriceBookActive, setRoomClean } from "@/server/services/room-service";
+import { archiveBuilding, archivePriceBook, archiveRoom, archiveRoomType, saveBuilding, savePriceBook, saveRoom, saveRoomType, setPriceBookActive, setRoomClean } from "@/server/services/room-service";
 
 const id = z.string().min(1).max(64);
 const count = z.number().int().min(0).max(50);
@@ -16,10 +16,10 @@ const schema = z.discriminatedUnion("action", [
     standardAdults: count.default(2), standardChildren: count.default(0), maxAdults: count.default(2), maxChildren: count.default(0),
     priceNight: money.default(0), priceSession: money.default(0), priceHour: money.default(0),
     extraHourPrice: money.default(0), extraAdultPrice: money.default(0), extraChildPrice: money.default(0),
-    amenities: optionalText(300), description: optionalText(1000),
+    amenities: optionalText(300), description: optionalText(1000), buildingId: id.nullable().default(null),
   }),
   z.object({ action: z.literal("archiveType"), id }),
-  z.object({ action: z.literal("saveRoom"), id: id.nullable().default(null), name: z.string().trim().min(1).max(60), roomTypeId: id, area: optionalText(60), sortOrder: z.number().int().min(0).max(9999).default(0), note: optionalText(200) }),
+  z.object({ action: z.literal("saveRoom"), id: id.nullable().default(null), name: z.string().trim().min(1).max(60), roomTypeId: id, buildingId: id.nullable().default(null), area: optionalText(60), sortOrder: z.number().int().min(0).max(9999).default(0), note: optionalText(200) }),
   z.object({ action: z.literal("archiveRoom"), id }),
   z.object({ action: z.literal("setClean"), id, clean: z.boolean() }),
   z.object({
@@ -33,9 +33,11 @@ const schema = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("setPriceBookActive"), id, active: z.boolean() }),
   z.object({ action: z.literal("archivePriceBook"), id }),
+  z.object({ action: z.literal("saveBuilding"), id: id.nullable().default(null), name: z.string().trim().min(1).max(80), address: optionalText(200), phone: optionalText(30), note: optionalText(300), sortOrder: z.number().int().min(0).max(9999).default(0) }),
+  z.object({ action: z.literal("archiveBuilding"), id }),
 ]);
 
-/** Homestay: hạng phòng và phòng (JSON only). Bản ghi mới thuộc chi nhánh đang làm việc. */
+/** Homestay: tòa nhà, hạng phòng và phòng (JSON only). Bản ghi mới thuộc chi nhánh đang làm việc. */
 export async function POST(request: NextRequest) {
   return handleAdminJson(request, "settings:write", schema,
     async (input, user) => {
@@ -49,6 +51,8 @@ export async function POST(request: NextRequest) {
           case "savePriceBook": return savePriceBook(tx, { ...input, branchId }, user.id);
           case "setPriceBookActive": return setPriceBookActive(tx, input.id, input.active, user.id);
           case "archivePriceBook": return archivePriceBook(tx, input.id, user.id);
+          case "saveBuilding": return saveBuilding(tx, { ...input, branchId }, user.id);
+          case "archiveBuilding": return archiveBuilding(tx, input.id, user.id);
           default: return archiveRoom(tx, input.id, user.id);
         }
       });

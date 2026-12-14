@@ -6,8 +6,9 @@ import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { WEEKDAY_LABELS } from "@/lib/room-pricing";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge, textareaClass } from "@/components/admin/ui";
 
+type Building = { id: string; name: string; address: string | null; phone: string | null; note: string | null; sortOrder: number; rooms: number };
 type RoomType = {
-  id: string; code: string; name: string;
+  id: string; code: string; name: string; buildingId: string | null;
   standardAdults: number; standardChildren: number; maxAdults: number; maxChildren: number;
   priceNight: number; priceSession: number; priceHour: number;
   extraHourPrice: number; extraAdultPrice: number; extraChildPrice: number;
@@ -15,7 +16,7 @@ type RoomType = {
 };
 type PriceItem = { roomTypeId: string; priceNight: number | null; priceSession: number | null; priceHour: number | null };
 type PriceBook = { id: string; name: string; active: boolean; priority: number; weekdays: number[]; startDate: string | null; endDate: string | null; items: PriceItem[] };
-type Room = { id: string; name: string; roomTypeId: string; area: string | null; sortOrder: number; note: string | null; cleanStatus: "CLEAN" | "DIRTY" };
+type Room = { id: string; name: string; roomTypeId: string; buildingId: string | null; area: string | null; sortOrder: number; note: string | null; cleanStatus: "CLEAN" | "DIRTY" };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const actionClass = "inline-flex min-h-9 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50";
@@ -28,9 +29,11 @@ async function postRooms(body: unknown) {
   return response.ok ? null : data.error || "Không thể lưu phòng.";
 }
 
-export function RoomsClient({ types, rooms, books, branchName, canWrite }: { types: RoomType[]; rooms: Room[]; books: PriceBook[]; branchName: string | null; canWrite: boolean }) {
+export function RoomsClient({ buildings, types, rooms, books, branchName, canWrite }: { buildings: Building[]; types: RoomType[]; rooms: Room[]; books: PriceBook[]; branchName: string | null; canWrite: boolean }) {
   const router = useRouter();
-  const [tab, setTab] = useState<"rooms" | "types" | "prices">(types.length ? "rooms" : "types");
+  const [tab, setTab] = useState<"rooms" | "types" | "prices" | "buildings">(types.length ? "rooms" : "types");
+  const [editingBuilding, setEditingBuilding] = useState<Building | "new" | null>(null);
+  const [buildingFilter, setBuildingFilter] = useState("");
   const [editingBook, setEditingBook] = useState<PriceBook | "new" | null>(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
@@ -39,8 +42,9 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
   const [editingRoom, setEditingRoom] = useState<Room | "new" | null>(null);
   const [error, setError] = useState("");
   const typeById = new Map(types.map((type) => [type.id, type]));
+  const buildingName = new Map(buildings.map((building) => [building.id, building.name]));
   const term = query.trim().toLowerCase();
-  const filteredRooms = rooms.filter((room) => (!term || [room.name, room.area, room.note].some((value) => (value || "").toLowerCase().includes(term))) && (!typeFilter || room.roomTypeId === typeFilter) && (!cleanFilter || room.cleanStatus === cleanFilter));
+  const filteredRooms = rooms.filter((room) => (!term || [room.name, room.area, room.note, room.buildingId ? buildingName.get(room.buildingId) : ""].some((value) => (value || "").toLowerCase().includes(term))) && (!typeFilter || room.roomTypeId === typeFilter) && (!cleanFilter || room.cleanStatus === cleanFilter) && (!buildingFilter || (buildingFilter === "none" ? !room.buildingId : room.buildingId === buildingFilter)));
   const filteredTypes = types.filter((type) => !term || type.name.toLowerCase().includes(term) || type.code.toLowerCase().includes(term));
 
   async function run(body: unknown, question?: string) {
@@ -58,9 +62,11 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
       <PageHeader
         eyebrow="Admin / Bán hàng / Phòng lưu trú"
         title="Phòng lưu trú"
-        description={`Hạng phòng, giá theo ngày đêm, buổi, giờ và danh sách phòng${branchName ? ` của ${branchName}` : ""}.`}
+        description={`Tòa nhà, hạng phòng, giá theo ngày đêm, buổi, giờ và danh sách phòng${branchName ? ` của ${branchName}` : ""}.`}
         action={canWrite ? (
-          tab === "prices"
+          tab === "buildings"
+            ? <Button onClick={() => setEditingBuilding("new")}><Plus className="mr-2 size-4" />Thêm tòa nhà</Button>
+            : tab === "prices"
             ? <Button onClick={() => (types.length ? setEditingBook("new") : setTab("types"))}><Plus className="mr-2 size-4" />Thêm bảng giá</Button>
             : tab === "types"
             ? <Button onClick={() => setEditingType("new")}><Plus className="mr-2 size-4" />Thêm hạng phòng</Button>
@@ -71,14 +77,24 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
         <button type="button" role="tab" aria-selected={tab === "rooms"} className={tabClass(tab === "rooms")} onClick={() => setTab("rooms")}>Phòng ({rooms.length})</button>
         <button type="button" role="tab" aria-selected={tab === "types"} className={tabClass(tab === "types")} onClick={() => setTab("types")}>Hạng phòng ({types.length})</button>
         <button type="button" role="tab" aria-selected={tab === "prices"} className={tabClass(tab === "prices")} onClick={() => setTab("prices")}>Bảng giá ({books.length})</button>
+        <button type="button" role="tab" aria-selected={tab === "buildings"} className={tabClass(tab === "buildings")} onClick={() => setTab("buildings")}>Tòa nhà ({buildings.length})</button>
       </div>
       {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
-      {tab === "prices" ? (
+      {tab === "buildings" ? (
+        <BuildingsView buildings={buildings} canWrite={canWrite} onEdit={setEditingBuilding} onRun={run} />
+      ) : tab === "prices" ? (
         <PriceBooksView books={books} types={types} canWrite={canWrite} onEdit={setEditingBook} onRun={run} />
       ) : tab === "rooms" ? (
         <>
           <FilterBar resultText={`${filteredRooms.length} / ${rooms.length} phòng`}>
-            <SearchField value={query} onChange={setQuery} placeholder="Tên phòng, khu, ghi chú" />
+            <SearchField value={query} onChange={setQuery} placeholder="Tên phòng, tòa nhà, tầng, ghi chú" />
+            {buildings.length ? (
+              <SelectField label="Tòa nhà" value={buildingFilter} onChange={setBuildingFilter}>
+                <option value="">Tất cả</option>
+                {buildings.map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}
+                <option value="none">Chưa gán tòa</option>
+              </SelectField>
+            ) : null}
             <SelectField label="Hạng phòng" value={typeFilter} onChange={setTypeFilter}>
               <option value="">Tất cả</option>
               {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
@@ -94,7 +110,8 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
               <thead className="bg-slate-100 text-slate-600">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Phòng</th>
-                  <th className="px-4 py-3 font-semibold">Khu</th>
+                  <th className="px-4 py-3 font-semibold">Tòa nhà</th>
+                  <th className="px-4 py-3 font-semibold">Tầng / khu</th>
                   <th className="px-4 py-3 font-semibold">Hạng phòng</th>
                   <th className="px-4 py-3 text-right font-semibold">Giá ngày đêm</th>
                   <th className="px-4 py-3 text-right font-semibold">Giá giờ</th>
@@ -108,6 +125,7 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
                   return (
                     <tr key={room.id} className="border-t border-slate-100 hover:bg-slate-50/60">
                       <td className="px-4 py-3"><strong>{room.name}</strong>{room.note ? <p className="text-xs text-slate-500">{room.note}</p> : null}</td>
+                      <td className="px-4 py-3">{room.buildingId ? buildingName.get(room.buildingId) : "—"}</td>
                       <td className="px-4 py-3">{room.area || "—"}</td>
                       <td className="px-4 py-3">{type?.name || "—"}</td>
                       <td className="px-4 py-3 text-right">{type ? money(type.priceNight) : "—"}</td>
@@ -153,7 +171,7 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
                 {filteredTypes.map((type) => (
                   <tr key={type.id} className="border-t border-slate-100 hover:bg-slate-50/60">
                     <td className="whitespace-nowrap px-4 py-3">{type.code}</td>
-                    <td className="px-4 py-3"><strong>{type.name}</strong>{type.amenities ? <p className="text-xs text-slate-500">{type.amenities}</p> : null}</td>
+                    <td className="px-4 py-3"><strong>{type.name}</strong><p className="text-xs text-slate-500">{type.buildingId ? `Riêng ${buildingName.get(type.buildingId) || ""}` : "Dùng chung mọi tòa"}{type.amenities ? ` · ${type.amenities}` : ""}</p></td>
                     <td className="px-4 py-3 text-right">{type.rooms}</td>
                     <td className="whitespace-nowrap px-4 py-3">{type.standardAdults} lớn · {type.standardChildren} trẻ<p className="text-xs text-slate-500">Tối đa {type.maxAdults} lớn · {type.maxChildren} trẻ</p></td>
                     <td className="px-4 py-3 text-right">{money(type.priceNight)}</td>
@@ -176,8 +194,9 @@ export function RoomsClient({ types, rooms, books, branchName, canWrite }: { typ
         </>
       )}
       {editingBook ? <PriceBookModal book={editingBook === "new" ? null : editingBook} types={types} onClose={() => setEditingBook(null)} onSaved={() => { setEditingBook(null); router.refresh(); }} /> : null}
-      {editingType ? <TypeModal type={editingType === "new" ? null : editingType} onClose={() => setEditingType(null)} onSaved={() => { setEditingType(null); router.refresh(); }} /> : null}
-      {editingRoom ? <RoomModal room={editingRoom === "new" ? null : editingRoom} types={types} areas={[...new Set(rooms.map((room) => room.area).filter((area): area is string => Boolean(area)))]} onClose={() => setEditingRoom(null)} onSaved={() => { setEditingRoom(null); router.refresh(); }} /> : null}
+      {editingBuilding ? <BuildingModal building={editingBuilding === "new" ? null : editingBuilding} onClose={() => setEditingBuilding(null)} onSaved={() => { setEditingBuilding(null); router.refresh(); }} /> : null}
+      {editingType ? <TypeModal type={editingType === "new" ? null : editingType} buildings={buildings} onClose={() => setEditingType(null)} onSaved={() => { setEditingType(null); router.refresh(); }} /> : null}
+      {editingRoom ? <RoomModal room={editingRoom === "new" ? null : editingRoom} types={types} buildings={buildings} defaultBuildingId={buildingFilter && buildingFilter !== "none" ? buildingFilter : ""} areas={[...new Set(rooms.map((room) => room.area).filter((area): area is string => Boolean(area)))]} onClose={() => setEditingRoom(null)} onSaved={() => { setEditingRoom(null); router.refresh(); }} /> : null}
     </AdminPage>
   );
 }
@@ -189,8 +208,9 @@ const NUMBER_FIELDS = [
 ] as const;
 type NumberKey = (typeof NUMBER_FIELDS)[number][0];
 
-function TypeModal({ type, onClose, onSaved }: { type: RoomType | null; onClose: () => void; onSaved: () => void }) {
+function TypeModal({ type, buildings, onClose, onSaved }: { type: RoomType | null; buildings: Building[]; onClose: () => void; onSaved: () => void }) {
   const [code, setCode] = useState(type?.code || "");
+  const [buildingId, setBuildingId] = useState(type?.buildingId || "");
   const [name, setName] = useState(type?.name || "");
   const [numbers, setNumbers] = useState<Record<NumberKey, string>>(() => Object.fromEntries(NUMBER_FIELDS.map(([key]) => [key, String(type?.[key] ?? (key === "standardAdults" || key === "maxAdults" ? 2 : 0))])) as Record<NumberKey, string>);
   const [amenities, setAmenities] = useState(type?.amenities || "");
@@ -204,7 +224,7 @@ function TypeModal({ type, onClose, onSaved }: { type: RoomType | null; onClose:
     const values = Object.fromEntries(NUMBER_FIELDS.map(([key]) => [key, Math.max(0, Number(numbers[key]) || 0)]));
     setSaving(true);
     setError("");
-    const failure = await postRooms({ action: "saveType", id: type?.id || null, code: code.trim(), name: name.trim(), ...values, amenities: amenities.trim() || null, description: description.trim() || null });
+    const failure = await postRooms({ action: "saveType", id: type?.id || null, code: code.trim(), name: name.trim(), ...values, amenities: amenities.trim() || null, description: description.trim() || null, buildingId: buildingId || null });
     setSaving(false);
     if (failure) setError(failure);
     else onSaved();
@@ -215,6 +235,14 @@ function TypeModal({ type, onClose, onSaved }: { type: RoomType | null; onClose:
       <div className="grid gap-3 text-sm md:grid-cols-2">
         <Field label="Mã hạng phòng *"><input className={inputClass} value={code} maxLength={30} onChange={(event) => setCode(event.target.value)} placeholder="DOUBLE" /></Field>
         <Field label="Tên hạng phòng *"><input className={inputClass} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Phòng đôi" /></Field>
+        {buildings.length ? (
+          <Field label="Áp dụng cho tòa nhà" wide>
+            <select className={inputClass} value={buildingId} onChange={(event) => setBuildingId(event.target.value)}>
+              <option value="">Dùng chung mọi tòa</option>
+              {buildings.map((building) => <option key={building.id} value={building.id}>Riêng {building.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
         {NUMBER_FIELDS.map(([key, label]) => (
           <Field key={key} label={label}><input className={inputClass} type="number" min={0} value={numbers[key]} onChange={(event) => setNumbers({ ...numbers, [key]: event.target.value })} /></Field>
         ))}
@@ -226,9 +254,16 @@ function TypeModal({ type, onClose, onSaved }: { type: RoomType | null; onClose:
   );
 }
 
-function RoomModal({ room, types, areas, onClose, onSaved }: { room: Room | null; types: RoomType[]; areas: string[]; onClose: () => void; onSaved: () => void }) {
+function RoomModal({ room, types, buildings, defaultBuildingId, areas, onClose, onSaved }: { room: Room | null; types: RoomType[]; buildings: Building[]; defaultBuildingId: string; areas: string[]; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState(room?.name || "");
-  const [roomTypeId, setRoomTypeId] = useState(room?.roomTypeId || types[0]?.id || "");
+  const [buildingId, setBuildingId] = useState(room?.buildingId || defaultBuildingId);
+  /** Hạng phòng dùng được ở tòa đang chọn: hạng dùng chung và hạng riêng của tòa đó. */
+  const usable = types.filter((type) => !type.buildingId || type.buildingId === buildingId);
+  const [roomTypeId, setRoomTypeId] = useState(room?.roomTypeId || usable[0]?.id || "");
+  const chooseBuilding = (value: string) => {
+    setBuildingId(value);
+    if (!types.some((type) => type.id === roomTypeId && (!type.buildingId || type.buildingId === value))) setRoomTypeId(types.find((type) => !type.buildingId || type.buildingId === value)?.id || "");
+  };
   const [area, setArea] = useState(room?.area || "");
   const [sortOrder, setSortOrder] = useState(String(room?.sortOrder ?? 0));
   const [note, setNote] = useState(room?.note || "");
@@ -241,7 +276,7 @@ function RoomModal({ room, types, areas, onClose, onSaved }: { room: Room | null
     if (!roomTypeId) return setError("Chọn hạng phòng.");
     setSaving(true);
     setError("");
-    const failure = await postRooms({ action: "saveRoom", id: room?.id || null, name: name.trim(), roomTypeId, area: area.trim() || null, sortOrder: Math.max(0, Number(sortOrder) || 0), note: note.trim() || null });
+    const failure = await postRooms({ action: "saveRoom", id: room?.id || null, name: name.trim(), roomTypeId, buildingId: buildingId || null, area: area.trim() || null, sortOrder: Math.max(0, Number(sortOrder) || 0), note: note.trim() || null });
     setSaving(false);
     if (failure) setError(failure);
     else onSaved();
@@ -251,13 +286,21 @@ function RoomModal({ room, types, areas, onClose, onSaved }: { room: Room | null
     <ModalShell title={room ? `Sửa ${room.name}` : "Thêm phòng"} onClose={onClose} width="max-w-lg" footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu"}</Button></>}>
       <div className="grid gap-3 text-sm md:grid-cols-2">
         <Field label="Tên phòng *"><input className={inputClass} value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="Phòng 101" /></Field>
+        {buildings.length ? (
+          <Field label="Tòa nhà">
+            <select className={inputClass} value={buildingId} onChange={(event) => chooseBuilding(event.target.value)}>
+              <option value="">Chưa gán tòa</option>
+              {buildings.map((building) => <option key={building.id} value={building.id}>{building.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
         <Field label="Hạng phòng *">
           <select className={inputClass} value={roomTypeId} onChange={(event) => setRoomTypeId(event.target.value)}>
-            {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
+            {usable.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
           </select>
         </Field>
-        <Field label="Khu">
-          <input className={inputClass} value={area} maxLength={60} list="room-areas" onChange={(event) => setArea(event.target.value)} placeholder="Nhà chính" />
+        <Field label="Tầng / khu">
+          <input className={inputClass} value={area} maxLength={60} list="room-areas" onChange={(event) => setArea(event.target.value)} placeholder="Tầng 1" />
           <datalist id="room-areas">{areas.map((value) => <option key={value} value={value} />)}</datalist>
         </Field>
         <Field label="Thứ tự hiển thị"><input className={inputClass} type="number" min={0} max={9999} value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} /></Field>
@@ -384,6 +427,77 @@ function PriceBookModal({ book, types, onClose, onSaved }: { book: PriceBook | n
           </table>
         </div>
         {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700">{error}</p> : null}
+      </div>
+    </ModalShell>
+  );
+}
+
+function BuildingsView({ buildings, canWrite, onEdit, onRun }: { buildings: Building[]; canWrite: boolean; onEdit: (building: Building) => void; onRun: (body: unknown, question?: string) => Promise<void> }) {
+  return (
+    <DataPanel>
+      <table className="w-full min-w-[820px] text-left text-sm">
+        <thead className="bg-slate-100 text-slate-600">
+          <tr>
+            <th className="px-4 py-3 font-semibold">Tòa nhà</th>
+            <th className="px-4 py-3 font-semibold">Địa chỉ</th>
+            <th className="px-4 py-3 font-semibold">Điện thoại</th>
+            <th className="px-4 py-3 text-right font-semibold">Số phòng</th>
+            <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          {buildings.map((building) => (
+            <tr key={building.id} className="border-t border-slate-100 hover:bg-slate-50/60">
+              <td className="px-4 py-3"><strong>{building.name}</strong>{building.note ? <p className="text-xs text-slate-500">{building.note}</p> : null}</td>
+              <td className="px-4 py-3">{building.address || "—"}</td>
+              <td className="whitespace-nowrap px-4 py-3">{building.phone || "—"}</td>
+              <td className="px-4 py-3 text-right">{building.rooms}</td>
+              <td className="px-4 py-3">
+                {canWrite ? (
+                  <div className="flex justify-end gap-2">
+                    <button type="button" className={actionClass} onClick={() => onEdit(building)}><Pencil className="size-4" />Sửa</button>
+                    <button type="button" className={dangerClass} onClick={() => void onRun({ action: "archiveBuilding", id: building.id }, `Ngừng dùng ${building.name}?`)}><Trash2 className="size-4" />Ngừng dùng</button>
+                  </div>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!buildings.length ? <EmptyState title="Chưa có tòa nhà" description="Có nhiều cơ sở ở các địa chỉ khác nhau? Tạo tòa nhà rồi gán phòng vào từng tòa để lễ tân và báo cáo tách theo tòa." /> : null}
+    </DataPanel>
+  );
+}
+
+function BuildingModal({ building, onClose, onSaved }: { building: Building | null; onClose: () => void; onSaved: () => void }) {
+  const [name, setName] = useState(building?.name || "");
+  const [address, setAddress] = useState(building?.address || "");
+  const [phone, setPhone] = useState(building?.phone || "");
+  const [note, setNote] = useState(building?.note || "");
+  const [sortOrder, setSortOrder] = useState(String(building?.sortOrder ?? 0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (saving) return;
+    if (!name.trim()) return setError("Nhập tên tòa nhà.");
+    setSaving(true);
+    setError("");
+    const failure = await postRooms({ action: "saveBuilding", id: building?.id || null, name: name.trim(), address: address.trim() || null, phone: phone.trim() || null, note: note.trim() || null, sortOrder: Math.max(0, Number(sortOrder) || 0) });
+    setSaving(false);
+    if (failure) setError(failure);
+    else onSaved();
+  }
+
+  return (
+    <ModalShell title={building ? `Sửa ${building.name}` : "Thêm tòa nhà"} onClose={onClose} width="max-w-lg" footer={<><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={() => void save()} disabled={saving}>{saving ? "Đang lưu..." : "Lưu"}</Button></>}>
+      <div className="grid gap-3 text-sm md:grid-cols-2">
+        <Field label="Tên tòa nhà *" wide><input className={inputClass} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} placeholder="Homestay Đồi Thông" /></Field>
+        <Field label="Địa chỉ" wide><input className={inputClass} value={address} maxLength={200} onChange={(event) => setAddress(event.target.value)} placeholder="Số nhà, đường, phường, tỉnh" /></Field>
+        <Field label="Điện thoại quản lý"><input className={inputClass} value={phone} maxLength={30} inputMode="tel" onChange={(event) => setPhone(event.target.value)} /></Field>
+        <Field label="Thứ tự hiển thị"><input className={inputClass} type="number" min={0} max={9999} value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} /></Field>
+        <Field label="Ghi chú" wide><input className={inputClass} value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="Giờ mở cổng, chỗ đỗ xe..." /></Field>
+        {error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700 md:col-span-2">{error}</p> : null}
       </div>
     </ModalShell>
   );
