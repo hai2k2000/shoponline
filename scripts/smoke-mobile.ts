@@ -32,6 +32,12 @@ async function main() {
   for (const icon of json.icons) assert.equal((await get(icon.src)).status, 200, icon.src);
   checks++;
 
+  // Service worker phải tải được khi chưa đăng nhập, đúng loại JS, thì điện thoại mới cho "Cài ứng dụng".
+  const worker = await get("/m-sw.js");
+  assert.equal(worker.status, 200, "service worker must load without login");
+  assert.match(worker.headers.get("content-type") || "", /javascript/);
+  assert.match(await worker.text(), /addEventListener\("fetch"/); checks++;
+
   const users = await Promise.all(["SALES", "WAREHOUSE"].map((role) => prisma.user.create({ data: { name: `Smoke mobile ${role} ${stamp}`, email: `smoke-mobile-${role.toLowerCase()}-${stamp}@shoponline.local`, passwordHash: "not-used", role: role as "SALES" | "WAREHOUSE", status: "ACTIVE" } })));
   const [sales, warehouse] = users;
   try {
