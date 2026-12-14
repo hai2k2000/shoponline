@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, XCircle } from "lucide-react";
+import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, Wrench, XCircle } from "lucide-react";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge } from "@/components/admin/ui";
 import { printHref } from "@/lib/print-templates";
 import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, type StayType } from "@/lib/room-pricing";
@@ -11,7 +11,7 @@ import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, 
 type RoomType = { id: string; name: string; buildingId: string | null; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number; rates: RoomRate[] };
 type Product = { id: string; name: string; sku: string; unit: string; price: number; units: { id: string; name: string; price: number }[] };
 type StayItem = { id: string; productName: string; unitName: string; quantity: number; price: number };
-type Room = { id: string; name: string; area: string | null; roomTypeId: string; buildingId: string | null; cleanStatus: "CLEAN" | "DIRTY" };
+type Room = { id: string; name: string; area: string | null; roomTypeId: string; buildingId: string | null; cleanStatus: "CLEAN" | "DIRTY"; brokenAssets: number };
 type Building = { id: string; name: string; address: string | null };
 type Booking = {
   id: string; code: string; customerName: string; phone: string | null; channel: string;
@@ -82,6 +82,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
     staying: active.filter((row) => row.status === "CHECKED_IN").length,
     unassigned: active.filter((row) => !row.roomId && Date.parse(row.checkOutAt) > now).length,
     dirty: rooms.filter((room) => room.cleanStatus === "DIRTY").length,
+    broken: rooms.filter((room) => room.brokenAssets > 0).length,
   };
   const href = (next: View, start = from, place = building) => `/admin/front-desk?view=${next}${start !== today ? `&from=${start}` : ""}${place ? `&b=${place}` : ""}`;
   const viewClass = (value: View) => `inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold ${view === value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`;
@@ -111,6 +112,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
           <StatusBadge tone="emerald">Đang ở {counts.staying}</StatusBadge>
           <StatusBadge tone="amber">Chưa xếp phòng {counts.unassigned}</StatusBadge>
           <StatusBadge tone="red">Chưa dọn {counts.dirty}</StatusBadge>
+          {counts.broken ? <Link href="/admin/room-assets"><StatusBadge tone="red">Phòng có tài sản hỏng {counts.broken}</StatusBadge></Link> : null}
         </span>
       </div>
       {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
@@ -156,6 +158,7 @@ function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen
                       {room.cleanStatus === "CLEAN" ? <StatusBadge tone="emerald">Sạch</StatusBadge> : <StatusBadge tone="red">Chưa dọn</StatusBadge>}
                     </span>
                     <span className="text-slate-600">{type?.name}</span>
+                    {room.brokenAssets ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700"><Wrench className="size-3.5" />{room.brokenAssets} tài sản hỏng / đang sửa</span> : null}
                     {booking ? (
                       <span className="grid gap-0.5">
                         <span className="font-semibold">{booking.customerName}</span>

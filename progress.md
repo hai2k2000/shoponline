@@ -1473,3 +1473,11 @@
 - Báo cáo lưu trú: bảng "Theo tòa nhà" (ẩn khi chưa có tòa).
 - Seed demo: 3 tòa ở 3 địa chỉ ở Sa Pa; chạy lại trên demo cũ thì tự tạo tòa và gán phòng, không xóa dữ liệu.
 - Kiểm thử: smoke-rooms 22 checks (thêm tòa nhà), room-reports/bookings/pricing/checkout pass, smoke-business-types 216 checks, lint, tsc, build.
+
+## Homestay: Tài sản và sửa chữa (2026-12-14)
+
+- Bảng `RoomAsset` (mã TS0001 tự tạo, tên, nhóm, phòng hoặc khu chung của tòa, số lượng, tổng giá trị, ngày mua, tình trạng Tốt/Hỏng/Đang sửa) và `RoomAssetRepair` (nội dung, thợ, chi phí, xong/chưa, expenseId). Migration `20261214000026_room_assets`.
+- Màn `/admin/room-assets` (menu "Tài sản", tính năng rooms): lọc tòa, vị trí, nhóm, tình trạng; báo hỏng; ghi sửa chữa (chi phí > 0 tự tạo Chi phí nhóm "Sửa chữa tài sản"); lịch sử sửa chữa; ngừng theo dõi có xác nhận.
+- Lễ tân: thẻ phòng hiện số tài sản hỏng / đang sửa, ô đếm "Phòng có tài sản hỏng".
+- Seed demo: 94 tài sản (từng phòng và khu chung 3 tòa), 3 lần sửa chữa có chi phí đúng ngày, 1 TV hỏng, 1 bình nóng lạnh đang sửa; chạy lại trên demo đã có thì chỉ thêm tài sản.
+- Kiểm thử: smoke-room-assets 15 checks, smoke-rooms 22, room-bookings 23, smoke-business-types 221, lint, tsc, build.
