@@ -1376,3 +1376,13 @@
 - Ô tìm có tiền tố số lượng cho mọi ngành: `3*mã` hoặc `3x mã` thêm 3 cái (`src/lib/pos-search.ts`); hàng cân bỏ qua tiền tố.
 - Kiểm tra: tsc, eslint, build; `smoke-quick-pos.ts` 9 kiểm tra; trang thu ngân có nút Bán nhanh; smoke đầy đủ 19/19, ngành 110 + 101, lô 17, hàng cân 11, đa kênh 29, COD, khuyến mại đạt. Luồng bấm phím chưa kiểm bằng trình duyệt.
 - Đợt tạp hóa xong 3/3. Tiếp theo theo thứ tự đã duyệt: khảo sát KiotViet phần thời trang rồi làm Phần 8 báo cáo thời trang.
+
+## 2026-12-14 Thời trang Phần 8: báo cáo thời trang
+
+- Khảo sát KiotViet (shop thời trang fashai2k, chỉ xem): báo cáo hàng hóa 9 kiểu (bán hàng, lợi nhuận, giá trị kho, xuất nhập tồn...), danh sách hàng có cột "Dự kiến hết hàng", lọc dưới/vượt định mức tồn. KiotViet không có bảng Màu × Size.
+- Trang `/admin/reports/fashion` (gói Thời trang, menu "Báo cáo thời trang"), 3 mối quan tâm:
+  - Bán và tồn theo Màu / Size: chọn hàng cha, bảng chéo số lượng bán (đã trừ trả hàng) và tồn; danh sách hàng có biến thể bán chạy.
+  - Hàng chậm bán: còn tồn, bán không quá N trong 7–90 ngày; giá trị tồn theo giá vốn, ngày bán gần nhất.
+  - Dự kiến hết hàng: bán TB/ngày, số ngày còn đủ, ngày dự kiến hết; lọc hết hàng / dưới định mức / sắp hết (dưới 7 ngày) / vượt định mức.
+- Service `src/server/services/fashion-report-service.ts` dùng lại `productSalesReport`. Không migration.
+- Kiểm tra: tsc, eslint, build; `smoke-fashion-reports.ts` 13/13 (chạy với `TSX_TSCONFIG_PATH=apps/web/tsconfig.json`); smoke đầy đủ 19/19, ngành 101, lô 17, cân 11, đa kênh 29, COD, khuyến mại đạt. Chưa xem giao diện bằng trình duyệt.
