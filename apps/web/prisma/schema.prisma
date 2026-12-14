@@ -1418,6 +1418,9 @@ model RoomType {
   code             String       @unique
   name             String
   branchId         String?
+  /// Hạng phòng riêng của một tòa nhà (trống = dùng chung mọi tòa).
+  buildingId       String?
+  building         RoomBuilding? @relation(fields: [buildingId], references: [id])
   standardAdults   Int          @default(2)
   standardChildren Int          @default(0)
   maxAdults        Int          @default(2)
@@ -1448,7 +1451,10 @@ model Room {
   name        String
   roomTypeId  String
   roomType    RoomType        @relation(fields: [roomTypeId], references: [id])
+  /// Tầng hoặc khu trong tòa nhà.
   area        String?
+  buildingId  String?
+  building    RoomBuilding?   @relation(fields: [buildingId], references: [id])
   branchId    String?
   sortOrder   Int             @default(0)
   note        String?
@@ -1459,6 +1465,25 @@ model Room {
   bookings    RoomBooking[]
 
   @@index([roomTypeId])
+  @@index([branchId])
+  @@index([buildingId])
+}
+
+/// Homestay: tòa nhà / cơ sở lưu trú (mỗi tòa một địa chỉ), phòng và hạng phòng có thể thuộc một tòa.
+model RoomBuilding {
+  id        String       @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  note      String?
+  sortOrder Int          @default(0)
+  branchId  String?
+  status    RecordStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  rooms     Room[]
+  roomTypes RoomType[]
+
   @@index([branchId])
 }
 

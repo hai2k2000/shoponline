@@ -13,7 +13,7 @@ const isoDate = /^\d{4}-\d{2}-\d{2}$/;
 const VIEWS = ["map", "list", "calendar"] as const;
 
 /** Lễ tân homestay: sơ đồ phòng, danh sách đặt phòng, lịch phòng theo tuần. */
-export default async function FrontDeskPage({ searchParams }: { searchParams: Promise<{ view?: string; from?: string }> }) {
+export default async function FrontDeskPage({ searchParams }: { searchParams: Promise<{ view?: string; from?: string; b?: string }> }) {
   const user = await requireAdminPageUser("orders:read", "/admin/front-desk");
   await requireAdminPageFeature("rooms");
   const params = await searchParams;
@@ -25,9 +25,10 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
   const todayStart = vnDateFromIso(today);
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [types, rooms, bookings, products, rates] = await Promise.all([
+  const [buildings, types, rooms, bookings, products, rates] = await Promise.all([
+    prisma.roomBuilding.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, address: true } }),
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
-    prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, cleanStatus: true } }),
+    prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ building: { sortOrder: "asc" } }, { area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, area: true, roomTypeId: true, buildingId: true, cleanStatus: true } }),
     prisma.roomBooking.findMany({
       where: {
         ...branchWhere,
@@ -49,15 +50,18 @@ export default async function FrontDeskPage({ searchParams }: { searchParams: Pr
     }),
     roomRates(prisma),
   ]);
+  const building = buildings.some((item) => item.id === params.b) ? params.b! : "";
   return (
     <FrontDeskClient
+      buildings={buildings}
+      building={building}
       canWrite={hasPermission(user, "orders:write")}
       view={view}
       from={from}
       today={today}
       channels={[...BOOKING_CHANNELS]}
       types={types.map((type) => ({
-        id: type.id, name: type.name, maxAdults: type.maxAdults, maxChildren: type.maxChildren,
+        id: type.id, name: type.name, buildingId: type.buildingId, maxAdults: type.maxAdults, maxChildren: type.maxChildren,
         standardAdults: type.standardAdults, standardChildren: type.standardChildren,
         priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
         extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice), extraHourPrice: Number(type.extraHourPrice),

@@ -1464,3 +1464,12 @@
 - Đối chiếu KiotViet Hotel (chỉ xem): phần hàng hóa chỉ có danh sách hàng, kiểm kho, xuất hủy, nhà cung cấp, nhập hàng, trả hàng nhập. Homestay ẩn thêm Chuyển hàng, Xuất dùng nội bộ, Bảng giá hàng hóa (tính năng `store`).
 - `seed-homestay-demo.ts` viết lại theo bộ mẫu KiotViet Hotel: 4 hạng (Phòng đôi, Gia đình, Bungalow, VIP) x 4 phòng, 10 minibar + 10 dịch vụ (loại Dịch vụ, không quản lý tồn), 2 nhà cung cấp + 2 phiếu nhập (1 còn nợ), 8 khách, 34 lượt ở trong 13 ngày trước có hóa đơn, 4 chi phí, hôm nay 4 phòng đang ở, 4 sắp đến, 1 hủy, 2 phòng chưa dọn. Lịch sử tạo bằng hàm nghiệp vụ rồi lùi mốc thời gian (`inPast`).
 - `smoke-business-types.cjs`: 216 checks.
+
+## Homestay: Tòa nhà (2026-12-14)
+
+- Bảng `RoomBuilding` (tên, địa chỉ, điện thoại quản lý, ghi chú, thứ tự); `Room.buildingId`, `RoomType.buildingId` (hạng phòng riêng của một tòa). Migration `20261214000025_room_buildings`.
+- Phòng lưu trú: tab Tòa nhà (thêm/sửa/ngừng dùng có xác nhận), cột và bộ lọc Tòa nhà; tên phòng chỉ cần duy nhất trong một tòa; hạng phòng riêng chỉ gán được cho phòng của tòa đó.
+- Lễ tân: ô chọn tòa (`?b=`), sơ đồ nhóm theo tòa rồi tầng; lịch, danh sách, form đặt phòng theo tòa đang chọn.
+- Báo cáo lưu trú: bảng "Theo tòa nhà" (ẩn khi chưa có tòa).
+- Seed demo: 3 tòa ở 3 địa chỉ ở Sa Pa; chạy lại trên demo cũ thì tự tạo tòa và gán phòng, không xóa dữ liệu.
+- Kiểm thử: smoke-rooms 22 checks (thêm tòa nhà), room-reports/bookings/pricing/checkout pass, smoke-business-types 216 checks, lint, tsc, build.

@@ -8,10 +8,11 @@ import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass,
 import { printHref } from "@/lib/print-templates";
 import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, type StayType } from "@/lib/room-pricing";
 
-type RoomType = { id: string; name: string; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number; rates: RoomRate[] };
+type RoomType = { id: string; name: string; buildingId: string | null; maxAdults: number; maxChildren: number; standardAdults: number; standardChildren: number; priceNight: number; priceSession: number; priceHour: number; extraAdultPrice: number; extraChildPrice: number; extraHourPrice: number; rates: RoomRate[] };
 type Product = { id: string; name: string; sku: string; unit: string; price: number; units: { id: string; name: string; price: number }[] };
 type StayItem = { id: string; productName: string; unitName: string; quantity: number; price: number };
-type Room = { id: string; name: string; area: string | null; roomTypeId: string; cleanStatus: "CLEAN" | "DIRTY" };
+type Room = { id: string; name: string; area: string | null; roomTypeId: string; buildingId: string | null; cleanStatus: "CLEAN" | "DIRTY" };
+type Building = { id: string; name: string; address: string | null };
 type Booking = {
   id: string; code: string; customerName: string; phone: string | null; channel: string;
   roomTypeId: string; roomId: string | null; stayType: StayType; checkInAt: string; checkOutAt: string;
@@ -45,8 +46,15 @@ async function postBooking(body: unknown) {
   return response.ok ? null : data.error || "Không thể lưu đặt phòng.";
 }
 
-export function FrontDeskClient({ view, from, today, canWrite, channels, types, rooms, bookings, products }: { view: View; from: string; today: string; canWrite: boolean; channels: string[]; types: RoomType[]; rooms: Room[]; bookings: Booking[]; products: Product[] }) {
+export function FrontDeskClient({ view, from, today, canWrite, channels, buildings, building, types: allTypes, rooms: allRooms, bookings: allBookings, products }: { view: View; from: string; today: string; canWrite: boolean; channels: string[]; buildings: Building[]; building: string; types: RoomType[]; rooms: Room[]; bookings: Booking[]; products: Product[] }) {
   const router = useRouter();
+  /** Lọc theo tòa: phòng của tòa, hạng phòng dùng chung hoặc riêng của tòa; đặt phòng chưa xếp phòng theo hạng phòng. */
+  const allTypeById = new Map(allTypes.map((type) => [type.id, type]));
+  const allRoomById = new Map(allRooms.map((room) => [room.id, room]));
+  const rooms = building ? allRooms.filter((room) => room.buildingId === building) : allRooms;
+  const types = building ? allTypes.filter((type) => !type.buildingId || type.buildingId === building) : allTypes;
+  const bookings = building ? allBookings.filter((row) => (row.roomId ? allRoomById.get(row.roomId)?.buildingId === building : (allTypeById.get(row.roomTypeId)?.buildingId ?? building) === building)) : allBookings;
+  const buildingName = new Map(buildings.map((item) => [item.id, item.name]));
   const [editing, setEditing] = useState<{ booking: Booking | null; roomId: string | null } | null>(null);
   const [depositFor, setDepositFor] = useState<Booking | null>(null);
   const [closing, setClosing] = useState<Booking | null>(null);
@@ -62,8 +70,8 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
     else router.refresh();
   }
   const [now] = useState(() => Date.now());
-  const typeById = new Map(types.map((type) => [type.id, type]));
-  const roomById = new Map(rooms.map((room) => [room.id, room]));
+  const typeById = allTypeById;
+  const roomById = allRoomById;
   const active = bookings.filter((row) => row.status === "BOOKED" || row.status === "CHECKED_IN");
   const todayEnd = Date.parse(`${shiftDate(today, 1)}T00:00:00+07:00`);
   /** Đặt phòng đang giữ phòng ở thời điểm hiện tại hoặc sẽ nhận trong hôm nay. */
@@ -75,7 +83,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
     unassigned: active.filter((row) => !row.roomId && Date.parse(row.checkOutAt) > now).length,
     dirty: rooms.filter((room) => room.cleanStatus === "DIRTY").length,
   };
-  const href = (next: View, start = from) => `/admin/front-desk?view=${next}${start !== today ? `&from=${start}` : ""}`;
+  const href = (next: View, start = from, place = building) => `/admin/front-desk?view=${next}${start !== today ? `&from=${start}` : ""}${place ? `&b=${place}` : ""}`;
   const viewClass = (value: View) => `inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold ${view === value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`;
   const refresh = () => router.refresh();
 
@@ -91,6 +99,12 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
         <Link href={href("map")} className={viewClass("map")}>Sơ đồ</Link>
         <Link href={href("list")} className={viewClass("list")}>Danh sách</Link>
         <Link href={href("calendar")} className={viewClass("calendar")}>Lịch</Link>
+        {buildings.length ? (
+          <select aria-label="Tòa nhà" className={`${inputClass} w-auto min-w-44`} value={building} onChange={(event) => router.push(href(view, from, event.target.value))}>
+            <option value="">Tất cả tòa nhà</option>
+            {buildings.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        ) : null}
         <span className="ml-auto flex flex-wrap gap-2 text-xs font-semibold">
           <StatusBadge tone="slate">Đang trống {counts.free}</StatusBadge>
           <StatusBadge tone="blue">Sắp nhận {counts.arriving}</StatusBadge>
@@ -103,13 +117,13 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
       {!rooms.length ? (
         <DataPanel><EmptyState title="Chưa có phòng" description="Tạo hạng phòng và phòng ở trang Phòng lưu trú trước khi nhận đặt phòng." /></DataPanel>
       ) : view === "map" ? (
-        <MapView rooms={rooms} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => canWrite && (booking ? open(booking) : setEditing({ booking: null, roomId: room.id }))} />
+        <MapView rooms={rooms} buildingName={buildingName} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => canWrite && (booking ? open(booking) : setEditing({ booking: null, roomId: room.id }))} />
       ) : view === "list" ? (
         <ListView bookings={bookings} from={from} typeById={typeById} roomById={roomById} canWrite={canWrite} onEdit={open} onDeposit={setDepositFor} onClose={setClosing} />
       ) : (
-        <CalendarView from={from} today={today} rooms={rooms} bookings={active.concat(bookings.filter((row) => row.status === "CHECKED_OUT"))} typeById={typeById} href={(start) => href("calendar", start)} onOpen={(booking) => canWrite && open(booking)} />
+        <CalendarView from={from} today={today} rooms={rooms} buildingName={buildingName} bookings={active.concat(bookings.filter((row) => row.status === "CHECKED_OUT"))} typeById={typeById} href={(start) => href("calendar", start)} onOpen={(booking) => canWrite && open(booking)} />
       )}
-      {editing ? <BookingModal booking={editing.booking} presetRoomId={editing.roomId} types={types} rooms={rooms} channels={channels} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} onDeposit={(booking) => { setEditing(null); setDepositFor(booking); }} onCancel={(booking) => { setEditing(null); setClosing(booking); }} onCheckedIn={(id) => { setEditing(null); setStayId(id); refresh(); }} /> : null}
+      {editing ? <BookingModal booking={editing.booking} presetRoomId={editing.roomId} types={types} rooms={rooms} buildingName={buildingName} channels={channels} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} onDeposit={(booking) => { setEditing(null); setDepositFor(booking); }} onCancel={(booking) => { setEditing(null); setClosing(booking); }} onCheckedIn={(id) => { setEditing(null); setStayId(id); refresh(); }} /> : null}
       {stay ? <StayModal booking={stay} type={typeById.get(stay.roomTypeId)} room={stay.roomId ? roomById.get(stay.roomId) : undefined} products={products} onClose={() => setStayId(null)} onChanged={refresh} /> : null}
       {depositFor ? <DepositModal booking={depositFor} onClose={() => setDepositFor(null)} onSaved={() => { setDepositFor(null); refresh(); }} /> : null}
       {closing ? <CloseModal booking={closing} onClose={() => setClosing(null)} onSaved={() => { setClosing(null); refresh(); }} /> : null}
@@ -117,12 +131,14 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, types, 
   );
 }
 
-function MapView({ rooms, typeById, roomNow, now, canWrite, onOpen, onClean }: { rooms: Room[]; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; canWrite: boolean; onOpen: (room: Room, booking: Booking | undefined) => void; onClean: (room: Room) => void }) {
-  const areas = [...new Set(rooms.map((room) => room.area || "Chưa có khu"))];
+function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen, onClean }: { rooms: Room[]; buildingName: Map<string, string>; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; canWrite: boolean; onOpen: (room: Room, booking: Booking | undefined) => void; onClean: (room: Room) => void }) {
+  // Nhóm theo tòa rồi tầng / khu; phòng đã sắp theo tòa ở máy chủ.
+  const label = (room: Room) => [room.buildingId ? buildingName.get(room.buildingId) : null, room.area].filter(Boolean).join(" · ") || "Chưa có khu";
+  const areas = [...new Set(rooms.map(label))];
   return (
     <div className="grid grid-cols-1 gap-5">
       {areas.map((area) => {
-        const inArea = rooms.filter((room) => (room.area || "Chưa có khu") === area);
+        const inArea = rooms.filter((room) => label(room) === area);
         return (
           <section key={area} className="grid grid-cols-1 gap-3">
             <h2 className="text-sm font-bold text-slate-700">{area} ({inArea.length})</h2>
@@ -224,7 +240,7 @@ function ListView({ bookings, from, typeById, roomById, canWrite, onEdit, onDepo
   );
 }
 
-function CalendarView({ from, today, rooms, bookings, typeById, href, onOpen }: { from: string; today: string; rooms: Room[]; bookings: Booking[]; typeById: Map<string, RoomType>; href: (start: string) => string; onOpen: (booking: Booking) => void }) {
+function CalendarView({ from, today, rooms, buildingName, bookings, typeById, href, onOpen }: { from: string; today: string; rooms: Room[]; buildingName: Map<string, string>; bookings: Booking[]; typeById: Map<string, RoomType>; href: (start: string) => string; onOpen: (booking: Booking) => void }) {
   const start = Date.parse(`${from}T00:00:00+07:00`);
   const end = start + 7 * DAY_MS;
   const days = Array.from({ length: 7 }, (_, index) => shiftDate(from, index));
@@ -263,7 +279,7 @@ function CalendarView({ from, today, rooms, bookings, typeById, href, onOpen }: 
           <div className="grid grid-cols-7">{days.map((day) => <span key={day} className={`border-l border-slate-200 px-2 py-2 text-center ${day === today ? "text-teal-700" : ""}`}>{WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()]} {day.slice(8, 10)}/{day.slice(5, 7)}</span>)}</div>
         </div>
         {unassigned.length ? line("Chưa xếp phòng", `${unassigned.length} đặt phòng`, unassigned, "unassigned") : null}
-        {rooms.map((room) => line(room.name, typeById.get(room.roomTypeId)?.name || null, inWeek.filter((row) => row.roomId === room.id), room.id))}
+        {rooms.map((room) => line(room.name, [typeById.get(room.roomTypeId)?.name, room.buildingId ? buildingName.get(room.buildingId) : null].filter(Boolean).join(" · ") || null, inWeek.filter((row) => row.roomId === room.id), room.id))}
       </div>
     </DataPanel>
   );
@@ -277,7 +293,7 @@ function defaultTimes(stayType: StayType) {
   return { checkIn: localInput(startAt), checkOut: localInput(startAt + (stayType === "HOUR" ? 2 : 4) * 3_600_000) };
 }
 
-function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, onSaved, onDeposit, onCancel, onCheckedIn }: { booking: Booking | null; presetRoomId: string | null; types: RoomType[]; rooms: Room[]; channels: string[]; onClose: () => void; onSaved: () => void; onDeposit: (booking: Booking) => void; onCancel: (booking: Booking) => void; onCheckedIn: (id: string) => void }) {
+function BookingModal({ booking, presetRoomId, types, rooms, buildingName, channels, onClose, onSaved, onDeposit, onCancel, onCheckedIn }: { booking: Booking | null; presetRoomId: string | null; types: RoomType[]; rooms: Room[]; buildingName: Map<string, string>; channels: string[]; onClose: () => void; onSaved: () => void; onDeposit: (booking: Booking) => void; onCancel: (booking: Booking) => void; onCheckedIn: (id: string) => void }) {
   const presetRoom = presetRoomId ? rooms.find((room) => room.id === presetRoomId) : null;
   const editable = !booking || booking.status === "BOOKED";
   const [stayType, setStayType] = useState<StayType>(booking?.stayType || "NIGHT");
@@ -317,7 +333,8 @@ function BookingModal({ booking, presetRoomId, types, rooms, channels, onClose, 
 
   const type = types.find((item) => item.id === roomTypeId);
   const available = availability?.find((item) => item.roomTypeId === roomTypeId);
-  const roomChoices = available ? available.freeRooms : rooms.filter((room) => room.roomTypeId === roomTypeId);
+  const shownRoom = new Map(rooms.map((room) => [room.id, room]));
+  const roomChoices = (available ? available.freeRooms.filter((room) => shownRoom.has(room.id)) : rooms.filter((room) => room.roomTypeId === roomTypeId)).map((room) => ({ ...room, area: [buildingName.get(shownRoom.get(room.id)?.buildingId || ""), room.area].filter(Boolean).join(" · ") || null }));
   const estimate = type && validRange ? estimateStay(type, stayType, startAt, endAt, Number(adults) || 0, Number(children) || 0) : null;
 
   function changeStayType(next: StayType) {

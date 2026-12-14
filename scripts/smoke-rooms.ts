@@ -1,4 +1,4 @@
-// Kiểm thử Homestay Phần 1: hạng phòng và phòng qua API thật (server `next start -p 3099`, DB local).
+// Kiểm thử Homestay Phần 1: tòa nhà, hạng phòng và phòng qua API thật (server `next start -p 3099`, DB local).
 // Chạy: TSX_TSCONFIG_PATH=apps/web/tsconfig.json npx tsx scripts/smoke-rooms.ts
 import assert from "node:assert/strict";
 import { config } from "dotenv";
@@ -63,7 +63,31 @@ async function main() {
   const html = await page.text();
   assert.equal(page.status, 200); assert.ok(html.includes(`${prefix} 101`)); checks++;
 
+  // Tòa nhà: phòng cùng tên ở hai tòa, hạng phòng riêng của một tòa, không ngừng tòa còn phòng.
+  const tower = await ok({ action: "saveBuilding", id: null, name: `${prefix} Tòa A`, address: "12 Thạch Sơn, Sa Pa", phone: "0901 000 101", note: null, sortOrder: 1 });
+  const garden = await ok({ action: "saveBuilding", id: null, name: `${prefix} Khu vườn`, address: null, phone: null, note: null, sortOrder: 2 });
+  await fails({ action: "saveBuilding", id: null, name: `${prefix} tòa a`, address: null, phone: null, note: null, sortOrder: 0 }, 422, "Đã có tòa nhà cùng tên");
+  await ok({ action: "saveRoom", id: room.id, name: `${prefix} 101`, roomTypeId: type.id, buildingId: tower.id, area: "Tầng 1", sortOrder: 1, note: null });
+  const twin = await ok({ action: "saveRoom", id: null, name: `${prefix} 101`, roomTypeId: type.id, buildingId: garden.id, area: null, sortOrder: 2, note: null });
+  await fails({ action: "saveRoom", id: null, name: `${prefix} 101`, roomTypeId: type.id, buildingId: tower.id, area: null, sortOrder: 3, note: null }, 422, "đã có phòng cùng tên");
+  const own = await ok({ ...typeBody, code: `${prefix}G`, name: `${prefix} Bungalow`, buildingId: garden.id });
+  await fails({ action: "saveRoom", id: null, name: `${prefix} B9`, roomTypeId: own.id, buildingId: tower.id, area: null, sortOrder: 4, note: null }, 422, "hạng phòng riêng của tòa khác");
+  const auto = await ok({ action: "saveRoom", id: null, name: `${prefix} B1`, roomTypeId: own.id, area: null, sortOrder: 5, note: null });
+  assert.equal(auto.buildingId, garden.id); checks++;
+  await fails({ ...typeBody, id: type.id, buildingId: tower.id }, 422, "nằm ngoài");
+  await fails({ action: "archiveBuilding", id: garden.id }, 422, "còn 2 phòng");
+  const desk = await fetch(base + `/admin/front-desk?b=${tower.id}`, { headers: { cookie } });
+  const deskHtml = await desk.text();
+  assert.equal(desk.status, 200); assert.ok(deskHtml.includes(`${prefix} Tòa A · Tầng 1`)); assert.ok(!deskHtml.includes(`>${prefix} Khu vườn<!-- --> (`)); checks++;
+  const report = await fetch(base + "/admin/reports/stays", { headers: { cookie } });
+  const reportHtml = await report.text();
+  assert.equal(report.status, 200); assert.ok(reportHtml.includes("Theo tòa nhà") && reportHtml.includes(`${prefix} Khu vườn`)); checks++;
+  for (const id of [twin.id, auto.id]) await ok({ action: "archiveRoom", id });
+  await ok({ action: "archiveType", id: own.id });
+  await ok({ action: "archiveBuilding", id: garden.id });
   await ok({ action: "archiveRoom", id: room.id });
+  await ok({ action: "archiveBuilding", id: tower.id });
+  assert.equal((await prisma.roomBuilding.count({ where: { id: { in: [tower.id, garden.id] }, status: "ARCHIVED" } })), 2); checks++;
   await ok({ action: "archiveType", id: type.id });
   assert.equal((await prisma.roomType.findUniqueOrThrow({ where: { id: type.id } })).status, "ARCHIVED"); checks++;
   const logs = await prisma.activityLog.count({ where: { entityType: { in: ["Room", "RoomType"] }, entityId: { in: [room.id, type.id] } } });

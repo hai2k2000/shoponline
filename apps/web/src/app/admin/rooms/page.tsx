@@ -11,20 +11,26 @@ export default async function RoomsPage() {
   await requireAdminPageFeature("rooms");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [types, rooms, books] = await Promise.all([
+  const [buildings, types, rooms, books] = await Promise.all([
+    prisma.roomBuilding.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, address: true, phone: true, note: true, sortOrder: true } }),
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
-    prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, roomTypeId: true, area: true, sortOrder: true, note: true, cleanStatus: true } }),
+    prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ building: { sortOrder: "asc" } }, { area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, roomTypeId: true, buildingId: true, area: true, sortOrder: true, note: true, cleanStatus: true } }),
     prisma.roomPriceBook.findMany({ where: { status: { in: ["ACTIVE", "HIDDEN"] }, ...branchWhere }, orderBy: [{ priority: "desc" }, { createdAt: "asc" }], include: { items: true } }),
   ]);
   const vnDate = (value: Date | null) => (value ? new Date(value.getTime() + 7 * 3_600_000).toISOString().slice(0, 10) : null);
   const roomCount = new Map<string, number>();
-  for (const room of rooms) roomCount.set(room.roomTypeId, (roomCount.get(room.roomTypeId) || 0) + 1);
+  const buildingRooms = new Map<string, number>();
+  for (const room of rooms) {
+    roomCount.set(room.roomTypeId, (roomCount.get(room.roomTypeId) || 0) + 1);
+    if (room.buildingId) buildingRooms.set(room.buildingId, (buildingRooms.get(room.buildingId) || 0) + 1);
+  }
   return (
     <RoomsClient
       canWrite={hasPermission(user, "settings:write")}
       branchName={current?.name || null}
+      buildings={buildings.map((building) => ({ ...building, rooms: buildingRooms.get(building.id) || 0 }))}
       types={types.map((type) => ({
-        id: type.id, code: type.code, name: type.name,
+        id: type.id, code: type.code, name: type.name, buildingId: type.buildingId,
         standardAdults: type.standardAdults, standardChildren: type.standardChildren, maxAdults: type.maxAdults, maxChildren: type.maxChildren,
         priceNight: Number(type.priceNight), priceSession: Number(type.priceSession), priceHour: Number(type.priceHour),
         extraHourPrice: Number(type.extraHourPrice), extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice),
