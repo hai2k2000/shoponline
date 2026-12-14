@@ -1,4 +1,5 @@
-import { adminFeatureResponse } from "@/lib/admin-feature";
+import { adminFeatureResponse, getBusinessType } from "@/lib/admin-feature";
+import { hasFeature } from "@/lib/business-types";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { moneyValue, nonNegativeIntValue, optionalText, parseAdminForm, requiredText } from "@/lib/admin-form";
@@ -21,7 +22,8 @@ export async function POST(request: NextRequest) {
       if (featureResponse) return featureResponse;
     }
     const { brandId, ...productInput } = input;
-    const data = formData.has("brandId") ? { ...productInput, brandId } : productInput;
+    const trackExpiry = hasFeature(await getBusinessType(), "batches") ? formData.get("trackExpiry") === "on" : undefined;
+    const data = { ...productInput, ...(formData.has("brandId") ? { brandId } : {}), trackExpiry };
     await prisma.$transaction((tx) => upsertProduct(tx, input.mode, data, user.id, input.id));
   
     return redirectTo(request, "/admin/products");

@@ -3,7 +3,7 @@ import { BUSINESS_TYPES, FEATURE_LABELS, hasFeature, type FeatureKey } from "../
 
 const expected: Record<string, FeatureKey[]> = {
   FNB: ["tables", "kitchen", "reservations", "dishOptions", "qrOrdering", "productions"],
-  GROCERY: ["barcodeLabels", "customerOrders"],
+  GROCERY: ["barcodeLabels", "customerOrders", "batches"],
   FASHION: ["variants", "barcodeLabels", "customerOrders"],
 };
 let checks = 0;

@@ -72,6 +72,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/shipments", title: "Quản lý vận đơn", table: true, createText: "Tạo vận đơn" },
   { path: "/admin/purchases", title: "Đơn nhập hàng", table: true, createText: "Tạo đơn nhập" },
   { path: "/admin/stocktakes", title: "Phiếu kiểm kho", table: true, createText: "Kiểm kho" },
+  { path: "/admin/inventory/batches", title: "Lô, hạn sử dụng", requireText: ["Tìm kiếm", "Sắp hết hạn"] },
   { path: "/admin/write-offs", title: "Phiếu xuất hủy", table: true, createText: "Xuất hủy" },
   { path: "/admin/supplier-returns", title: "Phiếu trả hàng nhập", table: true, createText: "Trả hàng nhập" },
   { path: "/admin/returns", title: "Trả hàng và hoàn tiền", table: true, createText: "Tạo yêu cầu" },

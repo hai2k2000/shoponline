@@ -50,6 +50,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       variantsEnabled={hasFeature(setting?.businessType, "variants")}
       barcodeLabelsEnabled={hasFeature(setting?.businessType, "barcodeLabels")}
       productionsEnabled={hasFeature(setting?.businessType, "productions")}
+      batchesEnabled={hasFeature(setting?.businessType, "batches")}
       rows={rows.map((row) => ({
         id: row.id,
         name: row.name,
@@ -69,6 +70,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
         barcode: row.barcode,
         ordered: ordered.get(row.id) || 0,
         weightGram: row.weightGram,
+        trackExpiry: row.trackExpiry,
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
         categoryId: row.categoryId,

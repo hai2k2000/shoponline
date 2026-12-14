@@ -1,5 +1,6 @@
 import type { InventoryTransactionType, Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
+import { applyBatchDelta, type BatchInput } from "@/server/services/batch-service";
 
 export type InventoryMutationInput =
   | { mode: "import"; productId: string; quantity: number; note: string | null }
@@ -18,6 +19,8 @@ type StockTransactionInput = {
   note: string | null;
   /** Chi nhánh có hàng thay đổi. Bỏ trống = chi nhánh mặc định. */
   branchId?: string | null;
+  /** Lô nhận hàng (chỉ hàng quản lý lô, khi nhập). */
+  batch?: BatchInput | null;
 };
 
 /** Default branch id, used when a stock change has no branch context (web orders, legacy callers). */
@@ -38,13 +41,14 @@ export async function lockBranchStock(tx: Prisma.TransactionClient, branchId: st
 }
 
 /** Applies a signed change to one branch; never lets it go negative. Returns the branch id used. */
-async function applyBranchDelta(tx: Prisma.TransactionClient, productId: string, branchId: string | null | undefined, delta: number) {
+async function applyBranchDelta(tx: Prisma.TransactionClient, productId: string, branchId: string | null | undefined, delta: number, batch?: BatchInput | null) {
   const id = branchId || (await defaultBranchId(tx));
   const current = await lockBranchStock(tx, id, productId);
   if (current + delta < 0) {
     const branch = await tx.branch.findUnique({ where: { id }, select: { name: true } });
     throw new AdminFormError("BUSINESS_RULE_ERROR", `Tồn tại ${branch?.name || "chi nhánh"} chỉ còn ${current}, không đủ để xuất.`);
   }
+  await applyBatchDelta(tx, productId, id, current, delta, batch);
   await tx.branchStock.update({ where: { branchId_productId: { branchId: id, productId } }, data: { quantity: current + delta } });
   return id;
 }
@@ -106,7 +110,7 @@ export async function releaseReservedStock(tx: Prisma.TransactionClient, product
 export async function importStock(tx: Prisma.TransactionClient, input: StockTransactionInput) {
   const inventory = await lockInventoryForUpdate(tx, input.productId);
   const afterQuantity = inventory.quantity + input.quantity;
-  const branchId = await applyBranchDelta(tx, input.productId, input.branchId, input.quantity);
+  const branchId = await applyBranchDelta(tx, input.productId, input.branchId, input.quantity, input.batch);
 
   await tx.inventory.update({ where: { productId: input.productId }, data: { quantity: afterQuantity } });
   await tx.inventoryTransaction.create({
@@ -195,6 +199,7 @@ export async function adjustStock(tx: Prisma.TransactionClient, productId: strin
     throw new AdminFormError("BUSINESS_RULE_ERROR", "Tồn thực tế không được nhỏ hơn số lượng đang giữ.");
   }
 
+  await applyBatchDelta(tx, productId, id, branchBefore, actualQuantity - branchBefore);
   await tx.branchStock.update({ where: { branchId_productId: { branchId: id, productId } }, data: { quantity: actualQuantity } });
   await tx.inventory.update({ where: { productId }, data: { quantity: totalAfter } });
   await tx.inventoryTransaction.create({

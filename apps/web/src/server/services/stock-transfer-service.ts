@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { AdminFormError } from "@/lib/admin-form";
 import { assertPeriodOpen } from "@/server/services/period-lock";
 import { lockBranchStock, lockInventoryForUpdate } from "@/server/services/inventory-service";
+import { moveBatches } from "@/server/services/batch-service";
 
 export type TransferInput = { id: string | null; fromBranchId: string; toBranchId: string; note: string | null; items: Array<{ productId: string; quantity: number }>; complete: boolean };
 
@@ -31,6 +32,7 @@ async function moveStock(tx: Prisma.TransactionClient, productId: string, fromId
     const product = await tx.product.findUnique({ where: { id: productId }, select: { name: true } });
     throw new AdminFormError("BUSINESS_RULE_ERROR", `${product?.name || "Hàng"} ở chi nhánh chuyển chỉ còn ${fromQty}, không đủ ${quantity}.`);
   }
+  await moveBatches(tx, productId, fromId, toId, fromQty, toQty, quantity);
   await tx.branchStock.update({ where: { branchId_productId: { branchId: fromId, productId } }, data: { quantity: fromQty - quantity } });
   await tx.branchStock.update({ where: { branchId_productId: { branchId: toId, productId } }, data: { quantity: toQty + quantity } });
   const total = inventory.quantity;

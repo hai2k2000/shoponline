@@ -52,7 +52,7 @@ export async function createPurchaseOrder(tx: Prisma.TransactionClient, input: C
   return purchase;
 }
 
-export type PurchaseLine = { productId: string; quantity: number; costPrice: number };
+export type PurchaseLine = { productId: string; quantity: number; costPrice: number; batchCode?: string | null; expiryDate?: Date | null };
 export type SavePurchaseInput = {
   id: string | null;
   supplierId: string | null;
@@ -100,14 +100,18 @@ export async function savePurchase(tx: Prisma.TransactionClient, input: SavePurc
   for (const item of input.items) {
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) throw new AdminFormError("VALIDATION_ERROR", "Số lượng nhập phải lớn hơn 0.");
     if (!(item.costPrice >= 0)) throw new AdminFormError("VALIDATION_ERROR", "Giá nhập không hợp lệ.");
-    const current = merged.get(item.productId);
+    const batchCode = item.batchCode?.trim().toUpperCase() || null;
+    const key = `${item.productId}|${batchCode ?? ""}`;
+    const current = merged.get(key);
     if (current && current.costPrice !== item.costPrice) throw new AdminFormError("VALIDATION_ERROR", "Một mặt hàng xuất hiện hai lần với giá nhập khác nhau.");
-    merged.set(item.productId, { ...item, quantity: (current?.quantity || 0) + item.quantity });
+    if (current && current.expiryDate?.getTime() !== item.expiryDate?.getTime()) throw new AdminFormError("VALIDATION_ERROR", `Lô ${batchCode} xuất hiện hai lần với hạn sử dụng khác nhau.`);
+    merged.set(key, { ...item, batchCode, quantity: (current?.quantity || 0) + item.quantity });
   }
   if (!merged.size) throw new AdminFormError("VALIDATION_ERROR", "Phiếu nhập cần ít nhất một mặt hàng.");
   if (merged.size > MAX_PURCHASE_LINES) throw new AdminFormError("VALIDATION_ERROR", `Tối đa ${MAX_PURCHASE_LINES} mặt hàng mỗi phiếu.`);
-  const products = await tx.product.findMany({ where: { id: { in: [...merged.keys()] }, status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, select: { id: true, name: true, sku: true } });
-  if (products.length !== merged.size) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không hợp lệ hoặc đã ngừng kinh doanh.");
+  const productIds = [...new Set([...merged.values()].map((line) => line.productId))];
+  const products = await tx.product.findMany({ where: { id: { in: productIds }, status: { not: "ARCHIVED" }, productType: { in: ["GOODS", "MANUFACTURED"] } }, select: { id: true, name: true, sku: true, trackExpiry: true } });
+  if (products.length !== productIds.length) throw new AdminFormError("BUSINESS_RULE_ERROR", "Có hàng hóa không hợp lệ hoặc đã ngừng kinh doanh.");
   if (input.supplierId) {
     const supplier = await tx.supplier.findFirst({ where: { id: input.supplierId, status: { not: "ARCHIVED" } }, select: { id: true } });
     if (!supplier) throw new AdminFormError("VALIDATION_ERROR", "Nhà cung cấp không hợp lệ.");
@@ -116,7 +120,9 @@ export async function savePurchase(tx: Prisma.TransactionClient, input: SavePurc
   const { subtotal, total } = purchaseTotals(lines, input.discount, input.shippingFee);
   const items = lines.map((line) => {
     const product = products.find((row) => row.id === line.productId)!;
-    return { productId: line.productId, productName: product.name, sku: product.sku, quantity: line.quantity, costPrice: line.costPrice, total: line.quantity * line.costPrice };
+    if (product.trackExpiry && (!line.batchCode || !line.expiryDate)) throw new AdminFormError("VALIDATION_ERROR", `${product.name} quản lý theo lô: cần nhập số lô và hạn sử dụng.`);
+    const batch = product.trackExpiry ? { batchCode: line.batchCode, expiryDate: line.expiryDate } : {};
+    return { productId: line.productId, productName: product.name, sku: product.sku, quantity: line.quantity, costPrice: line.costPrice, total: line.quantity * line.costPrice, ...batch };
   });
   const data = { supplierId: input.supplierId, subtotal, discount: input.discount, shippingFee: input.shippingFee, total, expectedAt: input.expectedAt, note: input.note };
 
@@ -163,7 +169,8 @@ export async function receivePurchase(tx: Prisma.TransactionClient, id: string, 
     const product = await tx.product.findUniqueOrThrow({ where: { id: item.productId }, select: { costPrice: true } });
     const unitCost = landedUnitCost({ quantity: item.quantity, costPrice: Number(item.costPrice) }, subtotal, discount, shippingFee);
     const nextCost = round(averageCost(before.quantity, Number(product.costPrice), item.quantity, unitCost));
-    await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}`, branchId: purchase.branchId });
+    const batch = item.batchCode ? { code: item.batchCode, expiryDate: item.expiryDate } : null;
+    await importStock(tx, { productId: item.productId, quantity: item.quantity, type: "IMPORT", note: `Nhập kho ${purchase.code}`, branchId: purchase.branchId, batch });
     if (nextCost !== Number(product.costPrice)) await tx.product.update({ where: { id: item.productId }, data: { costPrice: nextCost } });
   }
 

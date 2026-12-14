@@ -102,6 +102,7 @@ async function main() {
     ["/admin/shipments", "Vận chuyển"],
     ["/admin/purchases", "Nhập hàng"],
     ["/admin/stocktakes", "Kiểm kho"],
+    ["/admin/inventory/batches", "Lô, hạn sử dụng"],
     ["/admin/write-offs", "Xuất hủy"],
     ["/admin/supplier-returns", "Trả hàng nhập"],
     ["/admin/returns", "Trả hàng"],
