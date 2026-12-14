@@ -96,3 +96,11 @@ export async function addRepair(tx: Prisma.TransactionClient, input: { assetId: 
   await tx.activityLog.create({ data: { userId, action: "CREATE", entityType: "RoomAssetRepair", entityId: repair.id, description: `Sửa chữa ${asset.code} ${asset.name} (${place}): ${description}${input.cost > 0 ? `, chi phí ${new Intl.NumberFormat("vi-VN").format(input.cost)}` : ""}` } });
   return repair;
 }
+
+/** Lễ tân báo hỏng: chỉ chuyển tài sản đang Tốt sang Hỏng; sửa chữa và đổi tình trạng khác do quản lý làm. */
+export async function reportBroken(tx: Prisma.TransactionClient, id: string, note: string | null, userId: string) {
+  const asset = await tx.roomAsset.findUnique({ where: { id }, select: { condition: true, status: true } });
+  if (!asset || asset.status === "ARCHIVED") throw new AdminFormError("NOT_FOUND", "Không tìm thấy tài sản.");
+  if (asset.condition !== "GOOD") throw new AdminFormError("BUSINESS_RULE_ERROR", "Tài sản này đã được báo hỏng hoặc đang sửa.");
+  return setAssetCondition(tx, id, "BROKEN", note, userId);
+}

@@ -19,14 +19,14 @@ const day = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
 const actionClass = "inline-flex min-h-9 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50";
 const iconClass = "inline-flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white hover:bg-slate-50";
 
-async function postAssets(body: unknown) {
-  const response = await fetch("/api/admin/room-assets", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+async function postAssets(body: unknown, url = "/api/admin/room-assets") {
+  const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   if (!response) return "Mất kết nối, vui lòng thử lại.";
   const data = (await response.json().catch(() => ({}))) as { error?: string };
   return response.ok ? null : data.error || "Không thể lưu tài sản.";
 }
 
-export function AssetsClient({ assets, buildings, rooms, canWrite }: { assets: Asset[]; buildings: Building[]; rooms: Room[]; canWrite: boolean }) {
+export function AssetsClient({ assets, buildings, rooms, canWrite, canReport }: { assets: Asset[]; buildings: Building[]; rooms: Room[]; canWrite: boolean; canReport: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [building, setBuilding] = useState("");
@@ -127,7 +127,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite }: { assets: A
                 <td className="px-4 py-3"><StatusBadge tone={CONDITION[asset.condition].tone}>{CONDITION[asset.condition].label}</StatusBadge>{asset.repairs.length ? <p className="mt-1 text-xs text-slate-500">{asset.repairs.length} lần sửa</p> : null}</td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-2">
-                    {canWrite && asset.condition === "GOOD" ? <button type="button" className={actionClass} onClick={() => setReporting(asset)}><AlertTriangle className="size-4" />Báo hỏng</button> : null}
+                    {canReport && asset.condition === "GOOD" ? <button type="button" className={actionClass} onClick={() => setReporting(asset)}><AlertTriangle className="size-4" />Báo hỏng</button> : null}
                     {canWrite ? <button type="button" className={actionClass} onClick={() => setRepairing(asset)}><Wrench className="size-4" />Sửa chữa</button> : null}
                     {asset.repairs.length ? <button type="button" className={iconClass} title="Lịch sử sửa chữa" aria-label={`Lịch sử sửa chữa ${asset.code}`} onClick={() => setHistory(asset)}><History className="size-4" /></button> : null}
                     {canWrite ? <button type="button" className={iconClass} title="Sửa thông tin" aria-label={`Sửa ${asset.code}`} onClick={() => setEditing(asset)}><Pencil className="size-4" /></button> : null}
@@ -152,11 +152,11 @@ export function AssetsClient({ assets, buildings, rooms, canWrite }: { assets: A
 function useSubmit(onSaved: () => void) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  async function submit(body: unknown) {
+  async function submit(body: unknown, url?: string) {
     if (saving) return;
     setSaving(true);
     setError("");
-    const failure = await postAssets(body);
+    const failure = await postAssets(body, url);
     setSaving(false);
     if (failure) setError(failure);
     else onSaved();
@@ -223,7 +223,7 @@ function ReportModal({ asset, place, onClose, onSaved }: { asset: Asset; place: 
   const [note, setNote] = useState("");
   const { saving, error, submit } = useSubmit(onSaved);
   return (
-    <ModalShell title={`Báo hỏng ${asset.name}`} onClose={onClose} width="max-w-lg" footer={footer(saving, onClose, () => void submit({ action: "setCondition", id: asset.id, condition: "BROKEN", note: note.trim() || null }), "Báo hỏng")}>
+    <ModalShell title={`Báo hỏng ${asset.name}`} onClose={onClose} width="max-w-lg" footer={footer(saving, onClose, () => void submit({ id: asset.id, note: note.trim() || null }, "/api/admin/room-assets/report"), "Báo hỏng")}>
       <div className="grid gap-3 text-sm">
         <p className="text-slate-600">{asset.code} · {place}</p>
         <Field label="Tình trạng hỏng"><input className={inputClass} value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="Không lạnh, chảy nước..." /></Field>
