@@ -107,6 +107,7 @@ async function main() {
 
   const pos = await (await fetch(base + '/admin/pos', { headers: { cookie } })).text();
   check('Thu ngân nhận cờ hàng cân và mã PLU', () => assert.ok(pos.includes(plu)));
+  check('Thu ngân có nút Bán nhanh và gợi ý 3*mã', () => { assert.ok(pos.includes('Bán nhanh')); assert.ok(pos.includes('3*mã')); });
   console.log(`Grocery weighing: ${checks} checks passed`);
 }
 
