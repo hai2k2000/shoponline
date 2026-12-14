@@ -1386,3 +1386,8 @@
   - Dự kiến hết hàng: bán TB/ngày, số ngày còn đủ, ngày dự kiến hết; lọc hết hàng / dưới định mức / sắp hết (dưới 7 ngày) / vượt định mức.
 - Service `src/server/services/fashion-report-service.ts` dùng lại `productSalesReport`. Không migration.
 - Kiểm tra: tsc, eslint, build; `smoke-fashion-reports.ts` 13/13 (chạy với `TSX_TSCONFIG_PATH=apps/web/tsconfig.json`); smoke đầy đủ 19/19, ngành 101, lô 17, cân 11, đa kênh 29, COD, khuyến mại đạt. Chưa xem giao diện bằng trình duyệt.
+
+## 2026-12-14 Kiểm giao diện tạp hóa + thời trang trên trình duyệt
+
+- Đã xem trên trình duyệt (server local): báo cáo thời trang 3 kiểu, thu ngân bán nhanh (bật/tắt, `3*mã`, thu tiền xong giỏ trống và hiện dòng đơn vừa thu), trang lô/hạn dùng, danh sách và form hàng cân.
+- Sửa: form hàng hóa đổi nhãn "/ kg" và "(gram)" ngay khi tích "Bán theo cân" (trước chỉ đổi khi sửa hàng đã lưu); số tiền ở trang hàng hóa làm tròn (giá trị tồn hàng cân bị lẻ ",25"); báo cáo thời trang bỏ thẻ mã hàng bị tràn, thêm cột ĐVT, dự kiến hết hàng xếp hết hàng / dưới định mức lên đầu.

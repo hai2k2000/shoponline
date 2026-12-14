@@ -27,6 +27,7 @@ const STATUS_OPTIONS = [
   { value: "OVER", label: "Vượt định mức tồn" },
   { value: "all", label: "Tất cả hàng hóa" },
 ];
+const STATUS_ORDER: StockHealthRow["status"][] = ["OUT", "LOW", "SOON", "OVER", "OK"];
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const day = (value: Date | null) => (value ? value.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa bán");
 
@@ -69,9 +70,8 @@ export default async function FashionReportPage({ searchParams }: { searchParams
         </RangeFilter>
         {selected ? (
           <>
-            <section className="grid gap-4 md:grid-cols-3">
-              <StatCard label="Hàng đang xem" value={selected.sku} hint={selected.name} />
-              <StatCard label="Số lượng bán" value={selected.matrix.sold.flat().reduce((sum, value) => sum + value, 0)} tone="emerald" />
+            <section className="grid gap-4 md:grid-cols-2">
+              <StatCard label="Số lượng bán" hint={`${selected.sku} · ${selected.name}`} value={selected.matrix.sold.flat().reduce((sum, value) => sum + value, 0)} tone="emerald" />
               <StatCard label="Tồn kho" value={selected.matrix.stock.flat().reduce((sum, value) => sum + value, 0)} tone="blue" />
             </section>
             {matrixTable(`Số lượng bán theo ${selected.matrix.rowKey}${selected.matrix.colKey ? ` × ${selected.matrix.colKey}` : ""}`, "bao-cao-thoi-trang-ban.csv", selected.matrix, selected.matrix.sold)}
@@ -126,9 +126,9 @@ export default async function FashionReportPage({ searchParams }: { searchParams
           fileName="bao-cao-hang-cham-ban.csv"
           searchable
           emptyText="Không có hàng tồn nào bán chậm trong khoảng này."
-          columns={[{ label: "Mã hàng" }, { label: "Tên hàng" }, { label: "Tồn kho", kind: "int" }, { label: "Giá trị tồn", kind: "money" }, { label: `SL bán ${days} ngày`, kind: "int" }, { label: "Ngày bán gần nhất" }]}
-          rows={slow.map((row) => [row.sku, row.name, row.stock, row.stockValue, row.sold, day(row.lastSoldAt)])}
-          totals={["Tổng", `${slow.length} mặt hàng`, slow.reduce((sum, row) => sum + row.stock, 0), value, slow.reduce((sum, row) => sum + row.sold, 0), ""]}
+          columns={[{ label: "Mã hàng" }, { label: "Tên hàng" }, { label: "ĐVT" }, { label: "Tồn kho", kind: "int" }, { label: "Giá trị tồn", kind: "money" }, { label: `SL bán ${days} ngày`, kind: "int" }, { label: "Ngày bán gần nhất" }]}
+          rows={slow.map((row) => [row.sku, row.name, row.unit, row.stock, row.stockValue, row.sold, day(row.lastSoldAt)])}
+          totals={["Tổng", `${slow.length} mặt hàng`, "", slow.reduce((sum, row) => sum + row.stock, 0), value, slow.reduce((sum, row) => sum + row.sold, 0), ""]}
         />
       </AdminPage>
     );
@@ -138,7 +138,7 @@ export default async function FashionReportPage({ searchParams }: { searchParams
   const counts = (key: StockHealthRow["status"]) => rows.filter((row) => row.status === key).length;
   const shown = rows
     .filter((row) => (status === "all" ? true : status === "alert" ? row.status !== "OK" : row.status === status))
-    .sort((left, right) => (left.daysLeft ?? Infinity) - (right.daysLeft ?? Infinity) || left.stock - right.stock);
+    .sort((left, right) => STATUS_ORDER.indexOf(left.status) - STATUS_ORDER.indexOf(right.status) || (left.daysLeft ?? Infinity) - (right.daysLeft ?? Infinity) || left.stock - right.stock);
   return (
     <AdminPage>
       {pageHeader}
@@ -154,10 +154,11 @@ export default async function FashionReportPage({ searchParams }: { searchParams
         fileName="bao-cao-du-kien-het-hang.csv"
         searchable
         emptyText="Không có hàng hóa nào cần cảnh báo."
-        columns={[{ label: "Mã hàng" }, { label: "Tên hàng" }, { label: "Tồn kho", kind: "int" }, { label: "Định mức tồn" }, { label: `SL bán ${days} ngày`, kind: "int" }, { label: "Bán TB/ngày" }, { label: "Còn đủ (ngày)" }, { label: "Dự kiến hết hàng" }, { label: "Tình trạng" }]}
+        columns={[{ label: "Mã hàng" }, { label: "Tên hàng" }, { label: "ĐVT" }, { label: "Tồn kho", kind: "int" }, { label: "Định mức tồn" }, { label: `SL bán ${days} ngày`, kind: "int" }, { label: "Bán TB/ngày" }, { label: "Còn đủ (ngày)" }, { label: "Dự kiến hết hàng" }, { label: "Tình trạng" }]}
         rows={shown.map((row) => [
           row.sku,
           row.name,
+          row.unit,
           row.stock,
           `${row.minStock} - ${row.maxStock ?? "∞"}`,
           row.sold,
