@@ -33,18 +33,18 @@ export default async function AdminDashboardPage() {
   const visibleLinks = adminLinks.filter(([, , permission]) => canReadAdminPage(user.role, permission));
 
   return (
-    <main className="min-h-screen bg-slate-50 p-6 text-slate-950">
+    <main className="min-h-screen bg-slate-50 px-4 py-5 text-slate-950 sm:px-6 lg:px-8 lg:py-6">
       <div className="mx-auto grid max-w-7xl gap-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-emerald-700">ShopOnline Admin</p>
-            <h1 className="text-3xl font-semibold">Dashboard điều hành</h1>
+            <p className="text-xs font-medium text-teal-700">ShopOnline Admin</p>
+            <h1 className="mt-1 text-[1.75rem] font-bold leading-9 tracking-tight">Dashboard điều hành</h1>
             <p className="mt-1 text-sm text-slate-600">{user.name} - {viRole(user.role)}</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold" href="/">Ra website</Link>
+            <Link className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50" href="/">Ra website</Link>
             {/* Thẻ <a> thường: Link của Next tự tải trước (prefetch) và sẽ chạy đăng xuất. */}
-            <a className="rounded-lg bg-gradient-to-r from-teal-700 via-cyan-600 to-teal-400 shadow-sm shadow-teal-900/15 px-4 py-2 text-sm font-semibold text-white" href="/admin/logout">Đăng xuất</a>
+            <a className="inline-flex min-h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700" href="/admin/logout">Đăng xuất</a>
           </div>
         </header>
 
@@ -105,7 +105,7 @@ export default async function AdminDashboardPage() {
             </section>
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
               <h2 className="font-semibold">Điều hướng nhanh</h2>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">{visibleLinks.map(([label, href]) => <Link key={href} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50" href={href}>{label}</Link>)}</div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">{visibleLinks.map(([label, href]) => <Link key={href} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:border-teal-200 hover:bg-teal-50/60 hover:text-teal-800" href={href}>{label}</Link>)}</div>
             </section>
           </div>
         </section>
@@ -116,11 +116,11 @@ export default async function AdminDashboardPage() {
 
 function Metric({ label, value, tone = "slate" }: { label: string; value: string | number; tone?: "slate" | "emerald" | "amber" | "red" }) {
   const colors = { slate: "text-slate-950", emerald: "text-emerald-700", amber: "text-amber-700", red: "text-red-700" };
-  return <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><span className="text-sm text-slate-500">{label}</span><strong className={`mt-2 block text-2xl ${colors[tone]}`}>{value}</strong></article>;
+  return <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/5"><span className="text-xs font-medium text-slate-500">{label}</span><strong className={`mt-1.5 block text-2xl font-bold tracking-tight tabular-nums ${colors[tone]}`}>{value}</strong></article>;
 }
 
 function Mini({ label, value }: { label: string; value: string | number }) {
-  return <div className="rounded-lg bg-slate-50 p-3"><span className="text-slate-500">{label}</span><strong className="mt-1 block text-lg">{value}</strong></div>;
+  return <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-inset ring-slate-100"><span className="text-xs font-medium text-slate-500">{label}</span><strong className="mt-1 block text-lg font-bold tabular-nums">{value}</strong></div>;
 }
 
 function money(value: number) {

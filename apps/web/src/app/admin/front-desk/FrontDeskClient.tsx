@@ -86,7 +86,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
     broken: rooms.filter((room) => room.brokenAssets > 0).length,
   };
   const href = (next: View, start = from, place = building) => `/admin/front-desk?view=${next}${start !== today ? `&from=${start}` : ""}${place ? `&b=${place}` : ""}`;
-  const viewClass = (value: View) => `inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold ${view === value ? "bg-slate-900 text-white" : "bg-white text-slate-700 hover:bg-slate-100"}`;
+  const viewClass = (value: View) => `inline-flex min-h-10 items-center rounded-lg px-4 text-sm font-semibold transition-colors ${view === value ? "bg-slate-900 text-white shadow-sm" : "bg-white text-slate-600 ring-1 ring-inset ring-slate-200 hover:bg-slate-50 hover:text-slate-950"}`;
   const refresh = () => router.refresh();
 
   return (

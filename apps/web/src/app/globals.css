@@ -69,3 +69,55 @@ body {
     padding: 0.375rem 0.625rem;
   }
 }
+
+/* Khu quản trị: chỉnh hình thức chung cho bảng, số và focus. Không có @layer để thắng utility cũ trong từng màn. */
+.admin-shell {
+  -webkit-font-smoothing: antialiased;
+}
+
+.admin-shell ::selection {
+  background: rgb(20 184 166 / 0.2);
+}
+
+.admin-shell table thead,
+.admin-shell table thead tr {
+  background-color: #f8fafc;
+}
+
+.admin-shell table thead th {
+  border-bottom: 1px solid #e2e8f0;
+  color: #64748b;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.admin-shell table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.admin-shell table tbody tr:hover {
+  background-color: rgb(240 253 250 / 0.45);
+}
+
+.admin-shell a:focus-visible,
+.admin-shell button:focus-visible,
+.admin-shell summary:focus-visible {
+  outline: 2px solid #14b8a6;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shell *,
+  .admin-shell *::before,
+  .admin-shell *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
