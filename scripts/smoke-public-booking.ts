@@ -23,7 +23,7 @@ async function book(fields: Record<string, string>) {
 async function main() {
   const home = await fetch(`${base}/`, { redirect: "manual" });
   const html = await home.text();
-  check("trang chủ mở công khai", home.status === 200 && html.includes('data-type="place"'));
+  check("trang chủ mở công khai", home.status === 200 && html.includes('id="phong"'));
   check("không lộ số nhà", !/<address[^>]*>\s*\d/.test(html));
   const direct = await fetch(`${base}/gioi-thieu`, { redirect: "manual" });
   check("/gioi-thieu trực tiếp vẫn khóa", direct.status === 307);
