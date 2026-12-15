@@ -9,6 +9,8 @@ function isPublicPath(pathname: string) {
   // Khách quét QR tại bàn để gọi món: không cần đăng nhập, quyền nằm ở mã bí mật trong đường dẫn.
   if (/^\/order\/[A-Za-z0-9_-]{16,64}$/.test(pathname)) return true;
   if (pathname.startsWith("/api/admin/")) return true;
+  // Khách đặt phòng từ trang giới thiệu: route tự giới hạn số lần gửi.
+  if (pathname.startsWith("/api/public/")) return true;
   if (pathname.startsWith("/api/")) return false;
   return /\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|txt|xml|webmanifest)$/.test(pathname);
 }
@@ -23,8 +25,11 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Trang chủ cho khách: route /gioi-thieu tự trả trang homestay hoặc chuyển về đăng nhập.
+  if (pathname === "/") return NextResponse.rewrite(new URL("/gioi-thieu", request.url));
+
   const loginUrl = new URL("/admin/login", request.url);
-  loginUrl.searchParams.set("next", pathname === "/" ? "/admin/dashboard" : pathname);
+  loginUrl.searchParams.set("next", pathname);
   return NextResponse.redirect(loginUrl);
 }
 

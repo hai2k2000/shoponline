@@ -96,7 +96,8 @@ export type BookingInput = {
 };
 
 /** Thêm/sửa đặt phòng còn chờ nhận. Chặn trùng phòng và vượt số phòng của hạng phòng. */
-export async function saveBooking(tx: Prisma.TransactionClient, input: BookingInput, userId: string) {
+/** userId null: khách tự đặt trên trang công khai. */
+export async function saveBooking(tx: Prisma.TransactionClient, input: BookingInput, userId: string | null) {
   const typedPhone = input.phone?.replace(/[^\d+]/g, "") || "";
   const customer = input.customerId
     ? await tx.customer.findUnique({ where: { id: input.customerId }, select: { id: true, name: true, phone: true, status: true } })
@@ -156,7 +157,7 @@ export async function saveBooking(tx: Prisma.TransactionClient, input: BookingIn
     ? await tx.roomBooking.update({ where: { id: current.id }, data })
     : await tx.roomBooking.create({ data: { ...data, code: bookingCode(), createdById: userId } });
   await tx.activityLog.create({ data: { userId, action: current ? "UPDATE" : "CREATE", entityType: "RoomBooking", entityId: row.id, description: `${current ? "Sửa" : "Thêm"} đặt phòng ${row.code}: ${customerName} ${phone}, ${type.name}${room ? ` (${room.name})` : " (chưa xếp phòng)"}, ${timeText(input.checkInAt)} → ${timeText(input.checkOutAt)}, dự kiến ${money(estimate.total)}đ`.slice(0, 1000) } });
-  if (!current && input.deposit && input.deposit.amount > 0) await collectBookingDeposit(tx, row.id, input.deposit.amount, input.deposit.fund, userId);
+  if (!current && userId && input.deposit && input.deposit.amount > 0) await collectBookingDeposit(tx, row.id, input.deposit.amount, input.deposit.fund, userId);
   return { id: row.id, code: row.code, estimatedAmount: estimate.total };
 }
 
