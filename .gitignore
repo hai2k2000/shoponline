@@ -9,3 +9,4 @@ build/
 backups/
 .env.backup.*
 apps/web/.env.backup.*
+apps/web/.taste-skill/
