@@ -84,48 +84,39 @@ function CategoryDetail({ row, onClose }: { row: CategoryRow; onClose: () => voi
   const stockAvailable = row.products.reduce((sum, product) => sum + product.quantity - product.reservedQuantity, 0);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid max-h-[calc(100vh-2rem)] w-full max-w-5xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold">{row.name}</h2>
-            <p className="mt-1 font-mono text-xs text-slate-500">{row.slug}</p>
-          </div>
-          <Button variant="outline" onClick={onClose}>Đóng</Button>
-        </div>
-        <div className="grid gap-4 overflow-y-auto p-5">
-          <section className="grid gap-3 md:grid-cols-4">
-            <Info label="Trạng thái" value={viStatus(row.status)} tone={statusTone(row.status)} />
-            <Info label="Danh mục cha" value={row.parentName || "-"} />
-            <Info label="Thứ tự" value={row.sortOrder} />
-            <Info label="Cập nhật" value={dateText(row.updatedAt)} />
-            <Info label="Tổng sản phẩm" value={row.productCount} />
-            <Info label="Đang bán" value={activeProducts} tone="emerald" />
-            <Info label="Còn khả dụng" value={availableProducts} tone={availableProducts ? "emerald" : "amber"} />
-            <Info label="Tồn khả dụng" value={`${stockAvailable} / ${stockTotal}`} />
-          </section>
-          <Info label="Mô tả" value={row.description || "-"} wide />
+    <ModalShell title={row.name} subtitle={row.slug} onClose={onClose} width="max-w-5xl">
+      <div className="grid gap-4">
+        <section className="grid gap-3 md:grid-cols-4">
+          <Info label="Trạng thái" value={viStatus(row.status)} tone={statusTone(row.status)} />
+          <Info label="Danh mục cha" value={row.parentName || "-"} />
+          <Info label="Thứ tự" value={row.sortOrder} />
+          <Info label="Cập nhật" value={dateText(row.updatedAt)} />
+          <Info label="Tổng sản phẩm" value={row.productCount} />
+          <Info label="Đang bán" value={activeProducts} tone="emerald" />
+          <Info label="Còn khả dụng" value={availableProducts} tone={availableProducts ? "emerald" : "amber"} />
+          <Info label="Tồn khả dụng" value={`${stockAvailable} / ${stockTotal}`} />
+        </section>
+        <Info label="Mô tả" value={row.description || "-"} wide />
 
-          <section className="overflow-hidden rounded-lg border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h3 className="font-semibold">Sản phẩm thuộc danh mục</h3>
-              <span className="text-sm font-semibold text-slate-500">{row.products.length} sản phẩm</span>
+        <section className="overflow-hidden rounded-lg border border-slate-200">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <h3 className="font-semibold">Sản phẩm thuộc danh mục</h3>
+            <span className="text-sm font-semibold text-slate-500">{row.products.length} sản phẩm</span>
+          </div>
+          {row.products.length ? (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left text-sm">
+                <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Giá bán</th><th className="px-4 py-3">Tồn</th><th className="px-4 py-3">Khả dụng</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Cập nhật</th></tr></thead>
+                <tbody>{row.products.map((product) => {
+                  const available = product.quantity - product.reservedQuantity;
+                  return <tr key={product.id} className="border-t border-slate-100"><td className="px-4 py-3"><strong>{product.name}</strong><div className="mt-2 flex flex-wrap gap-2"><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/products?search=${encodeURIComponent(product.sku)}`}>Mở sản phẩm</a><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/inventory?search=${encodeURIComponent(product.sku)}`}>Mở tồn kho</a></div></td><td className="px-4 py-3 font-mono text-xs text-slate-600">{product.sku}</td><td className="px-4 py-3"><strong>{money(product.promotionPrice || product.salePrice)}</strong>{product.promotionPrice ? <p className="text-xs font-semibold text-emerald-700">Giá gốc {money(product.salePrice)}</p> : null}</td><td className="px-4 py-3">{product.quantity}<p className="text-xs text-slate-500">Giữ {product.reservedQuantity}</p></td><td className="px-4 py-3"><StatusBadge tone={available > 0 ? "emerald" : "red"}>{available}</StatusBadge></td><td className="px-4 py-3"><StatusBadge tone={statusTone(product.status)}>{viStatus(product.status)}</StatusBadge></td><td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(product.updatedAt)}</td></tr>;
+                })}</tbody>
+              </table>
             </div>
-            {row.products.length ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[900px] text-left text-sm">
-                  <thead className="bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Sản phẩm</th><th className="px-4 py-3">SKU</th><th className="px-4 py-3">Giá bán</th><th className="px-4 py-3">Tồn</th><th className="px-4 py-3">Khả dụng</th><th className="px-4 py-3">Trạng thái</th><th className="px-4 py-3">Cập nhật</th></tr></thead>
-                  <tbody>{row.products.map((product) => {
-                    const available = product.quantity - product.reservedQuantity;
-                    return <tr key={product.id} className="border-t border-slate-100"><td className="px-4 py-3"><strong>{product.name}</strong><div className="mt-2 flex flex-wrap gap-2"><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/products?search=${encodeURIComponent(product.sku)}`}>Mở sản phẩm</a><a className="text-xs font-semibold text-emerald-700 hover:underline" href={`/admin/inventory?search=${encodeURIComponent(product.sku)}`}>Mở tồn kho</a></div></td><td className="px-4 py-3 font-mono text-xs text-slate-600">{product.sku}</td><td className="px-4 py-3"><strong>{money(product.promotionPrice || product.salePrice)}</strong>{product.promotionPrice ? <p className="text-xs font-semibold text-emerald-700">Giá gốc {money(product.salePrice)}</p> : null}</td><td className="px-4 py-3">{product.quantity}<p className="text-xs text-slate-500">Giữ {product.reservedQuantity}</p></td><td className="px-4 py-3"><StatusBadge tone={available > 0 ? "emerald" : "red"}>{available}</StatusBadge></td><td className="px-4 py-3"><StatusBadge tone={statusTone(product.status)}>{viStatus(product.status)}</StatusBadge></td><td className="px-4 py-3 whitespace-nowrap text-slate-600">{dateText(product.updatedAt)}</td></tr>;
-                  })}</tbody>
-                </table>
-              </div>
-            ) : <EmptyState title="Chưa có sản phẩm" description="Khi sản phẩm được gắn vào danh mục này, danh sách sẽ hiển thị tại đây." />}
-          </section>
-        </div>
-      </section>
-    </div>
+          ) : <EmptyState title="Chưa có sản phẩm" description="Khi sản phẩm được gắn vào danh mục này, danh sách sẽ hiển thị tại đây." />}
+        </section>
+      </div>
+    </ModalShell>
   );
 }
 

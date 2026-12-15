@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowDown, ArrowUp, Download, Eye, Minus, PackagePlus, RotateCcw } from "lucide-react";
-import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, SearchField, SelectField, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 
 type InventoryRow = {
   productId: string;
@@ -256,53 +256,46 @@ function InventoryDetail({ row, transactions, branch, onClose }: { row: Inventor
   const productHref = `/admin/products?search=${encodeURIComponent(row.sku)}`;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid max-h-[calc(100vh-2rem)] w-full max-w-4xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold">{row.name}</h2>
-            <p className="mt-1 font-mono text-xs text-slate-500">{row.sku}</p>
-          </div>
-          <Button variant="outline" onClick={onClose}>Đóng</Button>
+    <>
+    <ModalShell title={row.name} subtitle={row.sku} onClose={onClose} width="max-w-4xl">
+      <div className="grid gap-4">
+        <div className="flex flex-wrap gap-2">
+          <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Mở sản phẩm</a>
         </div>
-        <div className="grid gap-4 overflow-y-auto p-5">
-          <div className="flex flex-wrap gap-2">
-            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Mở sản phẩm</a>
-          </div>
-          <section className="grid gap-3 md:grid-cols-4">
-            <Info label="Danh mục" value={row.categoryName || "-"} />
-            <Info label="Trạng thái" value={viStatus(row.status)} />
-            <Info label="Cập nhật" value={dateText(row.updatedAt)} />
-            <Info label="Tồn tối thiểu" value={row.minStock} />
-            <Info label="Tồn tổng" value={row.quantity} />
-            <Info label="Đang giữ" value={row.reservedQuantity} />
-            <Info label="Khả dụng" value={available} tone={stockTone(row)} />
-            <Info label="Giá trị tồn" value={money(row.quantity * row.costPrice)} />
-            {row.branchStocks.length > 1 ? row.branchStocks.map((stock) => <Info key={stock.name} label={`Tồn ${stock.name}`} value={stock.quantity} />) : null}
-            <Info label="Giá vốn" value={money(row.costPrice)} />
-            <Info label="Giá bán" value={money(row.salePrice)} />
-            <Info label="Lợi nhuận gộp/sp" value={money(row.salePrice - row.costPrice)} />
-            <Info label="Biên gộp" value={row.salePrice ? `${Math.round(((row.salePrice - row.costPrice) / row.salePrice) * 100)}%` : "0%"} />
-          </section>
+        <section className="grid gap-3 md:grid-cols-4">
+          <Info label="Danh mục" value={row.categoryName || "-"} />
+          <Info label="Trạng thái" value={viStatus(row.status)} />
+          <Info label="Cập nhật" value={dateText(row.updatedAt)} />
+          <Info label="Tồn tối thiểu" value={row.minStock} />
+          <Info label="Tồn tổng" value={row.quantity} />
+          <Info label="Đang giữ" value={row.reservedQuantity} />
+          <Info label="Khả dụng" value={available} tone={stockTone(row)} />
+          <Info label="Giá trị tồn" value={money(row.quantity * row.costPrice)} />
+          {row.branchStocks.length > 1 ? row.branchStocks.map((stock) => <Info key={stock.name} label={`Tồn ${stock.name}`} value={stock.quantity} />) : null}
+          <Info label="Giá vốn" value={money(row.costPrice)} />
+          <Info label="Giá bán" value={money(row.salePrice)} />
+          <Info label="Lợi nhuận gộp/sp" value={money(row.salePrice - row.costPrice)} />
+          <Info label="Biên gộp" value={row.salePrice ? `${Math.round(((row.salePrice - row.costPrice) / row.salePrice) * 100)}%` : "0%"} />
+        </section>
 
-          <section className="overflow-hidden rounded-lg border border-slate-200">
-            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h3 className="font-semibold">Giao dịch của mã hàng</h3>
-              <span className="text-sm font-semibold text-slate-500">{relatedTransactions.length} dòng gần nhất</span>
+        <section className="overflow-hidden rounded-lg border border-slate-200">
+          <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <h3 className="font-semibold">Giao dịch của mã hàng</h3>
+            <span className="text-sm font-semibold text-slate-500">{relatedTransactions.length} dòng gần nhất</span>
+          </div>
+          {relatedTransactions.length ? (
+            <div className={transactionTableViewportClass}>
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
+                <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.branchName && branch.multi ? <span className="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.branchName}</span> : null}{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
+              </table>
             </div>
-            {relatedTransactions.length ? (
-              <div className={transactionTableViewportClass}>
-                <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600"><tr><th className="px-4 py-3">Thời gian</th><th className="px-4 py-3">Loại</th><th className="px-4 py-3">SL</th><th className="px-4 py-3">Trước</th><th className="px-4 py-3">Sau</th><th className="px-4 py-3">Ghi chú</th><th className="px-4 py-3 text-right">Thao tác</th></tr></thead>
-                  <tbody>{relatedTransactions.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-4 py-3">{dateText(item.createdAt)}</td><td className="px-4 py-3"><StatusBadge tone={transactionTone(item.type)}>{viType(item.type)}</StatusBadge></td><td className="px-4 py-3 font-semibold">{item.quantity}</td><td className="px-4 py-3">{item.beforeQuantity}</td><td className="px-4 py-3">{item.afterQuantity}</td><td className="px-4 py-3">{item.branchName && branch.multi ? <span className="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">{item.branchName}</span> : null}{item.note || "-"}</td><td className="px-4 py-3 text-right"><button type="button" className="inline-flex min-h-9 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 font-semibold hover:bg-slate-50" onClick={() => { setSelectedTransaction(item) }}>Xem</button></td></tr>)}</tbody>
-                </table>
-              </div>
-            ) : <EmptyState title="Chưa có giao dịch gần đây" description="Các lần nhập, xuất, điều chỉnh của mã hàng này sẽ xuất hiện tại đây." />}
-          </section>
-        </div>
-      </section>
-      {selectedTransaction ? <TransactionDetail transaction={selectedTransaction} onClose={() => setSelectedTransaction(null)} /> : null}
-    </div>
+          ) : <EmptyState title="Chưa có giao dịch gần đây" description="Các lần nhập, xuất, điều chỉnh của mã hàng này sẽ xuất hiện tại đây." />}
+        </section>
+      </div>
+    </ModalShell>
+    {selectedTransaction ? <TransactionDetail transaction={selectedTransaction} onClose={() => setSelectedTransaction(null)} /> : null}
+    </>
   );
 }
 
@@ -312,34 +305,25 @@ function TransactionDetail({ transaction, onClose }: { transaction: TransactionR
   const delta = transaction.afterQuantity - transaction.beforeQuantity;
 
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <h2 className="text-lg font-semibold">Chi tiết giao dịch kho</h2>
-            <p className="mt-1 font-mono text-xs text-slate-500">{transaction.id}</p>
-          </div>
-          <Button variant="outline" onClick={onClose}>Đóng</Button>
+    <ModalShell title="Chi tiết giao dịch kho" subtitle={transaction.id} onClose={onClose} width="max-w-2xl">
+      <div className="grid gap-4">
+        <div className="flex flex-wrap gap-2">
+          <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Mở sản phẩm</a>
+          <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={inventoryHref}>Mở tồn kho</a>
         </div>
-        <div className="grid gap-4 p-5">
-          <div className="flex flex-wrap gap-2">
-            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={productHref}>Mở sản phẩm</a>
-            <a className="inline-flex min-h-10 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50" href={inventoryHref}>Mở tồn kho</a>
-          </div>
-          <section className="grid gap-3 md:grid-cols-3">
-            <Info label="Sản phẩm" value={transaction.productName} />
-            <Info label="SKU" value={transaction.sku} />
-            <Info label="Loại" value={viType(transaction.type)} tone={transactionTone(transaction.type)} />
-            <Info label="Số lượng ghi nhận" value={transaction.quantity} />
-            <Info label="Tồn trước" value={transaction.beforeQuantity} />
-            <Info label="Tồn sau" value={transaction.afterQuantity} />
-            <Info label="Chênh lệch tồn" value={delta > 0 ? `+${delta}` : delta} tone={delta > 0 ? "emerald" : delta < 0 ? "red" : "slate"} />
-            <Info label="Thời gian" value={dateText(transaction.createdAt)} />
-            <Info label="Ghi chú" value={transaction.note || "-"} />
-          </section>
-        </div>
-      </section>
-    </div>
+        <section className="grid gap-3 md:grid-cols-3">
+          <Info label="Sản phẩm" value={transaction.productName} />
+          <Info label="SKU" value={transaction.sku} />
+          <Info label="Loại" value={viType(transaction.type)} tone={transactionTone(transaction.type)} />
+          <Info label="Số lượng ghi nhận" value={transaction.quantity} />
+          <Info label="Tồn trước" value={transaction.beforeQuantity} />
+          <Info label="Tồn sau" value={transaction.afterQuantity} />
+          <Info label="Chênh lệch tồn" value={delta > 0 ? `+${delta}` : delta} tone={delta > 0 ? "emerald" : delta < 0 ? "red" : "slate"} />
+          <Info label="Thời gian" value={dateText(transaction.createdAt)} />
+          <Info label="Ghi chú" value={transaction.note || "-"} />
+        </section>
+      </div>
+    </ModalShell>
   );
 }
 
@@ -351,20 +335,18 @@ function Info({ label, value, tone }: { label: string; value: string | number; t
 function InventoryModal({ modal, products, sessionToken, branch, onClose }: { modal: Exclude<ModalState, { mode: "detail"; row: InventoryRow } | { mode: "transaction"; transaction: TransactionRow } | null>; products: InventoryRow[]; sessionToken: string; branch: BranchView; onClose: () => void }) {
   const title = modal.mode === "import" ? "Nhập kho" : modal.mode === "export" ? "Xuất kho" : "Điều chỉnh tồn";
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <form action="/api/admin/inventory" method="post" className="grid w-full max-w-xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        <input type="hidden" name="mode" value={modal.mode} />
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{title}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-4 p-5">
+    <form action="/api/admin/inventory" method="post" className="contents">
+      <input type="hidden" name="sessionToken" value={sessionToken} />
+      <input type="hidden" name="mode" value={modal.mode} />
+      <ModalShell title={title} onClose={onClose} width="max-w-xl" footer={<><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></>}>
+        <div className="grid gap-4">
           {modal.row ? <div className="rounded-lg bg-slate-50 p-3 text-sm"><span className="text-slate-500">Mã hàng đang chọn</span><strong className="mt-1 block">{modal.row.sku} - {modal.row.name}</strong><p className="mt-1 text-xs text-slate-500">Tồn {modal.row.quantity}{branch.multi ? ` (${branch.name}: ${modal.row.branchQuantity})` : ""} · Giữ {modal.row.reservedQuantity} · Khả dụng {availableOf(modal.row)}</p></div> : null}
           <Field label="Sản phẩm"><select className={inputClass} name="productId" defaultValue={modal.row?.productId || ""} required><option value="">Chọn sản phẩm</option>{products.map((item) => <option key={item.productId} value={item.productId}>{item.sku} - {item.name}</option>)}</select></Field>
           {modal.mode === "adjust" ? <Field label={branch.multi ? `Tồn thực tế tại ${branch.name}` : "Tồn thực tế"}><input className={inputClass} name="actualQuantity" type="number" min="0" defaultValue={modal.row?.branchQuantity || 0} required /></Field> : <Field label="Số lượng"><input className={inputClass} name="quantity" type="number" min="1" defaultValue={modal.suggestedQuantity || (modal.mode === "import" && modal.row ? suggestedImportQuantity(modal.row) : 1)} required /></Field>}
           <Field label="Ghi chú"><textarea className={textareaClass} name="note" rows={3} defaultValue={modal.suggestedNote || ""} placeholder={modal.mode === "export" ? "Lý do xuất kho" : "Ghi chú"} /></Field>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></div>
-      </form>
-    </div>
+      </ModalShell>
+    </form>
   );
 }
 

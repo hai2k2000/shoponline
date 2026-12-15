@@ -131,11 +131,10 @@ function OrderModal({ customers, products, sessionToken, onClose }: { customers:
   const total = Math.max(0, subtotal + shippingFee - discount);
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <form action="/api/admin/orders" method="post" className="grid max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">Tạo đơn hàng</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-4 overflow-y-auto p-5">
+    <form action="/api/admin/orders" method="post" className="contents">
+      <input type="hidden" name="sessionToken" value={sessionToken} />
+      <ModalShell title="Tạo đơn hàng" onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit" disabled={!products.length}>Tạo đơn</Button></>}>
+        <div className="grid gap-4">
           {!products.length ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm font-semibold text-amber-800">Chưa có sản phẩm còn hàng để tạo đơn.</div> : null}
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Khách hàng"><select className={inputClass} name="customerId"><option value="">Khách lẻ</option>{customers.map((item) => <option key={item.id} value={item.id}>{item.name}{item.phone ? ` - ${item.phone}` : ""}</option>)}</select></Field>
@@ -147,9 +146,8 @@ function OrderModal({ customers, products, sessionToken, onClose }: { customers:
             <Field label="Ghi chú" wide><textarea className={textareaClass} name="note" rows={3} /></Field>
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit" disabled={!products.length}>Tạo đơn</Button></div>
-      </form>
-    </div>
+      </ModalShell>
+    </form>
   );
 }
 

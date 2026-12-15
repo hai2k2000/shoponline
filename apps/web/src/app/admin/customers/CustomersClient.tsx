@@ -148,13 +148,12 @@ export function CustomersClient({ rows, groups: groupOptions, loyaltyEnabled, to
 function CustomerModal({ modal, groups, sessionToken, onClose }: { modal: Extract<ModalState, { mode: "create" } | { mode: "edit"; row: CustomerRow }>; groups: GroupOption[]; sessionToken: string; onClose: () => void }) {
   const row = modal.mode === "edit" ? modal.row : null;
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <form action="/api/admin/customers" method="post" className="grid max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        <input type="hidden" name="mode" value={row ? "update" : "create"} />
+    <form action="/api/admin/customers" method="post" className="contents">
+      <input type="hidden" name="sessionToken" value={sessionToken} />
+      <input type="hidden" name="mode" value={row ? "update" : "create"} />
         {row ? <input type="hidden" name="id" value={row.id} /> : null}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{row ? "Sửa khách hàng" : "Tạo khách hàng"}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-3 overflow-y-auto p-5 md:grid-cols-2">
+      <ModalShell title={row ? "Sửa khách hàng" : "Tạo khách hàng"} onClose={onClose} footer={<><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></>}>
+        <div className="grid gap-3 md:grid-cols-2">
           <Field label="Tên khách hàng"><input required className={inputClass} name="name" defaultValue={row?.name || ""} /></Field>
           <Field label="SĐT"><input className={inputClass} name="phone" defaultValue={row?.phone || ""} /></Field>
           <Field label="Email"><input className={inputClass} name="email" type="email" defaultValue={row?.email || ""} /></Field>
@@ -166,9 +165,8 @@ function CustomerModal({ modal, groups, sessionToken, onClose }: { modal: Extrac
           <Field label="Địa chỉ" wide><input className={inputClass} name="address" defaultValue={row?.address || ""} /></Field>
           <Field label="Ghi chú" wide><textarea className={textareaClass} name="notes" rows={4} defaultValue={row?.notes || ""} /></Field>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></div>
-      </form>
-    </div>
+      </ModalShell>
+    </form>
   );
 }
 

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ClipboardList, Search, X } from "lucide-react";
+import { ClipboardList, Search } from "lucide-react";
+import { ModalShell } from "@/components/admin/ui";
 
 export type OpenCustomerOrder = {
   id: string;
@@ -25,16 +26,9 @@ const dateText = (iso: string, withTime = true) => new Intl.DateTimeFormat("vi-V
 
 function Shell({ title, onClose, children, footer }: { title: string; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid max-h-[calc(100vh-2rem)] w-full max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl" role="dialog" aria-label={title}>
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-slate-100" aria-label="Đóng"><X className="size-5" /></button>
-        </header>
-        <div className="overflow-y-auto p-5 text-sm">{children}</div>
-        {footer ? <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">{footer}</footer> : null}
-      </section>
-    </div>
+    <ModalShell title={title} onClose={onClose} footer={footer}>
+      <div className="text-sm">{children}</div>
+    </ModalShell>
   );
 }
 

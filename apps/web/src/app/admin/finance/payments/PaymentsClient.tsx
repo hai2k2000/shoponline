@@ -132,11 +132,10 @@ function PaymentModal({ orders, sessionToken, onClose }: { orders: OrderOption[]
   const [orderId, setOrderId] = useState(orders[0]?.id || "");
   const order = orders.find((item) => item.id === orderId);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <form action="/api/admin/payments" method="post" className="grid max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <input type="hidden" name="sessionToken" value={sessionToken} />
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">Ghi nhận thanh toán</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-3 overflow-y-auto p-5 md:grid-cols-2">
+    <form action="/api/admin/payments" method="post" className="contents">
+      <input type="hidden" name="sessionToken" value={sessionToken} />
+      <ModalShell title="Ghi nhận thanh toán" onClose={onClose} width="max-w-2xl" footer={<><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit" disabled={!orders.length}>Lưu thanh toán</Button></>}>
+        <div className="grid gap-3 md:grid-cols-2">
           {!orders.length ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 md:col-span-2">Không có đơn hàng còn phải thu.</div> : null}
           <Field label="Đơn hàng" wide><select required className={inputClass} name="orderId" value={orderId} onChange={(event) => setOrderId(event.target.value)}>{orders.map((item) => <option key={item.id} value={item.id}>{item.orderCode} - {item.customer} - còn {money(item.remaining)}</option>)}</select></Field>
           <Field label="Số tiền"><input required className={inputClass} name="amount" type="number" min={1} max={Math.max(1, order?.remaining || 1)} defaultValue={order?.remaining || 0} /></Field>
@@ -144,9 +143,8 @@ function PaymentModal({ orders, sessionToken, onClose }: { orders: OrderOption[]
           <Field label="Mã tham chiếu"><input className={inputClass} name="reference" placeholder="Mã ngân hàng, COD..." /></Field>
           <Field label="Ghi chú" wide><textarea className={textareaClass} name="note" rows={3} /></Field>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit" disabled={!orders.length}>Lưu thanh toán</Button></div>
-      </form>
-    </div>
+      </ModalShell>
+    </form>
   );
 }
 

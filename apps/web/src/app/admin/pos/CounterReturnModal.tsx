@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeftRight, RotateCcw, Search, X } from "lucide-react";
+import { ArrowLeftRight, RotateCcw, Search } from "lucide-react";
+import { ModalShell } from "@/components/admin/ui";
 
 type OrderHit = { id: string; orderCode: string; createdAt: string; total: number; channel: string; customerName: string | null; customerPhone: string | null; lines: number };
 type Line = { orderItemId: string; productId: string | null; productName: string; sku: string | null; unitName: string; sold: number; returned: number; remaining: number; unitRefund: number };
@@ -98,14 +99,24 @@ export function CounterReturnModal({ canOverride, onClose, onExchange, onReturne
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid max-h-[calc(100vh-2rem)] w-full max-w-3xl grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl" role="dialog" aria-label="Đổi trả hàng">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3">
-          <h2 className="text-lg font-semibold">{done ? "Đã trả hàng" : order ? `Trả hàng · ${order.orderCode}` : "Chọn hóa đơn đổi trả"}</h2>
-          <button type="button" onClick={onClose} className="rounded p-1 hover:bg-slate-100" aria-label="Đóng"><X className="size-5" /></button>
-        </header>
-
-        <div className="overflow-y-auto p-5 text-sm">
+    <ModalShell
+      title={done ? "Đã trả hàng" : order ? `Trả hàng · ${order.orderCode}` : "Chọn hóa đơn đổi trả"}
+      onClose={onClose}
+      footer={done || order ? (
+        <>
+          {done ? (
+            <button type="button" onClick={onClose} className="rounded-md bg-teal-700 px-4 py-2 font-semibold text-white">Xong</button>
+          ) : order ? (
+            <>
+              <button type="button" onClick={() => { setOrder(null); setError(""); }} className="mr-auto rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Chọn hóa đơn khác</button>
+              <button type="button" onClick={startExchange} disabled={blocked} className="flex items-center gap-2 rounded-md border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"><ArrowLeftRight className="size-4" />Đổi hàng: chọn hàng mới</button>
+              <button type="button" onClick={() => void submitReturn()} disabled={blocked || busy} className="flex items-center gap-2 rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><RotateCcw className="size-4" />{busy ? "Đang trả..." : `Trả hàng · ${money(refund)}`}</button>
+            </>
+          ) : null}
+        </>
+      ) : undefined}
+    >
+        <div className="text-sm">
           {done ? (
             <div className="grid gap-2 text-center">
               <p className="text-base font-semibold text-teal-800">Phiếu trả {done.code} (HĐ {done.orderCode})</p>
@@ -177,19 +188,6 @@ export function CounterReturnModal({ canOverride, onClose, onExchange, onReturne
           )}
           {error ? <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p> : null}
         </div>
-
-        <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 px-5 py-3">
-          {done ? (
-            <button type="button" onClick={onClose} className="rounded-md bg-teal-700 px-4 py-2 font-semibold text-white">Xong</button>
-          ) : order ? (
-            <>
-              <button type="button" onClick={() => { setOrder(null); setError(""); }} className="mr-auto rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Chọn hóa đơn khác</button>
-              <button type="button" onClick={startExchange} disabled={blocked} className="flex items-center gap-2 rounded-md border border-teal-600 px-4 py-2 text-sm font-semibold text-teal-700 hover:bg-teal-50 disabled:opacity-50"><ArrowLeftRight className="size-4" />Đổi hàng: chọn hàng mới</button>
-              <button type="button" onClick={() => void submitReturn()} disabled={blocked || busy} className="flex items-center gap-2 rounded-md bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"><RotateCcw className="size-4" />{busy ? "Đang trả..." : `Trả hàng · ${money(refund)}`}</button>
-            </>
-          ) : null}
-        </footer>
-      </section>
-    </div>
+    </ModalShell>
   );
 }
