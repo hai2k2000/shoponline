@@ -48,11 +48,25 @@ const amenityIcon = (label: string) => {
 const splitAmenities = (value: string | null) => (value || "").split(",").map((a) => a.trim()).filter(Boolean).map((a) => a[0].toUpperCase() + a.slice(1));
 
 async function page() {
-  const [setting, types, buildings] = await Promise.all([
+  const [setting, types, buildings, dbPhotos] = await Promise.all([
     prisma.storeSetting.findUnique({ where: { id: "default" } }),
     prisma.roomType.findMany({ where: { status: "ACTIVE" }, orderBy: { priceNight: "asc" }, take: 8 }),
     prisma.roomBuilding.findMany({ where: { address: { not: null } }, orderBy: { createdAt: "asc" }, take: 3 }),
+    prisma.sitePhoto.findMany({ orderBy: { sortOrder: "asc" }, select: { id: true, kind: true, roomTypeId: true, alt: true, width: true } }),
   ]);
+  // Ảnh tải lên trong Thiết lập > Trang công khai; nhóm nào chưa có thì dùng ảnh mẫu.
+  const own = (kind: string, roomTypeId?: string) => dbPhotos.filter((p) => p.kind === kind && (!roomTypeId || p.roomTypeId === roomTypeId))
+    .map((p): Photo => ({ src: `/api/public/photos/${p.id}`, small: `/api/public/photos/${p.id}?s=thumb`, w: p.width, alt: p.alt || name, kind: kind === "AROUND" ? "land" : "room" }));
+  const roomSets = types.map((t, i) => { const mine = own("ROOM", t.id); return mine.length ? mine : ROOM_PHOTO_SETS[i % ROOM_PHOTO_SETS.length]; });
+  const ownGallery = [...own("GALLERY"), ...types.flatMap((t) => own("ROOM", t.id))];
+  const gallery = ownGallery.length >= 5 ? ownGallery : [...ownGallery, ...PHOTOS].slice(0, Math.max(ownGallery.length ? 11 : PHOTOS.length, 5));
+  const ownAround = own("AROUND");
+  const sapa = [...ownAround, ...PHOTOS.filter((p) => p.kind === "land").slice(5, 9)].slice(0, 4);
+  const ALL = [...new Set([...gallery, ...sapa, ...roomSets.flat()])];
+  const at = (p: Photo) => ALL.indexOf(p);
+  const standIns = ALL.some((p) => PHOTOS.includes(p));
+  const introParas = (setting?.publicIntro || "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  const extraRules = (setting?.publicRules || "").split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf(":"); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : ["", l]; });
   const name = setting?.storeName || "Homestay";
   const places = buildings.map((b) => ({ name: b.name, street: street(b.address) })).filter((b, i, all) => b.street && all.findIndex((o) => o.street === b.street) === i);
   const parts = (places[0]?.street || setting?.address || "").split(",").map((part) => part.trim()).filter(Boolean);
@@ -68,23 +82,23 @@ async function page() {
   const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
   // Bộ ảnh lớn: ảnh đầu dẫn trang, 4 ảnh nhỏ bên phải, hàng ảnh nhỏ bên dưới.
-  const galleryMain = PHOTOS.slice(0, 5);
-  const galleryRow = PHOTOS.slice(5, 11);
-  const more = PHOTOS.length - 11;
-  const gallery = `
+  const galleryMain = gallery.slice(0, 5);
+  const galleryRow = gallery.slice(5, 11);
+  const more = ALL.length - 5 - galleryRow.length;
+  const galleryHtml = `
       <div class="gal" id="anh">
-        ${galleryMain.map((p, i) => `<button type="button" class="gal__cell${i === 0 ? " gal__cell--lead" : ""}" data-photo="${i}" aria-label="Xem ảnh ${i + 1} trên ${PHOTOS.length}">${pic(p, i === 0 ? "(max-width: 767px) 100vw, 50vw" : "(max-width: 767px) 50vw, 25vw", i === 0)}</button>`).join("")}
+        ${galleryMain.map((p, i) => `<button type="button" class="gal__cell${i === 0 ? " gal__cell--lead" : ""}" data-photo="${at(p)}" aria-label="Xem ảnh ${at(p) + 1} trên ${ALL.length}">${pic(p, i === 0 ? "(max-width: 767px) 100vw, 50vw" : "(max-width: 767px) 50vw, 25vw", i === 0)}</button>`).join("")}
       </div>
       <div class="gal-row">
-        ${galleryRow.map((p, i) => `<button type="button" class="gal__cell" data-photo="${i + 5}" aria-label="Xem ảnh ${i + 6} trên ${PHOTOS.length}">${pic(p, "180px")}${i === galleryRow.length - 1 && more > 0 ? `<span class="gal__more">+${more} ảnh</span>` : ""}</button>`).join("")}
+        ${galleryRow.map((p, i) => `<button type="button" class="gal__cell" data-photo="${at(p)}" aria-label="Xem ảnh ${at(p) + 1} trên ${ALL.length}">${pic(p, "180px")}${i === galleryRow.length - 1 && more > 0 ? `<span class="gal__more">+${more} ảnh</span>` : ""}</button>`).join("")}
       </div>
-      <button type="button" class="btn btn--ghost gal__all" data-photo="0">${icon("grid")} Xem tất cả ${PHOTOS.length} ảnh</button>`;
+      <button type="button" class="btn btn--ghost gal__all" data-photo="0">${icon("grid")} Xem tất cả ${ALL.length} ảnh</button>`;
 
   const roomRows = types.map((t, i) => {
-    const set = ROOM_PHOTO_SETS[i % ROOM_PHOTO_SETS.length];
+    const set = roomSets[i];
     const list = splitAmenities(t.amenities);
     return `<article class="room">
-          <button type="button" class="room__photo" data-photo="${PHOTOS.indexOf(set[0])}" aria-label="Xem ảnh ${esc(t.name)}">${pic(set[0], "(max-width: 767px) 100vw, 240px")}<span class="room__count">${icon("grid")} ${set.length}</span></button>
+          <button type="button" class="room__photo" data-photo="${at(set[0])}" aria-label="Xem ảnh ${esc(t.name)}">${pic(set[0], "(max-width: 767px) 100vw, 240px")}<span class="room__count">${icon("grid")} ${set.length}</span></button>
           <div class="room__body">
             <h3>${esc(t.name)}</h3>
             ${t.description ? `<p class="muted">${esc(t.description)}</p>` : ""}
@@ -100,7 +114,6 @@ async function page() {
         </article>`;
   }).join("\n        ");
 
-  const sapa = PHOTOS.filter((p) => p.kind === "land").slice(5, 9);
 
   return `<!doctype html>
 <html lang="vi">
@@ -112,7 +125,7 @@ async function page() {
 <meta property="og:type" content="website">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
-<meta property="og:image" content="${PHOTOS[0].src}">
+<meta property="og:image" content="${gallery[0].src}">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico">
 <meta name="theme-color" content="#1f4d3a">
@@ -151,7 +164,7 @@ async function page() {
     </div>
   </section>
 
-  <section class="wrap" aria-label="Ảnh homestay">${gallery}</section>
+  <section class="wrap" aria-label="Ảnh homestay">${galleryHtml}</section>
 
   <section class="wrap search" aria-label="Chọn ngày">
     <form class="search__form" id="search">
@@ -165,8 +178,8 @@ async function page() {
   <section class="wrap cols">
     <div class="about">
       <h2>Giới thiệu chỗ nghỉ</h2>
-      <p>${esc(name)} có ${types.length} hạng phòng ở ${esc(area)}${places.length > 1 ? `, chia ở ${places.length} khu: ${esc(places.map((p) => p.name).join(", "))}` : ""}. Phòng ${from ? `từ ${from} một đêm` : "giá theo hạng"}, đặt online không cần trả trước; lễ tân gọi lại xác nhận trong ngày.</p>
-      <p>Từ homestay đi bộ hoặc chạy xe ra ruộng bậc thang Mường Hoa, Lao Chải và Tả Van, những cung đường đẹp nhất ${esc(area)}.</p>
+      ${introParas.length ? introParas.map((l) => `<p>${esc(l)}</p>`).join("") : `<p>${esc(name)} có ${types.length} hạng phòng ở ${esc(area)}${places.length > 1 ? `, chia ở ${places.length} khu: ${esc(places.map((p) => p.name).join(", "))}` : ""}. Phòng ${from ? `từ ${from} một đêm` : "giá theo hạng"}, đặt online không cần trả trước; lễ tân gọi lại xác nhận trong ngày.</p>
+      <p>Từ homestay đi bộ hoặc chạy xe ra ruộng bậc thang Mường Hoa, Lao Chải và Tả Van, những cung đường đẹp nhất ${esc(area)}.</p>`}
       ${amenities.length ? `<h3 class="sub">Tiện nghi được ưa chuộng</h3><ul class="chips chips--lg">${amenities.map((a) => `<li>${icon(amenityIcon(a))}${esc(a)}</li>`).join("")}</ul>` : ""}
     </div>
     <aside class="card highlight">
@@ -198,9 +211,9 @@ async function page() {
 
   <section class="wrap block" aria-labelledby="sp-h">
     <h2 id="sp-h">Quanh ${esc(area)}</h2>
-    <p class="muted">Ruộng bậc thang, bản làng và những con đèo mây phủ, ngay quanh homestay.</p>
+    <p class="muted">${esc(setting?.publicAround || "Ruộng bậc thang, bản làng và những con đèo mây phủ, ngay quanh homestay.")}</p>
     <div class="mosaic">
-      ${sapa.map((p) => `<button type="button" class="gal__cell" data-photo="${PHOTOS.indexOf(p)}" aria-label="Xem ảnh">${pic(p, "(max-width: 767px) 100vw, 50vw")}</button>`).join("")}
+      ${sapa.map((p) => `<button type="button" class="gal__cell" data-photo="${at(p)}" aria-label="Xem ảnh">${pic(p, "(max-width: 767px) 100vw, 50vw")}</button>`).join("")}
     </div>
   </section>
 
@@ -209,9 +222,9 @@ async function page() {
     <dl class="rules">
       <div><dt>${icon("clock")} Nhận phòng</dt><dd>Từ 14:00</dd></div>
       <div><dt>${icon("clock")} Trả phòng</dt><dd>Trước 12:00</dd></div>
-      <div><dt>${icon("card")} Thanh toán</dt><dd>Không cần trả trước. Thanh toán tại homestay bằng tiền mặt hoặc chuyển khoản.</dd></div>
+      ${extraRules.length ? extraRules.map(([k, v]) => `<div><dt>${icon("check")} ${esc(k || "Lưu ý")}</dt><dd>${esc(v)}</dd></div>`).join("") : `<div><dt>${icon("card")} Thanh toán</dt><dd>Không cần trả trước. Thanh toán tại homestay bằng tiền mặt hoặc chuyển khoản.</dd></div>
       <div><dt>${icon("child")} Trẻ em</dt><dd>Mỗi hạng phòng ghi rõ số trẻ em ở kèm; báo lễ tân khi đặt.</dd></div>
-      <div><dt>${icon("phone")} Xác nhận</dt><dd>Lễ tân gọi lại trong ngày để xác nhận phòng và giá.</dd></div>
+      <div><dt>${icon("phone")} Xác nhận</dt><dd>Lễ tân gọi lại trong ngày để xác nhận phòng và giá.</dd></div>`}
     </dl>
   </section>
 
@@ -226,7 +239,7 @@ async function page() {
 <footer class="foot">
   <div class="wrap foot__in">
     <div><p class="logo">${esc(name)}</p><p class="muted">Homestay ở ${esc(area)}. ${esc(addressLine)}</p></div>
-    <div class="muted small">&copy; ${new Date().getFullYear()} ${esc(name)} · <details class="credits"><summary>Nguồn ảnh</summary><p>${CREDITS}</p></details></div>
+    <div class="muted small">&copy; ${new Date().getFullYear()} ${esc(name)} ${standIns ? `· <details class="credits"><summary>Nguồn ảnh</summary><p>${CREDITS}</p></details>` : ""}</div>
   </div>
 </footer>
 
@@ -258,7 +271,7 @@ async function page() {
   </form>
 </dialog>
 
-<script>window.__PHOTOS=${JSON.stringify(PHOTOS.map((p) => [p.src, p.alt])).replace(/</g, "\\u003c")};</script>
+<script>window.__PHOTOS=${JSON.stringify(ALL.map((p) => [p.src, p.alt])).replace(/</g, "\\u003c")};</script>
 <script>${JS}</script>
 </body>
 </html>`;

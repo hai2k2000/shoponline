@@ -55,6 +55,7 @@ const adminRoutes: UiRoute[] = [
   { path: "/admin/messages", title: "Tin nhắn Zalo, SMS", table: true },
   { path: "/admin/settings/messaging", title: "Tin nhắn Zalo, SMS", requireText: ["Nhà cung cấp", "Cảm ơn sau khi mua hàng"] },
   { path: "/admin/settings/surcharges", title: "Thu khác", requireText: ["Tìm kiếm", "Tự động đưa vào hóa đơn"] },
+  { path: "/admin/settings/website", title: "Trang công khai", requireText: ["Tải ảnh", "Xem trang khách", "Nhóm ảnh"] },
   { path: "/admin/reports/staff", title: "Báo cáo nhân viên", table: true },
   { path: "/admin/reports/sales", title: "Báo cáo bán hàng", requireText: ["Doanh thu thuần", "Xuất file"] },
   { path: "/admin/reports/products", title: "Báo cáo hàng hóa", requireText: ["Mối quan tâm", "Xuất file"] },

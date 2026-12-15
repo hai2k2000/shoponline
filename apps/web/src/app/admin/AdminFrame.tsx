@@ -31,6 +31,7 @@ const navGroups: NavGroup[] = [
       { label: "Kênh OTA", href: "/admin/ota", icon: Globe2, permission: "settings:read", feature: "rooms" },
       { label: "Phòng lưu trú", href: "/admin/rooms", icon: BedDouble, permission: "orders:read", feature: "rooms" },
       { label: "Tài sản", href: "/admin/room-assets", icon: Wrench, permission: "orders:read", feature: "rooms" },
+      { label: "Trang công khai", href: "/admin/settings/website", icon: Store, permission: "settings:read", feature: "rooms" },
       { label: "Bản mobile nhân viên", href: "/m", icon: Smartphone, permission: "orders:read", feature: "rooms" },
   ] },
   { label: "Giao hàng", items: [

@@ -1225,6 +1225,10 @@ model StoreSetting {
   /// Cho phép đặt hàng khi hết tồn: đơn đặt giữ được phần còn tồn, phần thiếu chờ nhập hàng.
   allowOrderOutOfStock Boolean @default(false)
   businessType       String?
+  /// Trang công khai (homestay): đoạn giới thiệu, đoạn "quanh khu vực", quy định thêm (mỗi dòng "Nhãn: nội dung").
+  publicIntro        String?
+  publicAround       String?
+  publicRules        String?
 }
 
 enum CustomerOrderStatus {
@@ -1493,6 +1497,27 @@ model RoomType {
   bookings         RoomBooking[]
   priceItems       RoomPriceBookItem[]
   otaMaps          OtaRoomMap[]
+  photos           SitePhoto[]
+}
+
+/// Ảnh trang công khai, lưu trong DB để sao lưu cùng pg_dump. Trình duyệt đã thu nhỏ sang WebP trước khi tải lên.
+model SitePhoto {
+  id         String    @id @default(cuid())
+  /// GALLERY (ảnh chung), AROUND (quanh khu vực), ROOM (ảnh hạng phòng, có roomTypeId).
+  kind       String    @default("GALLERY")
+  roomTypeId String?
+  roomType   RoomType? @relation(fields: [roomTypeId], references: [id], onDelete: Cascade)
+  alt        String    @default("")
+  sortOrder  Int       @default(0)
+  width      Int
+  height     Int
+  /// Ảnh lớn (tối đa 1600px) và ảnh nhỏ (640px), image/webp.
+  data       Bytes
+  thumb      Bytes
+  createdAt  DateTime  @default(now())
+
+  @@index([kind, sortOrder])
+  @@index([roomTypeId])
 }
 
 /// Homestay: phòng lưu trú, nhóm theo khu (Nhà chính, Khu vườn...).
