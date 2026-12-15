@@ -11,12 +11,14 @@ export default async function RoomsPage() {
   await requireAdminPageFeature("rooms");
   const { current } = await currentBranch(user);
   const branchWhere = current ? { OR: [{ branchId: current.id }, { branchId: null }] } : {};
-  const [buildings, types, rooms, books] = await Promise.all([
+  const [buildings, types, rooms, books, assetCounts] = await Promise.all([
     prisma.roomBuilding.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, address: true, phone: true, note: true, sortOrder: true } }),
     prisma.roomType.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: { name: "asc" } }),
     prisma.room.findMany({ where: { status: "ACTIVE", ...branchWhere }, orderBy: [{ building: { sortOrder: "asc" } }, { area: "asc" }, { sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true, roomTypeId: true, buildingId: true, area: true, sortOrder: true, note: true, cleanStatus: true } }),
     prisma.roomPriceBook.findMany({ where: { status: { in: ["ACTIVE", "HIDDEN"] }, ...branchWhere }, orderBy: [{ priority: "desc" }, { createdAt: "asc" }], include: { items: true } }),
+    prisma.roomAsset.groupBy({ by: ["roomId", "condition"], where: { status: "ACTIVE", roomId: { not: null } }, _count: { _all: true } }),
   ]);
+  const assetsOf = (roomId: string, broken: boolean) => assetCounts.filter((row) => row.roomId === roomId && (!broken || row.condition !== "GOOD")).reduce((sum, row) => sum + row._count._all, 0);
   const vnDate = (value: Date | null) => (value ? new Date(value.getTime() + 7 * 3_600_000).toISOString().slice(0, 10) : null);
   const roomCount = new Map<string, number>();
   const buildingRooms = new Map<string, number>();
@@ -36,7 +38,7 @@ export default async function RoomsPage() {
         extraHourPrice: Number(type.extraHourPrice), extraAdultPrice: Number(type.extraAdultPrice), extraChildPrice: Number(type.extraChildPrice),
         amenities: type.amenities, description: type.description, rooms: roomCount.get(type.id) || 0,
       }))}
-      rooms={rooms}
+      rooms={rooms.map((room) => ({ ...room, assets: assetsOf(room.id, false), brokenAssets: assetsOf(room.id, true) }))}
       books={books.map((book) => ({
         id: book.id, name: book.name, active: book.status === "ACTIVE", priority: book.priority,
         weekdays: book.weekdays ? book.weekdays.split(",").map(Number) : [],

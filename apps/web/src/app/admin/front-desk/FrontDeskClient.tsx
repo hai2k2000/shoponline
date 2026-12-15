@@ -113,14 +113,14 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
           <StatusBadge tone="emerald">Đang ở {counts.staying}</StatusBadge>
           <StatusBadge tone="amber">Chưa xếp phòng {counts.unassigned}</StatusBadge>
           <StatusBadge tone="red">Chưa dọn {counts.dirty}</StatusBadge>
-          {counts.broken ? <Link href="/admin/room-assets"><StatusBadge tone="red">Phòng có tài sản hỏng {counts.broken}</StatusBadge></Link> : null}
+          {counts.broken ? <Link href="/admin/rooms"><StatusBadge tone="red">Phòng có tài sản hỏng {counts.broken}</StatusBadge></Link> : null}
         </span>
       </div>
       {error ? <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700" role="alert">{error}</p> : null}
       {!rooms.length ? (
         <DataPanel><EmptyState title="Chưa có phòng" description="Tạo hạng phòng và phòng ở trang Phòng lưu trú trước khi nhận đặt phòng." /></DataPanel>
       ) : view === "map" ? (
-        <MapView rooms={rooms} buildingName={buildingName} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => canWrite && (booking ? open(booking) : setEditing({ booking: null, roomId: room.id }))} />
+        <MapView rooms={rooms} buildingName={buildingName} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => (canWrite ? (booking ? open(booking) : setEditing({ booking: null, roomId: room.id })) : router.push(`/admin/rooms/${room.id}`))} />
       ) : view === "list" ? (
         <ListView bookings={bookings} from={from} typeById={typeById} roomById={roomById} canWrite={canWrite} onEdit={open} onDeposit={setDepositFor} onClose={setClosing} />
       ) : (
@@ -169,6 +169,7 @@ function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen
                       <span className="text-xs text-slate-500">{type ? `${money(type.priceHour)}/giờ · ${money(type.priceNight)}/đêm` : ""}</span>
                     )}
                   </button>
+                  <Link href={`/admin/rooms/${room.id}`} className="justify-self-start text-xs font-semibold text-teal-700 hover:underline">Xem chi tiết phòng</Link>
                   {canWrite && room.cleanStatus === "DIRTY" && booking?.status !== "CHECKED_IN" ? <button type="button" onClick={() => onClean(room)} className={`${actionClass} justify-self-start`}><Sparkles className="size-4" />Đã dọn</button> : null}
                   </div>
                 );

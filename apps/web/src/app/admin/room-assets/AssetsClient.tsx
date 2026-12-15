@@ -26,11 +26,13 @@ async function postAssets(body: unknown, url = "/api/admin/room-assets") {
   return response.ok ? null : data.error || "Không thể lưu tài sản.";
 }
 
-export function AssetsClient({ assets, buildings, rooms, canWrite, canReport }: { assets: Asset[]; buildings: Building[]; rooms: Room[]; canWrite: boolean; canReport: boolean }) {
+export function AssetsClient({ assets, buildings, rooms, canWrite, canReport, initialRoomId }: { assets: Asset[]; buildings: Building[]; rooms: Room[]; canWrite: boolean; canReport: boolean; initialRoomId: string }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const [building, setBuilding] = useState("");
-  const [place, setPlace] = useState("");
+  // Mở từ trang Phòng (?room=): lọc sẵn đúng phòng và tòa của phòng đó.
+  const initialRoom = rooms.find((room) => room.id === initialRoomId);
+  const [building, setBuilding] = useState(initialRoom?.buildingId || "");
+  const [place, setPlace] = useState(initialRoom?.id || "");
   const [group, setGroup] = useState("");
   const [condition, setCondition] = useState("");
   const [page, setPage] = useState(1);
@@ -120,7 +122,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite, canReport }: 
               <tr key={asset.id} className="border-t border-slate-100 align-top hover:bg-slate-50/60">
                 <td className="whitespace-nowrap px-4 py-3">{asset.code}</td>
                 <td className="min-w-52 px-4 py-3"><strong>{asset.name}</strong><p className="text-xs text-slate-500">{asset.group}{asset.note ? ` · ${asset.note}` : ""}</p></td>
-                <td className="min-w-40 px-4 py-3">{placeLabel(asset)}</td>
+                <td className="min-w-40 px-4 py-3">{asset.roomId && roomName.has(asset.roomId) ? <a className="font-semibold text-teal-700 hover:underline" href={`/admin/rooms/${asset.roomId}`}>{placeLabel(asset)}</a> : placeLabel(asset)}</td>
                 <td className="px-4 py-3 text-right">{asset.quantity}</td>
                 <td className="px-4 py-3 text-right">{money(asset.value)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{asset.purchaseDate ? day(asset.purchaseDate) : "—"}</td>
@@ -141,7 +143,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite, canReport }: 
         {!rows.length ? <EmptyState title={assets.length ? "Không có tài sản khớp bộ lọc" : "Chưa có tài sản"} description={assets.length ? "Đổi từ khóa hoặc bộ lọc." : "Thêm tài sản cho từng phòng (điều hòa, TV, giường...) hoặc khu chung của tòa (máy giặt, bình nóng lạnh tổng...)."} /> : null}
         {pageCount > 1 ? <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} /> : null}
       </DataPanel>
-      {editing ? <AssetModal asset={editing === "new" ? null : editing} buildings={buildings} rooms={rooms} groups={[...new Set([...GROUPS, ...groups])]} onClose={() => setEditing(null)} onSaved={done} /> : null}
+      {editing ? <AssetModal asset={editing === "new" ? null : editing} defaultRoomId={place === "common" ? "" : place} buildings={buildings} rooms={rooms} groups={[...new Set([...GROUPS, ...groups])]} onClose={() => setEditing(null)} onSaved={done} /> : null}
       {reporting ? <ReportModal asset={reporting} place={placeLabel(reporting)} onClose={() => setReporting(null)} onSaved={done} /> : null}
       {repairing ? <RepairModal asset={repairing} place={placeLabel(repairing)} onClose={() => setRepairing(null)} onSaved={done} /> : null}
       {history ? <HistoryModal asset={history} place={placeLabel(history)} onClose={() => setHistory(null)} /> : null}
@@ -167,12 +169,13 @@ function useSubmit(onSaved: () => void) {
 const footer = (saving: boolean, onClose: () => void, onSave: () => void, label = "Lưu") => <><Button variant="outline" onClick={onClose}>Hủy</Button><Button onClick={onSave} disabled={saving}>{saving ? "Đang lưu..." : label}</Button></>;
 const errorLine = (error: string) => (error ? <p role="alert" className="rounded-md bg-red-50 px-3 py-2 font-medium text-red-700 md:col-span-2">{error}</p> : null);
 
-function AssetModal({ asset, buildings, rooms, groups, onClose, onSaved }: { asset: Asset | null; buildings: Building[]; rooms: Room[]; groups: string[]; onClose: () => void; onSaved: () => void }) {
+function AssetModal({ asset, defaultRoomId, buildings, rooms, groups, onClose, onSaved }: { asset: Asset | null; defaultRoomId: string; buildings: Building[]; rooms: Room[]; groups: string[]; onClose: () => void; onSaved: () => void }) {
+  const defaultRoom = rooms.find((room) => room.id === defaultRoomId);
   const [code, setCode] = useState(asset?.code || "");
   const [name, setName] = useState(asset?.name || "");
   const [group, setGroup] = useState(asset?.group || "");
-  const [building, setBuilding] = useState(asset?.buildingId || buildings[0]?.id || "");
-  const [roomId, setRoomId] = useState(asset ? asset.roomId || "" : rooms.find((room) => !buildings.length || room.buildingId === (buildings[0]?.id || null))?.id || "");
+  const [building, setBuilding] = useState(asset?.buildingId || defaultRoom?.buildingId || buildings[0]?.id || "");
+  const [roomId, setRoomId] = useState(asset ? asset.roomId || "" : defaultRoom ? defaultRoom.id : rooms.find((room) => !buildings.length || room.buildingId === (buildings[0]?.id || null))?.id || "");
   const [quantity, setQuantity] = useState(String(asset?.quantity ?? 1));
   const [value, setValue] = useState(String(asset?.value ?? 0));
   const [purchaseDate, setPurchaseDate] = useState(asset?.purchaseDate || "");
