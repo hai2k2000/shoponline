@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, History, Pencil, Plus, Trash2, Wrench } from "lucide-react";
+import { RoomDetailModal } from "@/components/admin/RoomDetailModal";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge } from "@/components/admin/ui";
 
 type Condition = "GOOD" | "BROKEN" | "REPAIRING";
@@ -40,6 +41,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite, canReport, in
   const [reporting, setReporting] = useState<Asset | null>(null);
   const [repairing, setRepairing] = useState<Asset | null>(null);
   const [history, setHistory] = useState<Asset | null>(null);
+  const [viewingRoom, setViewingRoom] = useState<string | null>(null);
   const [error, setError] = useState("");
   const buildingName = new Map(buildings.map((item) => [item.id, item.name]));
   const roomName = new Map(rooms.map((item) => [item.id, item.name]));
@@ -122,7 +124,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite, canReport, in
               <tr key={asset.id} className="border-t border-slate-100 align-top hover:bg-slate-50/60">
                 <td className="whitespace-nowrap px-4 py-3">{asset.code}</td>
                 <td className="min-w-52 px-4 py-3"><strong>{asset.name}</strong><p className="text-xs text-slate-500">{asset.group}{asset.note ? ` · ${asset.note}` : ""}</p></td>
-                <td className="min-w-40 px-4 py-3">{asset.roomId && roomName.has(asset.roomId) ? <a className="font-semibold text-teal-700 hover:underline" href={`/admin/rooms/${asset.roomId}`}>{placeLabel(asset)}</a> : placeLabel(asset)}</td>
+                <td className="min-w-40 px-4 py-3">{asset.roomId && roomName.has(asset.roomId) ? <button type="button" className="cursor-pointer text-left font-semibold text-teal-700 hover:underline" onClick={() => setViewingRoom(asset.roomId)}>{placeLabel(asset)}</button> : placeLabel(asset)}</td>
                 <td className="px-4 py-3 text-right">{asset.quantity}</td>
                 <td className="px-4 py-3 text-right">{money(asset.value)}</td>
                 <td className="whitespace-nowrap px-4 py-3">{asset.purchaseDate ? day(asset.purchaseDate) : "—"}</td>
@@ -147,6 +149,7 @@ export function AssetsClient({ assets, buildings, rooms, canWrite, canReport, in
       {reporting ? <ReportModal asset={reporting} place={placeLabel(reporting)} onClose={() => setReporting(null)} onSaved={done} /> : null}
       {repairing ? <RepairModal asset={repairing} place={placeLabel(repairing)} onClose={() => setRepairing(null)} onSaved={done} /> : null}
       {history ? <HistoryModal asset={history} place={placeLabel(history)} onClose={() => setHistory(null)} /> : null}
+      {viewingRoom ? <RoomDetailModal roomId={viewingRoom} title={roomName.get(viewingRoom) || "Phòng"} onClose={() => setViewingRoom(null)} /> : null}
     </AdminPage>
   );
 }

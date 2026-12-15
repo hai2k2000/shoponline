@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { WEEKDAY_LABELS } from "@/lib/room-pricing";
+import { RoomDetailModal } from "@/components/admin/RoomDetailModal";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge, textareaClass } from "@/components/admin/ui";
 
 type Building = { id: string; name: string; address: string | null; phone: string | null; note: string | null; sortOrder: number; rooms: number };
@@ -36,6 +37,7 @@ export function RoomsClient({ buildings, types, rooms, books, branchName, canWri
   const [buildingFilter, setBuildingFilter] = useState("");
   const [editingBook, setEditingBook] = useState<PriceBook | "new" | null>(null);
   const [query, setQuery] = useState("");
+  const [viewing, setViewing] = useState<Room | null>(null);
   const [typeFilter, setTypeFilter] = useState("");
   const [cleanFilter, setCleanFilter] = useState("");
   const [editingType, setEditingType] = useState<RoomType | "new" | null>(null);
@@ -125,7 +127,7 @@ export function RoomsClient({ buildings, types, rooms, books, branchName, canWri
                   const type = typeById.get(room.roomTypeId);
                   return (
                     <tr key={room.id} className="border-t border-slate-100 hover:bg-slate-50/60">
-                      <td className="px-4 py-3"><a className="font-semibold text-teal-700 hover:underline" href={`/admin/rooms/${room.id}`}>{room.name}</a>{room.note ? <p className="text-xs text-slate-500">{room.note}</p> : null}</td>
+                      <td className="px-4 py-3"><button type="button" className="cursor-pointer text-left font-semibold text-teal-700 hover:underline" onClick={() => setViewing(room)}>{room.name}</button>{room.note ? <p className="text-xs text-slate-500">{room.note}</p> : null}</td>
                       <td className="px-4 py-3">{room.buildingId ? buildingName.get(room.buildingId) : "—"}</td>
                       <td className="px-4 py-3">{room.area || "—"}</td>
                       <td className="px-4 py-3">{type?.name || "—"}</td>
@@ -202,6 +204,7 @@ export function RoomsClient({ buildings, types, rooms, books, branchName, canWri
       {editingBuilding ? <BuildingModal building={editingBuilding === "new" ? null : editingBuilding} onClose={() => setEditingBuilding(null)} onSaved={() => { setEditingBuilding(null); router.refresh(); }} /> : null}
       {editingType ? <TypeModal type={editingType === "new" ? null : editingType} buildings={buildings} onClose={() => setEditingType(null)} onSaved={() => { setEditingType(null); router.refresh(); }} /> : null}
       {editingRoom ? <RoomModal room={editingRoom === "new" ? null : editingRoom} types={types} buildings={buildings} defaultBuildingId={buildingFilter && buildingFilter !== "none" ? buildingFilter : ""} areas={[...new Set(rooms.map((room) => room.area).filter((area): area is string => Boolean(area)))]} onClose={() => setEditingRoom(null)} onSaved={() => { setEditingRoom(null); router.refresh(); }} /> : null}
+      {viewing ? <RoomDetailModal roomId={viewing.id} title={viewing.name} onClose={() => setViewing(null)} /> : null}
     </AdminPage>
   );
 }
