@@ -8,7 +8,7 @@ import { SettingsClient, type SettingsTab } from "./SettingsClient";
 
 export const dynamic = "force-dynamic";
 
-const tabs: SettingsTab[] = ["store", "business-type", "branches", "sales", "payment", "loyalty", "print", "einvoice", "messaging", "surcharges", "channels", "users", "period-lock", "audit"];
+const tabs: SettingsTab[] = ["store", "business-type", "branches", "sales", "payment", "loyalty", "print", "einvoice", "messaging", "surcharges", "website", "channels", "users", "period-lock", "audit"];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const currentUser = await requireAdminPageUser("settings:read", "/admin/settings");

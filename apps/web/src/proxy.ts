@@ -19,6 +19,9 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (isPublicPath(pathname)) return NextResponse.next();
 
+  // Nhân viên xem trước trang khách (nút "Xem trang khách" trong Thiết lập).
+  if (pathname === "/" && request.nextUrl.searchParams.get("xem") === "khach") return NextResponse.rewrite(new URL("/gioi-thieu", request.url));
+
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   if (token) {
     if (pathname === "/") return NextResponse.redirect(new URL("/admin/dashboard", request.url));

@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { Building2, FileCheck2, Gift, History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users, MessageSquareText, Percent } from "lucide-react";
+import { Building2, FileCheck2, Gift, History, Lock, Printer, QrCode, Search, ShoppingCart, Store, Users, MessageSquareText, Percent, Globe } from "lucide-react";
 import { VIETQR_BANKS, bankName, vietQrImageUrl, vnDateText } from "@/lib/store-settings";
-import { FEATURE_LABELS, type BusinessType } from "@/lib/business-types";
+import { FEATURE_LABELS, hasFeature, type BusinessType } from "@/lib/business-types";
 
-export type SettingsTab = "store" | "business-type" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "users" | "period-lock" | "audit" | "channels";
+export type SettingsTab = "store" | "business-type" | "branches" | "sales" | "payment" | "loyalty" | "print" | "einvoice" | "messaging" | "surcharges" | "website" | "users" | "period-lock" | "audit" | "channels";
 
 type Setting = {
   storeName: string;
@@ -47,6 +47,7 @@ const menu: { group: string; items: MenuItem[] }[] = [
     group: "Cửa hàng",
     items: [
       { tab: "store", label: "Thông tin cửa hàng", hint: "Tên, logo, liên hệ", keywords: "tên cửa hàng logo điện thoại email địa chỉ", icon: Store },
+      { tab: "website", label: "Trang công khai", hint: "Ảnh, giới thiệu trang homestay", keywords: "trang công khai website ảnh homestay giới thiệu quy định khách xem", icon: Globe },
       { tab: "business-type", label: "Ngành kinh doanh", hint: "Bật gói tính năng theo ngành", keywords: "ngành kinh doanh fnb tạp hóa thời trang tính năng", icon: Store },
       { tab: "users", label: "Quản lý người dùng", hint: "Tài khoản, phân quyền", keywords: "người dùng nhân viên tài khoản vai trò phân quyền mật khẩu", icon: Users },
     ],
@@ -128,6 +129,7 @@ export function SettingsClient({ tab, today, setting, sessionToken, notice, stat
             {tab === "branches" ? <LinkSection title={current.label} description="Thêm các cửa hàng, gán nhân viên cho từng chi nhánh và chọn chi nhánh mặc định. Đơn hàng, ca thu ngân và phiếu thu chi được ghi theo chi nhánh đang làm việc." stat={`${stats.branches} chi nhánh đang hoạt động`} href="/admin/settings/branches" action="Mở chi nhánh" /> : null}
             {tab === "print" ? <LinkSection title={current.label} description="Soạn mẫu in cho hóa đơn bán hàng, đơn nhập, phiếu kho và phiếu thu chi: chọn khổ giấy (K80, K58, A5, A4), chèn thông tin bằng biến và xem trước trước khi lưu." stat={`${stats.printTemplates} mẫu in đã tạo`} href="/admin/settings/print-templates" action="Mở mẫu in" /> : null}
             {tab === "messaging" ? <LinkSection title={current.label} description="Chọn Zalo ZNS hoặc SMS brandname, nhập tài khoản kết nối và soạn nội dung tin cảm ơn sau mua hàng, chúc mừng sinh nhật. Xem các tin đã gửi ở Khách hàng › Tin nhắn." stat={stats.messaging} href="/admin/settings/messaging" action="Mở thiết lập tin nhắn" /> : null}
+            {tab === "website" ? <LinkSection title={current.label} description="Ảnh (bộ ảnh đầu trang, ảnh từng hạng phòng, ảnh quanh khu vực), đoạn giới thiệu và quy định trên trang homestay khách xem khi mở tên miền." stat={hasFeature(setting.businessType, "rooms") ? "Đang bật cho ngành homestay" : "Chỉ dùng cho ngành Homestay / Lưu trú"} href="/admin/settings/website" action="Mở trang công khai" /> : null}
             {tab === "surcharges" ? <LinkSection title={current.label} description="Thiết lập phí dịch vụ, phụ thu ngày lễ, phí đóng gói... theo số tiền hoặc % tiền hàng. Khoản tự động được đưa sẵn vào hóa đơn ở thu ngân và phòng bàn, in trên hóa đơn và phiếu tạm tính." stat={stats.surcharges} href="/admin/settings/surcharges" action="Mở thiết lập thu khác" /> : null}
             {tab === "einvoice" ? <LinkSection title={current.label} description="Chọn nhà cung cấp hóa đơn điện tử, nhập mã số thuế, mẫu số, ký hiệu và tài khoản kết nối. Sau đó xuất hóa đơn từ đơn bán ở Tài chính › Hóa đơn điện tử." stat={stats.einvoice} href="/admin/settings/e-invoice" action="Mở thiết lập hóa đơn điện tử" /> : null}
             {tab === "users" ? <LinkSection title={current.label} description="Tạo tài khoản nhân viên, phân vai trò (quản lý, bán hàng, kho, kế toán, marketing), khóa tài khoản và đặt lại mật khẩu." stat={`${stats.activeUsers} tài khoản đang hoạt động`} href="/admin/users" action="Mở quản lý người dùng" /> : null}
