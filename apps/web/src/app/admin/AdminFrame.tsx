@@ -144,32 +144,35 @@ export function AdminFrame({ user, branch, businessType, children }: { user: Adm
   return (
     <div className="min-h-screen bg-slate-50 text-slate-950 lg:flex">
       <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-72 lg:flex-col lg:border-b-0 lg:border-r">
-        <div className="flex items-center justify-between gap-3 px-4 py-4 lg:block">
-          <a href="/admin/dashboard" className="block rounded-lg outline-none focus:ring-2 focus:ring-slate-300">
-            <span className="block text-lg font-semibold">ShopOnline</span>
-            <span className="text-xs font-semibold text-emerald-700">Business Hub</span>
+        <div className="flex items-center justify-between gap-3 px-4 py-4 lg:px-5 lg:pt-5">
+          <a href="/admin/dashboard" className="flex min-w-0 items-center gap-3 rounded-lg">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-teal-600 to-cyan-500 text-white shadow-sm shadow-teal-900/20"><Store className="size-[18px]" /></span>
+            <span className="min-w-0">
+              <span className="block text-base font-bold leading-5 tracking-tight">ShopOnline</span>
+              <span className="block text-xs font-medium text-slate-500">Business Hub</span>
+            </span>
           </a>
-          <a className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold lg:mt-4 lg:w-full lg:justify-center" href="/admin/logout"><LogOut className="size-4" />Đăng xuất</a>
+          <a className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 lg:hidden" href="/admin/logout"><LogOut className="size-4" />Đăng xuất</a>
         </div>
         {branch?.options.length ? <BranchSwitcher branch={branch} /> : null}
 
-        <nav className="flex gap-2 overflow-x-auto px-4 pb-4 lg:grid lg:flex-1 lg:content-start lg:gap-2 lg:overflow-y-auto">
+        <nav aria-label="Menu quản trị" className="flex gap-1 overflow-x-auto px-4 pb-3 [scrollbar-width:thin] lg:grid lg:flex-1 lg:content-start lg:gap-3 lg:px-3 lg:pb-4 lg:overflow-y-auto">
           {visibleGroups.map((group) => {
             const single = group.items.length === 1;
             const open = single || (group.label === activeGroup) !== toggled.includes(group.label);
             return (
-            <div key={group.label} className="flex gap-2 lg:grid lg:gap-1">
-              {single ? <p className="hidden px-2 text-xs font-semibold uppercase text-slate-400 lg:block">{group.label}</p> : (
-                <button type="button" aria-expanded={open} onClick={() => toggle(group.label)} className="hidden min-h-8 items-center justify-between rounded-lg px-2 text-xs font-semibold uppercase text-slate-500 hover:bg-slate-50 hover:text-slate-700 lg:flex">
-                  <span>{group.label}{open ? "" : ` (${group.items.length})`}</span><ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
+            <div key={group.label} className="flex gap-1 lg:grid lg:gap-0.5">
+              {single ? <p className="hidden px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400 lg:block">{group.label}</p> : (
+                <button type="button" aria-expanded={open} onClick={() => toggle(group.label)} className="hidden min-h-8 cursor-pointer items-center justify-between rounded-lg px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-700 lg:flex">
+                  <span>{group.label}{open ? "" : <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 py-px text-[10px] text-slate-500">{group.items.length}</span>}</span><ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
                 </button>
               )}
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = item.href === activeHref;
                 return (
-                  <a key={item.href} href={item.href} className={`${open ? "" : "lg:hidden "}inline-flex min-h-10 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition ${active ? activeNavClass : "text-slate-700 hover:bg-teal-50 hover:text-teal-800"}`}>
-                    <Icon className="size-4" />
+                  <a key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={`${open ? "" : "lg:hidden "}group inline-flex min-h-10 items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors ${active ? activeNavClass : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-950"}`}>
+                    <Icon className={`size-4 shrink-0 ${active ? "" : "text-slate-400 group-hover:text-teal-600"}`} />
                     {item.label}
                   </a>
                 );
@@ -179,7 +182,15 @@ export function AdminFrame({ user, branch, businessType, children }: { user: Adm
           })}
         </nav>
 
-        {user ? <div className="hidden border-t border-slate-100 px-4 py-4 text-sm lg:block"><strong>{user.name}</strong><p className="mt-1 truncate text-xs text-slate-500">{user.email}</p><p className="mt-1 text-xs font-semibold text-emerald-700">{viRole(user.role)}</p></div> : null}
+        {user ? (
+          <div className="hidden items-center gap-3 border-t border-slate-100 px-4 py-3 text-sm lg:flex">
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-teal-50 text-sm font-bold uppercase text-teal-700 ring-1 ring-teal-100">{user.name.trim().charAt(0) || "?"}</span>
+            <div className="min-w-0 flex-1"><strong className="block truncate font-semibold">{user.name}</strong><p className="truncate text-xs text-slate-500">{viRole(user.role)} · {user.email}</p></div>
+            <a href="/admin/logout" title="Đăng xuất" className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-slate-500 transition-colors hover:bg-red-50 hover:text-red-700"><LogOut className="size-4" />Đăng xuất</a>
+          </div>
+        ) : (
+          <a className="mx-4 mb-4 hidden min-h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 text-sm font-semibold text-slate-600 lg:inline-flex" href="/admin/logout"><LogOut className="size-4" />Đăng xuất</a>
+        )}
       </aside>
       <div className="min-w-0 flex-1">{children}</div>
     </div>
@@ -196,8 +207,8 @@ function BranchSwitcher({ branch }: { branch: NonNullable<BranchState> }) {
     else setBusy(false);
   }
   return (
-    <label className="mx-4 mb-3 flex items-center gap-2 rounded-lg border border-teal-100 bg-teal-50/60 px-3 py-2 text-xs font-semibold text-teal-900">
-      <Building2 className="size-4 shrink-0" />
+    <label className="mx-4 mb-3 flex min-h-10 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300">
+      <Building2 className="size-4 shrink-0 text-teal-600" />
       {branch.options.length > 1 ? (
         <select aria-label="Chi nhánh làm việc" disabled={busy} value={current?.id} onChange={(event) => void change(event.target.value)} className="min-w-0 flex-1 truncate bg-transparent outline-none">
           {branch.options.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
