@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BedDouble, ChevronLeft, ChevronRight, DoorOpen, LogIn, Pencil, Plus, Printer, Sparkles, Trash2, Wallet, Wrench, XCircle } from "lucide-react";
 import { EMPTY_SPLIT, SplitPaymentFields, splitSummary } from "@/components/admin/SplitPayment";
+import { RoomDetailModal } from "@/components/admin/RoomDetailModal";
 import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, SearchField, SelectField, StatusBadge } from "@/components/admin/ui";
 import { printHref } from "@/lib/print-templates";
 import { checkoutCharge, estimateStay, rateOn, STAY_TYPE_LABELS, type RoomRate, type StayType } from "@/lib/room-pricing";
@@ -56,6 +57,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
   const types = building ? allTypes.filter((type) => !type.buildingId || type.buildingId === building) : allTypes;
   const bookings = building ? allBookings.filter((row) => (row.roomId ? allRoomById.get(row.roomId)?.buildingId === building : (allTypeById.get(row.roomTypeId)?.buildingId ?? building) === building)) : allBookings;
   const buildingName = new Map(buildings.map((item) => [item.id, item.name]));
+  const [viewingRoom, setViewingRoom] = useState<Room | null>(null);
   const [editing, setEditing] = useState<{ booking: Booking | null; roomId: string | null } | null>(null);
   const [depositFor, setDepositFor] = useState<Booking | null>(null);
   const [closing, setClosing] = useState<Booking | null>(null);
@@ -120,7 +122,7 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
       {!rooms.length ? (
         <DataPanel><EmptyState title="Chưa có phòng" description="Tạo hạng phòng và phòng ở trang Phòng lưu trú trước khi nhận đặt phòng." /></DataPanel>
       ) : view === "map" ? (
-        <MapView rooms={rooms} buildingName={buildingName} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => (canWrite ? (booking ? open(booking) : setEditing({ booking: null, roomId: room.id })) : router.push(`/admin/rooms/${room.id}`))} />
+        <MapView rooms={rooms} buildingName={buildingName} typeById={typeById} roomNow={roomNow} now={now} canWrite={canWrite} onClean={(room) => void markClean(room)} onOpen={(room, booking) => (canWrite ? (booking ? open(booking) : setEditing({ booking: null, roomId: room.id })) : setViewingRoom(room))} onDetail={setViewingRoom} />
       ) : view === "list" ? (
         <ListView bookings={bookings} from={from} typeById={typeById} roomById={roomById} canWrite={canWrite} onEdit={open} onDeposit={setDepositFor} onClose={setClosing} />
       ) : (
@@ -130,11 +132,12 @@ export function FrontDeskClient({ view, from, today, canWrite, channels, buildin
       {stay ? <StayModal booking={stay} type={typeById.get(stay.roomTypeId)} room={stay.roomId ? roomById.get(stay.roomId) : undefined} products={products} onClose={() => setStayId(null)} onChanged={refresh} /> : null}
       {depositFor ? <DepositModal booking={depositFor} onClose={() => setDepositFor(null)} onSaved={() => { setDepositFor(null); refresh(); }} /> : null}
       {closing ? <CloseModal booking={closing} onClose={() => setClosing(null)} onSaved={() => { setClosing(null); refresh(); }} /> : null}
+      {viewingRoom ? <RoomDetailModal roomId={viewingRoom.id} title={viewingRoom.name} onClose={() => setViewingRoom(null)} /> : null}
     </AdminPage>
   );
 }
 
-function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen, onClean }: { rooms: Room[]; buildingName: Map<string, string>; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; canWrite: boolean; onOpen: (room: Room, booking: Booking | undefined) => void; onClean: (room: Room) => void }) {
+function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen, onClean, onDetail }: { rooms: Room[]; buildingName: Map<string, string>; typeById: Map<string, RoomType>; roomNow: (roomId: string) => Booking | undefined; now: number; canWrite: boolean; onOpen: (room: Room, booking: Booking | undefined) => void; onClean: (room: Room) => void; onDetail: (room: Room) => void }) {
   // Nhóm theo tòa rồi tầng / khu; phòng đã sắp theo tòa ở máy chủ.
   const label = (room: Room) => [room.buildingId ? buildingName.get(room.buildingId) : null, room.area].filter(Boolean).join(" · ") || "Chưa có khu";
   const areas = [...new Set(rooms.map(label))];
@@ -169,7 +172,7 @@ function MapView({ rooms, buildingName, typeById, roomNow, now, canWrite, onOpen
                       <span className="text-xs text-slate-500">{type ? `${money(type.priceHour)}/giờ · ${money(type.priceNight)}/đêm` : ""}</span>
                     )}
                   </button>
-                  <Link href={`/admin/rooms/${room.id}`} className="justify-self-start text-xs font-semibold text-teal-700 hover:underline">Xem chi tiết phòng</Link>
+                  <button type="button" onClick={() => onDetail(room)} className="cursor-pointer justify-self-start text-xs font-semibold text-teal-700 hover:underline">Xem chi tiết phòng</button>
                   {canWrite && room.cleanStatus === "DIRTY" && booking?.status !== "CHECKED_IN" ? <button type="button" onClick={() => onClean(room)} className={`${actionClass} justify-self-start`}><Sparkles className="size-4" />Đã dọn</button> : null}
                   </div>
                 );
