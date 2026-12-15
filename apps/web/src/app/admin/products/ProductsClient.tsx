@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Barcode, Download, FileSpreadsheet, PackagePlus, Pencil, Plus, Trash2 } from "lucide-react";
-import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
+import { AdminPage, Button, DataPanel, EmptyState, Field, FilterBar, inputClass, ModalShell, PageHeader, Pagination, SearchField, SelectField, StatCard, StatusBadge, textareaClass, type Tone } from "@/components/admin/ui";
 import { formatGrams, perKg } from "@/lib/weight";
 import { ProductGalleryPanel } from "./ProductGalleryPanel";
 import { ImportProductsModal, RecipePanel, UnitsPanel, VariantsPanel, type ProductType, type UnitRow } from "./ProductExtras";
@@ -258,10 +258,13 @@ function LabelPrintModal({ rows, onClose }: { rows: ProductRow[]; onClose: () =>
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <div className="grid max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">In tem mã vạch</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-4 overflow-y-auto p-5">
+    <ModalShell
+      title="In tem mã vạch"
+      onClose={onClose}
+      width="max-w-2xl"
+      footer={<div className="flex w-full items-center justify-between gap-3"><span className="text-sm font-semibold text-slate-600">Tổng {total} tem{total > 1000 ? " (tối đa 1.000 tem mỗi lần in)" : ""}</span><Button onClick={print} disabled={!total}>In tem</Button></div>}
+    >
+        <div className="grid gap-4">
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Khổ tem"><select className={inputClass} value={layout} onChange={(event) => setLayout(event.target.value)}>{LABEL_LAYOUTS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></Field>
             <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" checked={showPrice} onChange={(event) => setShowPrice(event.target.checked)} />In giá bán trên tem</label>
@@ -280,12 +283,7 @@ function LabelPrintModal({ rows, onClose }: { rows: ProductRow[]; onClose: () =>
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-5 py-4">
-          <span className="text-sm font-semibold text-slate-600">Tổng {total} tem{total > 1000 ? " (tối đa 1.000 tem mỗi lần in)" : ""}</span>
-          <Button onClick={print} disabled={!total}>In tem</Button>
-        </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -347,19 +345,18 @@ function ProductDetail({ row, rows, attributes, sessionToken, onClose, variantsE
   const productPurchaseHref = purchaseHref(row);
   const categoryHref = row.categoryId ? `/admin/categories?search=${encodeURIComponent(row.categoryName || "")}` : "/admin/categories";
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <section className="grid max-h-[calc(100vh-2rem)] w-full max-w-3xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{row.name}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="flex gap-2 border-b border-slate-100 px-5 pt-2">
-          <button onClick={() => setTab("info")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "info" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Thông tin</button>
-          <button onClick={() => setTab("gallery")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "gallery" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>
+    <ModalShell title={row.name} onClose={onClose}>
+        {/* Thanh tab dính đầu vùng cuộn của ModalShell. */}
+        <div role="tablist" className="sticky -top-5 z-10 -mx-6 -mt-5 mb-4 flex gap-2 overflow-x-auto border-b border-slate-100 bg-white px-6 pt-2">
+          <button type="button" role="tab" aria-selected={tab === "info"} onClick={() => setTab("info")} className={"whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 transition-colors " + (tab === "info" ? "border-teal-600 text-slate-950" : "border-transparent text-slate-500 hover:text-slate-800")}>Thông tin</button>
+          <button type="button" role="tab" aria-selected={tab === "gallery"} onClick={() => setTab("gallery")} className={"whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 transition-colors " + (tab === "gallery" ? "border-teal-600 text-slate-950" : "border-transparent text-slate-500 hover:text-slate-800")}>
             Ảnh gallery {row.images.length > 0 ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.images.length}</span> : null}
           </button>
-          <button onClick={() => setTab("units")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "units" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Đơn vị tính</button>
-          {productionsEnabled ? <button onClick={() => setTab("recipe")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "recipe" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Định lượng {row.components.length ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.components.length}</span> : null}</button> : null}
-          {variantsEnabled ? <button onClick={() => setTab("variants")} className={"px-4 py-2 text-sm font-semibold border-b-2 " + (tab === "variants" ? "border-slate-800 text-slate-900" : "border-transparent text-slate-500 hover:text-slate-700")}>Biến thể {row.variantCount ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.variantCount}</span> : null}</button> : null}
+          <button type="button" role="tab" aria-selected={tab === "units"} onClick={() => setTab("units")} className={"whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 transition-colors " + (tab === "units" ? "border-teal-600 text-slate-950" : "border-transparent text-slate-500 hover:text-slate-800")}>Đơn vị tính</button>
+          {productionsEnabled ? <button type="button" role="tab" aria-selected={tab === "recipe"} onClick={() => setTab("recipe")} className={"whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 transition-colors " + (tab === "recipe" ? "border-teal-600 text-slate-950" : "border-transparent text-slate-500 hover:text-slate-800")}>Định lượng {row.components.length ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.components.length}</span> : null}</button> : null}
+          {variantsEnabled ? <button type="button" role="tab" aria-selected={tab === "variants"} onClick={() => setTab("variants")} className={"whitespace-nowrap px-3 py-2.5 text-sm font-semibold border-b-2 transition-colors " + (tab === "variants" ? "border-teal-600 text-slate-950" : "border-transparent text-slate-500 hover:text-slate-800")}>Biến thể {row.variantCount ? <span className="ml-1 rounded-full bg-slate-200 px-1.5 py-0.5 text-xs">{row.variantCount}</span> : null}</button> : null}
         </div>
-        <div className="grid gap-4 overflow-y-auto p-5">
+        <div className="grid gap-4">
           {tab === "info" ? (
             <>
               <div className="flex flex-wrap gap-2">
@@ -410,8 +407,7 @@ function ProductDetail({ row, rows, attributes, sessionToken, onClose, variantsE
             <ProductGalleryPanel productId={row.id} images={row.images} sessionToken={sessionToken} />
           )}
         </div>
-      </section>
-    </div>
+    </ModalShell>
   );
 }
 
@@ -428,13 +424,13 @@ function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabl
   // Nhãn giá/tồn đổi theo ô "Bán theo cân" đang tích (server đổi giá kg sang gram khi lưu).
   const [weighed, setWeighed] = useState(row?.soldByWeight || false);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/45 p-4">
-      <form action="/api/admin/products" method="post" className="grid max-h-[calc(100vh-2rem)] w-full max-w-4xl overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl">
+    // Form bọc ngoài (display: contents) để nút Lưu ở footer của ModalShell vẫn submit form.
+    <form action="/api/admin/products" method="post" className="contents">
         <input type="hidden" name="sessionToken" value={sessionToken} />
         <input type="hidden" name="mode" value={row ? "update" : "create"} />
         {row ? <input type="hidden" name="id" value={row.id} /> : null}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><h2 className="text-lg font-semibold">{row ? "Sửa sản phẩm" : "Tạo sản phẩm"}</h2><Button variant="outline" onClick={onClose}>Đóng</Button></div>
-        <div className="grid gap-4 overflow-y-auto p-5">
+      <ModalShell title={row ? "Sửa sản phẩm" : "Tạo sản phẩm"} onClose={onClose} width="max-w-4xl" footer={<><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></>}>
+        <div className="grid gap-4">
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Tên sản phẩm"><input required className={inputClass} name="name" defaultValue={row?.name || ""} /></Field>
             <Field label="SKU"><input className={inputClass} name="sku" defaultValue={row?.sku || ""} placeholder="Tự tạo nếu bỏ trống" /></Field>
@@ -463,9 +459,8 @@ function ProductModal({ modal, categories, brands, variantsEnabled, batchesEnabl
             <Field label="Tags (phân cách bằng dấu phẩy)" wide><input className={inputClass} name="tags" defaultValue={row?.tags || ""} placeholder="yoga, sức khỏe, thể thao" /></Field>
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4"><Button variant="outline" onClick={onClose}>Huỷ</Button><Button type="submit">Lưu</Button></div>
-      </form>
-    </div>
+      </ModalShell>
+    </form>
   );
 }
 
