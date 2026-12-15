@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 const vnDate = (value: Date | null) => (value ? new Date(value.getTime() + 7 * 3_600_000).toISOString().slice(0, 10) : null);
 
 /** Homestay: tài sản trong phòng và khu chung của từng tòa, kèm lịch sử sửa chữa. */
-export default async function RoomAssetsPage() {
+export default async function RoomAssetsPage({ searchParams }: { searchParams: Promise<{ room?: string }> }) {
   const user = await requireAdminPageUser("orders:read", "/admin/room-assets");
   await requireAdminPageFeature("rooms");
   const { current } = await currentBranch(user);
@@ -30,6 +30,7 @@ export default async function RoomAssetsPage() {
       canReport={hasPermission(user, "orders:write") || hasPermission(user, "settings:write")}
       buildings={buildings}
       rooms={rooms}
+      initialRoomId={(await searchParams).room || ""}
       assets={assets.map((asset) => ({
         id: asset.id, code: asset.code, name: asset.name, group: asset.group, roomId: asset.roomId, buildingId: asset.buildingId,
         quantity: asset.quantity, value: Number(asset.value), purchaseDate: vnDate(asset.purchaseDate), condition: asset.condition, note: asset.note,

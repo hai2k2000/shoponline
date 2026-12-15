@@ -16,7 +16,7 @@ type RoomType = {
 };
 type PriceItem = { roomTypeId: string; priceNight: number | null; priceSession: number | null; priceHour: number | null };
 type PriceBook = { id: string; name: string; active: boolean; priority: number; weekdays: number[]; startDate: string | null; endDate: string | null; items: PriceItem[] };
-type Room = { id: string; name: string; roomTypeId: string; buildingId: string | null; area: string | null; sortOrder: number; note: string | null; cleanStatus: "CLEAN" | "DIRTY" };
+type Room = { id: string; name: string; roomTypeId: string; buildingId: string | null; area: string | null; sortOrder: number; note: string | null; cleanStatus: "CLEAN" | "DIRTY"; assets: number; brokenAssets: number };
 
 const money = (value: number) => new Intl.NumberFormat("vi-VN").format(Math.round(value || 0));
 const actionClass = "inline-flex min-h-9 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 font-semibold hover:bg-slate-50";
@@ -116,6 +116,7 @@ export function RoomsClient({ buildings, types, rooms, books, branchName, canWri
                   <th className="px-4 py-3 text-right font-semibold">Giá ngày đêm</th>
                   <th className="px-4 py-3 text-right font-semibold">Giá giờ</th>
                   <th className="px-4 py-3 font-semibold">Dọn phòng</th>
+                  <th className="px-4 py-3 font-semibold">Tài sản</th>
                   <th className="px-4 py-3 text-right font-semibold">Thao tác</th>
                 </tr>
               </thead>
@@ -124,13 +125,17 @@ export function RoomsClient({ buildings, types, rooms, books, branchName, canWri
                   const type = typeById.get(room.roomTypeId);
                   return (
                     <tr key={room.id} className="border-t border-slate-100 hover:bg-slate-50/60">
-                      <td className="px-4 py-3"><strong>{room.name}</strong>{room.note ? <p className="text-xs text-slate-500">{room.note}</p> : null}</td>
+                      <td className="px-4 py-3"><a className="font-semibold text-teal-700 hover:underline" href={`/admin/rooms/${room.id}`}>{room.name}</a>{room.note ? <p className="text-xs text-slate-500">{room.note}</p> : null}</td>
                       <td className="px-4 py-3">{room.buildingId ? buildingName.get(room.buildingId) : "—"}</td>
                       <td className="px-4 py-3">{room.area || "—"}</td>
                       <td className="px-4 py-3">{type?.name || "—"}</td>
                       <td className="px-4 py-3 text-right">{type ? money(type.priceNight) : "—"}</td>
                       <td className="px-4 py-3 text-right">{type ? money(type.priceHour) : "—"}</td>
                       <td className="px-4 py-3">{room.cleanStatus === "CLEAN" ? <StatusBadge tone="emerald">Sạch</StatusBadge> : <StatusBadge tone="amber">Chưa dọn</StatusBadge>}</td>
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <a className="font-semibold text-teal-700 hover:underline" href={`/admin/room-assets?room=${room.id}`}>{room.assets ? `${room.assets} tài sản` : "Chưa có"}</a>
+                        {room.brokenAssets ? <p className="text-xs font-semibold text-red-700">{room.brokenAssets} hỏng / đang sửa</p> : null}
+                      </td>
                       <td className="px-4 py-3">
                         {canWrite ? (
                           <div className="flex justify-end gap-2">
